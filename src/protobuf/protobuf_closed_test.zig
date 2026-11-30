@@ -100,6 +100,16 @@ test "what a closed enum did not take is written back" {
     try testing.expectEqualSlices(u8, &want, again);
 }
 
+test "an empty packed record of a closed enum's list decodes, and goes back out as nothing" {
+    // Field 2 packed with no number ("Packed Repeated Fields"), then field 6 = 5.
+    const bytes = [_]u8{ 0x12, 0x00, 0x30, 0x05 };
+    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .use = null });
+    var buffer: [16]u8 = undefined;
+    const again = try support.encoder.encode(Shirt, &shirt, &buffer, .{ .format = .binary });
+    try testing.expectEqualSlices(u8, &.{ 0x30, 0x05 }, again);
+    try testing.expectEqual(again.len, try proto.encoded_len(Shirt, &shirt));
+}
+
 test "JSON takes no number a closed enum does not name" {
     var work: [256]u8 = undefined;
     var tokens: [64]u8 = undefined;

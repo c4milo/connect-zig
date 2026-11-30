@@ -320,6 +320,8 @@ fn encode_unknown_numbers(comptime field: Field, comptime V: type, tag: wire.Tag
     var values: wire.Reader = if (tag.wire_type == .len) .{ .bytes = try reader.length_delimited() } else reader.*;
     // Each number takes at least one byte; an unpacked record holds one.
     for (0..values.bytes.len + 1) |_| {
+        // "Packed Repeated Fields": a packed record may hold no number, as a decode accepts it.
+        if (tag.wire_type == .len and values.at_end()) return;
         const value = try scalar.read(.@"enum", V, &values, null);
         if (decode.unknown_to_closed(.@"enum", V, value)) {
             try sink.tag(field.number, .varint);
@@ -329,7 +331,6 @@ fn encode_unknown_numbers(comptime field: Field, comptime V: type, tag: wire.Tag
             reader.* = values;
             return;
         }
-        if (values.at_end()) return;
     }
     unreachable;
 }

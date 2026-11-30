@@ -30,6 +30,11 @@ colibri pins, and Rotor at af06860.
 - A JSON decode with `.storage` reads the message's lists into it, as a binary decode does, and
   connect's codec does so for a JSON request when the route holds storage.
 
+### Fixed
+
+- A decoded message whose closed enum list held an empty packed record failed to encode, with
+  `error.Truncated`. It now encodes, and the empty record goes back out as nothing.
+
 ## v0.7.0 (2026-11-26)
 
 It builds on colibri v0.22.0, at 3ac8c7bc, and on stdx v0.4.0, at fdfbb709, the commit that
