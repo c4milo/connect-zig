@@ -38,23 +38,36 @@ pub const Mode = enum {
     /// while it has room (decision 37). The mode is known at compile time, so a decode with no
     /// storage is `checked` alone and pays nothing for it.
     stored,
+    /// Each run of a repeated field is decoded once into the caller's storage, as `stored` decodes
+    /// it, from the binary that `decode_json`'s transcoder wrote, and each `Lazy` field keeps its
+    /// payload, as `shallow` keeps it. The transcoder checked each string as it wrote it, so no
+    /// string is checked again (decision 37 as amended). Its own mode, and not `stored` with no
+    /// features, keeps `decode_into`'s code as it was: a second caller of the same functions
+    /// changed how LLVM laid them out.
+    transcoded,
     /// Kept payloads are not decoded. `Lazy.get` and a repeated field's iterator use it for
     /// bytes `decode` already checked: checking again at every level would cost each level its
     /// whole subtree. Their strings are not checked again either. Bytes a program set itself are
     /// the program's to keep well formed, as the strings of `items` are: a record that is not
     /// the encoding still fails when its level is read, never earlier.
     shallow,
+
+    /// Whether the mode reads repeated fields into a `Store`.
+    pub fn stores(mode: Mode) bool {
+        return mode == .stored or mode == .transcoded;
+    }
 };
 
 /// What a decode in `mode` carries to each level it reads. A checked decode carries the CPU
 /// features each string's UTF-8 check runs with, the program's, or null where a caller checks
-/// the strings itself. A stored decode carries the caller's `Store`, which holds the features. A
-/// shallow decode carries nothing: it reads bytes a decode already checked, and checks no string
-/// again, so a repeated field's iterator and `Lazy.get` pay nothing for the check.
+/// the strings itself. A stored decode carries the caller's `Store`, which holds the features, and
+/// a transcoded one the `Store` alone. A shallow decode carries nothing: it reads bytes a decode
+/// already checked, and checks no string again, so a repeated field's iterator and `Lazy.get` pay
+/// nothing for the check.
 pub fn ContextOf(comptime mode: Mode) type {
     return switch (mode) {
         .checked => ?*const platform.CpuFeatures,
-        .stored => *Store,
+        .stored, .transcoded => *Store,
         .shallow => void,
     };
 }
@@ -64,7 +77,7 @@ pub inline fn string_check(comptime mode: Mode, context: ContextOf(mode)) ?*cons
     return switch (mode) {
         .checked => context,
         .stored => context.cpu_features,
-        .shallow => null,
+        .transcoded, .shallow => null,
     };
 }
 
@@ -141,10 +154,10 @@ fn read_field(comptime T: type, comptime field: Field, message: *T, field_start:
     return .field;
 }
 
-/// A repeated field's record: into storage in the stored mode, and into the field's view in any
-/// other. A closed enum's field passes over numbers it does not name, so it keeps its view.
+/// A repeated field's record: into storage in a mode that stores, and into the field's view in
+/// any other. A closed enum's field passes over numbers it does not name, so it keeps its view.
 inline fn read_repeated_field(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: Mode, context: ContextOf(mode)) Error!void {
-    if (comptime mode == .stored and !repeated.holds_closed(F)) return decode_run.read(F, slot, field_start, bytes, number, tag, reader, depth_left, context);
+    if (comptime mode.stores() and !repeated.holds_closed(F)) return decode_run.read(F, slot, field_start, bytes, number, tag, reader, depth_left, mode, context);
     // Inline here whatever else calls it: `decode_run`'s fallbacks made LLVM call it out of line,
     // and `decode` took up to 39% more instructions (docs/performance.md, pitfalls).
     if (comptime mode == .shallow) return @call(.always_inline, read_repeated, .{ F, slot, field_start, bytes, number, tag, reader, depth_left, .shallow, {} });
@@ -173,7 +186,7 @@ fn read_message(comptime M: type, comptime kind: Kind, slot: *M, tag: wire.Tag, 
 
 fn read_lazy(comptime F: type, comptime kind: Kind, slot: *F, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: Mode, context: ContextOf(mode)) Error!void {
     const payload = try message_payload(kind, tag, reader, depth_left);
-    if (mode == .stored) return read_lazy_stored(F, slot, payload, depth_left, context);
+    if (comptime mode == .stored) return read_lazy_stored(F, slot, payload, depth_left, context);
     // The payload is checked once here, so `Lazy.get` reads only checked bytes.
     if (mode == .checked) _ = try decode_depth(F.Message, payload, depth_left - 1, .checked, context);
     if (slot.present()) return error.MergeUnsupported;

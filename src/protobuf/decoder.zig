@@ -71,6 +71,37 @@ pub const Decoder = struct {
         return decode_transcoded(T, try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types));
     }
 
+    /// Reads the proto3 JSON text `text` as `decode_json` does, and reads each repeated field's
+    /// elements into `storage` while it has room, as `decode_into` does. A later read of them
+    /// parses nothing again, so a program that reads every field takes this call. A `Lazy` field
+    /// keeps its payload, as `decode_json` keeps it, and the lists below it stay in `binary`. The
+    /// message points into `binary` and `storage`, which must outlive it (decision 37 as amended).
+    ///
+    /// It takes what `decode_json` takes, and refuses what it refuses. `decode_json` decodes one
+    /// level, so a message that the stored decode refuses below the top level is decoded as
+    /// `decode_json` decodes it, with nothing in `storage`. A list element's field that the text
+    /// names twice does that: `decode_json` leaves it for the read of the element to refuse.
+    pub fn decode_json_into(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8) json_scalar.DecodeError!T {
+        const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types);
+        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+        const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch
+            return decode_transcoded(T, bytes);
+        return message;
+    }
+
+    /// Decodes as `decode_json_into` does, and writes what the decode took of `storage` to `use`. A
+    /// message decoded as `decode_json` decodes it took nothing, and no field of it found no room.
+    pub fn decode_json_into_use(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, use: *StorageUse) json_scalar.DecodeError!T {
+        const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types);
+        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+        const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch {
+            use.* = .{};
+            return decode_transcoded(T, bytes);
+        };
+        use.* = .{ .octets = store.len, .short = store.short };
+        return message;
+    }
+
     /// `decode_json`, with an Any naming its type from the well-known types and `any_types`.
     pub fn decode_json_with(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, comptime any_types: []const type) json_scalar.DecodeError!T {
         return decode_transcoded(T, try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.with(any_types)));

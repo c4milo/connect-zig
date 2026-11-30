@@ -846,6 +846,38 @@ first. Cite an entry by number in code and commits ("decision 6").
     Cost: a second decode call, and a second copy of the decoder in a program that calls both. A
     run that is counted first reads its records' tags twice.
 
+    Amended on 2026-11-30, ruled by the owner: a JSON message decodes into storage too.
+    - `Decoder.decode_json_into(T, text, binary, tokens, storage)` transcodes as `decode_json`
+      does (decision 9). Then it reads the binary's runs into `storage`, in a mode of its own,
+      `transcoded`, which checks no string again: the transcoder checked each one. A `Lazy` field
+      keeps its payload, as `decode_json` keeps it. `decode_json_into_use` also writes a
+      `StorageUse`.
+    - It takes what `decode_json` takes, and refuses what it refuses. A message that the stored
+      decode refuses below its top level is decoded as `decode_json` decodes it, with nothing in
+      storage. A list element's field that the text names twice does that: `decode_json` leaves
+      it for the read of the element to refuse.
+    - connect's codec takes it for a JSON message when its `Scratch` holds storage, and counts a
+      message whose lists did not fit in `storage_short`, as it does for binary (design §8 step
+      41).
+    - Why: after `decode_json`, a walk of the benchmark's tree parsed each level again through its
+      views. The walk took 94,700 of the 185,400 instructions of tree's JSON decode+walk, and
+      zig-protobuf 6.0.0 read every field of it faster than connect-zig on one machine, 19.6 µs to
+      22.4 µs. With storage the judge counts 10.4% fewer instructions for tree, 16.2% fewer for
+      medium, 10.6% fewer for packed, and 2.7% fewer for large. Tree's took 10.7 µs where it took
+      22.7, in five rounds in turns on one core of an Intel Xeon at 2.30 GHz.
+    - Beaten: storage in `decode_json` itself, which every program would pay for, one that reads a
+      few fields too, as this decision's two calls beat one decode that takes storage. The room
+      `binary` has past the transcoded octets as the storage: whether a call stores would then
+      depend on the size of `binary`, and nothing would report it, the silent default this
+      decision beat on 2026-11-23. Each `Lazy` message stored too, as `decode_into` stores it:
+      deep's JSON decode+walk, a chain of 50, took 2.95% more instructions. And `stored` with no
+      features in place of a mode of its own: a second caller of `decode_into`'s functions made
+      LLVM lay them out again, and varints' binary decode+walk took 8.7% more instructions.
+    - Cost: two calls more. A list below a `Lazy` field, as in a `Struct`'s nested values, stays
+      in `binary`, and each read parses it again, as after `decode_json`. Varints' and small's JSON
+      decode+walk take 1.3% and 0.6% more instructions. A message that the stored decode refuses
+      below its top level is decoded twice.
+
 44. **A client interceptor takes the program's context, as `std.sort` takes one.** Ruled on
     2026-11-15. A client call's options name a `Context` type, `void` by default. `init` and
     `init_stream` take a value of it, and each hook gets that value first.

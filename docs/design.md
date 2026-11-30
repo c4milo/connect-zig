@@ -383,6 +383,19 @@ Each step names the check that proves it. A step is done when its check passes i
     `zig build test-plugin` each file's imports, and `zig build examples` a program with colibri,
     and `protobuf_messages`, `sans_io_call`, and `std_http` without it.
 
+41. **JSON into storage.** `Decoder.decode_json_into` reads a JSON message's lists into storage
+    the caller passes, as `decode_into` reads a binary message's, and `decode_json_into_use` also
+    writes a `StorageUse` (decision 37 as amended). A `Lazy` field keeps its payload. connect's codec
+    takes it for a JSON message when its `Scratch` holds storage. New public names:
+    `protobuf.Decoder.decode_json_into` and `protobuf.Decoder.decode_json_into_use`. A program
+    that reads every field of a JSON message needs them, and so does a route that takes JSON.
+    Check: `zig build test-protobuf` decodes the JSON of a message with each kind of list, cut at
+    every length and with each bit flipped, with `decode_json` and with `decode_json_into` in
+    storage of each size, and requires one outcome. It requires the storage `decode_into` takes
+    for the same message, and decodes a deep `Struct` and a nested field named twice as
+    `decode_json` decodes them. `zig build test-connect` decodes a JSON message into a scratch's
+    storage, and counts one that does not fit.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

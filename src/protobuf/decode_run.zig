@@ -57,28 +57,38 @@ pub const Store = struct {
 /// Reads the run of the field's records that starts at the record whose tag the reader just read,
 /// into `store`. A field that already holds a view, or a run that finds no room, takes the view
 /// alone, as `decode.read_repeated` reads it.
-pub fn read(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, store: *Store) Error!void {
+pub fn read(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) Error!void {
     comptime assert(!repeated.holds_closed(F));
+    comptime assert(mode.stores());
     // A store of no octets has room for no run.
     if (store.buffer.len == 0) store.short = true;
     if (store.buffer.len == 0 or slot.view.bytes.len != 0 or slot.items.len != 0) {
         // A second run of the field's records keeps them all in the view.
         slot.items = &.{};
-        return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, store.cpu_features);
+        return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
     }
-    if (comptime flat(F)) return read_appended(F, slot, field_start, bytes, number, tag, reader, depth_left, store);
+    if (comptime flat(F)) return read_appended(F, slot, field_start, bytes, number, tag, reader, depth_left, mode, store);
     // A run the count cannot pass over is read as the view reads it, so its refusal is the same.
-    const count = run_count(F, bytes, field_start, number) catch
-        return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, store.cpu_features);
+    // Inline here: the stored and the transcoded modes share `run_count`, and LLVM called it out
+    // of line, so tree's binary decode+walk took 3.4% more instructions (docs/performance.md,
+    // pitfalls).
+    const count = @call(.always_inline, run_count, .{ F, bytes, field_start, number }) catch
+        return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
     const items = store.reserve(F.Element, count) orelse
-        return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, store.cpu_features);
-    const read_count = read_records(F, slot, items, field_start, bytes, number, tag, reader, depth_left, store) catch |failure| switch (failure) {
+        return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
+    const read_count = read_records(F, slot, items, field_start, bytes, number, tag, reader, depth_left, mode, store) catch |failure| switch (failure) {
         // The count and the records disagree only in a malformed run.
         error.NoRoom => return error.Truncated,
         else => |other| return other,
     };
     if (read_count != count) return error.Truncated;
     slot.items = items;
+}
+
+/// Reads a run into the field's view, as `decode` reads it, with the string check of `mode`: the
+/// store's features under `stored`, and none under `transcoded`.
+inline fn read_view(comptime F: type, comptime mode: decode.Mode, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, store: *Store) Error!void {
+    return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, decode.string_check(mode, store));
 }
 
 /// Whether the field's elements hold no repeated field and no message of their own, so reading
@@ -94,22 +104,22 @@ fn flat(comptime F: type) bool {
 }
 
 /// Reads a run of flat elements, each one after the one before, at the store's end.
-fn read_appended(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, store: *Store) Error!void {
+fn read_appended(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) Error!void {
     const T = F.Element;
     const start = store.aligned(T) orelse {
         store.short = true;
-        return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, store.cpu_features);
+        return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
     };
     const first: [*]T = @ptrCast(@alignCast(store.buffer.ptr + start));
     const room = first[0 .. (store.buffer.len - start) / @sizeOf(T)];
     const before = reader.*;
-    const count = read_records(F, slot, room, field_start, bytes, number, tag, reader, depth_left, store) catch |failure| switch (failure) {
+    const count = read_records(F, slot, room, field_start, bytes, number, tag, reader, depth_left, mode, store) catch |failure| switch (failure) {
         error.NoRoom => {
             // The run outgrew the store: the view alone holds the field, as with no storage. The
             // view already starts at the run's first record, so reading the run again widens it.
             store.short = true;
             reader.* = before;
-            return decode.read_repeated(F, slot, field_start, bytes, number, tag, reader, depth_left, .checked, store.cpu_features);
+            return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
         },
         else => |other| return other,
     };
@@ -119,12 +129,12 @@ fn read_appended(comptime F: type, slot: *F, field_start: usize, bytes: []const 
 
 /// Reads each record of the run into `items`, widens the field's view over it, and returns the
 /// count of elements read.
-fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, store: *Store) (Error || error{NoRoom})!usize {
+fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoRoom})!usize {
     var count: usize = 0;
     var record_tag = tag;
     // Each record takes at least one byte.
     for (0..bytes.len + 1) |_| {
-        count = try read_record(F, items, count, record_tag, reader, depth_left, store);
+        count = try read_record(F, items, count, record_tag, reader, depth_left, mode, store);
         // The view starts at the run's first record, and each record widens it to its end.
         decode.extend_view(&slot.view, bytes, field_start, reader.position, number);
         if (reader.at_end()) return count;
@@ -142,7 +152,7 @@ fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usi
 }
 
 /// Reads one record's elements into `items` from `index`, and returns the index past them.
-fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, store: *Store) (Error || error{NoRoom})!usize {
+fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoRoom})!usize {
     if (comptime F.kind.packable()) {
         // "Packed Repeated Fields": a parser accepts the packed form for any packable field.
         if (tag.wire_type == .len) return read_packed(F, items, index, try reader.length_delimited());
@@ -153,9 +163,9 @@ fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag
     if (comptime F.kind.holds_message()) {
         const payload = try decode.message_payload(F.kind, tag, reader, depth_left);
         items[index] = .{};
-        try decode.merge_depth(F.Element, &items[index], payload, depth_left - 1, .stored, store);
+        try decode.merge_depth(F.Element, &items[index], payload, depth_left - 1, mode, store);
     } else {
-        items[index] = try scalar.read(F.kind, F.Element, reader, store.cpu_features);
+        items[index] = try scalar.read(F.kind, F.Element, reader, decode.string_check(mode, store));
     }
     return index + 1;
 }

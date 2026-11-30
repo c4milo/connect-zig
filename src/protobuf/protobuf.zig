@@ -6,8 +6,8 @@
 //! makes one `Decoder` and one `Encoder` as it starts, with the CPU features it detected once.
 //! `Decoder.decode` copies nothing: strings, bytes and repeated fields point into the input,
 //! which must outlive the message. `Decoder.decode_into` reads each repeated field into storage
-//! the caller passes, for a program that reads every field (decision 37). The caller owns every
-//! buffer.
+//! the caller passes, for a program that reads every field, and `Decoder.decode_json_into` does
+//! the same for a JSON message (decision 37). The caller owns every buffer.
 const std = @import("std");
 const json = @import("stdx").encoding.json;
 const platform = @import("stdx").platform;
@@ -128,5 +128,6 @@ test {
     _ = @import("protobuf_fast_path_message_test.zig");
     _ = @import("protobuf_fast_path_flat_test.zig");
     _ = @import("protobuf_storage_test.zig");
+    _ = @import("protobuf_json_storage_test.zig");
     _ = @import("protobuf_fast_path_number_test.zig");
 }
