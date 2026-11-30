@@ -34,8 +34,8 @@ pub fn app_error(comptime App: type) ?[]const u8 {
     return "connect_colibri: the routes' context needs a field `cpu_features: platform.CpuFeatures`, stdx's type, which the program sets once as it starts, from `platform.CpuFeatures.detect()`";
 }
 
-/// Where the decode counts a binary request message whose repeated fields did not all fit the
-/// route's storage: the context's field `messages_past_storage`, when it has one. A count that
+/// Where the decode counts a request message, binary or JSON, whose repeated fields did not all
+/// fit the route's storage: the context's field `messages_past_storage`, when it has one. A count that
 /// grows tells the program to raise `storage_bytes`.
 pub fn short_count_of(app: anytype) ?*u64 {
     const App = @TypeOf(app.*);

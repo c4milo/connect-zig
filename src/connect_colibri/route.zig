@@ -31,8 +31,8 @@ pub const Options = struct {
     message_bytes: usize = constants.message_bytes_default,
     /// The longest JSON token of a request: a string's octets.
     token_bytes: usize = constants.token_bytes_default,
-    /// The storage a binary request's repeated fields are read into, so a handler that reads them
-    /// parses them once (decision 37). Null takes `constants.storage_per_message` times
+    /// The storage a request's repeated fields are read into, binary or JSON, so a handler that
+    /// reads them parses them once (decision 37 as amended). Null takes `constants.storage_per_message` times
     /// `message_bytes`; 0 keeps them in the message. A decoded list takes more room than its
     /// octets, and a list past the storage's end stays in the message, where each reader parses
     /// it again. A context field `messages_past_storage: u64` counts the messages that did not

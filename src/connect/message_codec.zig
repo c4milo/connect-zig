@@ -15,12 +15,13 @@ pub const Scratch = struct {
     work: []u8,
     /// One JSON token's octets.
     tokens: []u8,
-    /// Where `decode_into` reads a binary message's repeated fields, for a program that reads
-    /// every field (decision 37). Empty, `decode` keeps them in the message's octets.
+    /// Where `decode_into` reads a binary message's repeated fields, and `decode_json_into` a
+    /// JSON message's, for a program that reads every field (decision 37 as amended). Empty,
+    /// `decode` keeps them in the message's octets, and `decode_json` in `work`.
     storage: []u8 = &.{},
-    /// A count the decode adds one to for each binary message whose repeated fields did not all
-    /// fit in `storage`. Each field that did not fit is parsed again by each read of it, so a
-    /// count that grows tells the program to give `storage` more room.
+    /// A count the decode adds one to for each message whose repeated fields did not all fit in
+    /// `storage`. Each field that did not fit is parsed again by each read of it, so a count that
+    /// grows tells the program to give `storage` more room.
     storage_short: ?*u64 = null,
 };
 
@@ -40,14 +41,14 @@ pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, c
 }
 
 /// Decodes `octets`. A JSON message's strings point into `scratch.work`, a binary one's into
-/// `octets`, and its repeated fields into `scratch.storage` while it has room. The decode checks
+/// `octets`, and either's repeated fields into `scratch.storage` while it has room. The decode checks
 /// its input with the program's CPU features, which the server and the client keep in their
 /// `Decoders`.
 pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     return switch (codec) {
         .proto => if (scratch.storage.len == 0) decoder.decode(T, octets) else decode_stored(T, &decoder, octets, scratch),
-        .json => decoder.decode_json(T, octets, scratch.work, scratch.tokens),
+        .json => if (scratch.storage.len == 0) decoder.decode_json(T, octets, scratch.work, scratch.tokens) else decode_json_stored(T, &decoder, octets, scratch),
     };
 }
 
@@ -56,10 +57,21 @@ pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scrat
 fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.Error!T {
     var use: proto.StorageUse = .{};
     const message = try decoder.decode_into_use(T, octets, scratch.storage, &use);
-    if (use.short) {
-        if (scratch.storage_short) |count| count.* += 1;
-    }
+    count_short(use, scratch);
     return message;
+}
+
+/// Decodes a JSON message as `decode_stored` decodes a binary one (decision 37 as amended).
+fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.JsonDecodeError!T {
+    var use: proto.StorageUse = .{};
+    const message = try decoder.decode_json_into_use(T, octets, scratch.work, scratch.tokens, scratch.storage, &use);
+    count_short(use, scratch);
+    return message;
+}
+
+fn count_short(use: proto.StorageUse, scratch: Scratch) void {
+    if (!use.short) return;
+    if (scratch.storage_short) |count| count.* += 1;
 }
 
 /// The octets an envelope's payload holds: as they are, or inflated with `coding`.
@@ -195,5 +207,43 @@ test "a binary message whose repeated fields do not fit the storage is counted, 
     // A scratch with no storage keeps the fields in the message by choice, so none is counted.
     scratch.storage = &.{};
     _ = try decode(Bag, .proto, encoded, scratch, test_cpu_features);
+    try testing.expectEqual(@as(u64, 1), short);
+}
+
+/// The JSON of a `Bag` holding 1, 2 and 3.
+const bag_json = "{\"numbers\":[1,2,3]}";
+
+test "a JSON message's repeated fields go into the scratch's storage, and stay in its binary with none" {
+    const numbers = [_]u32{ 1, 2, 3 };
+    var work: [compress_len_min]u8 = undefined;
+    var tokens: [compress_len_min]u8 = undefined;
+    var storage: [compress_len_min]u8 align(@alignOf(u64)) = undefined;
+    const scratch: Scratch = .{ .message = &.{}, .work = &work, .tokens = &tokens, .storage = &storage };
+    const stored = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
+    try testing.expectEqualSlices(u32, &numbers, stored.numbers.items);
+    var none = scratch;
+    none.storage = &.{};
+    const kept = try decode(Bag, .json, bag_json, none, test_cpu_features);
+    try testing.expectEqual(@as(usize, 0), kept.numbers.items.len);
+    try testing.expectEqual(numbers.len, try kept.numbers.count());
+}
+
+test "a JSON message whose repeated fields do not fit the storage is counted, and one that fits is not" {
+    const numbers = [_]u32{ 1, 2, 3 };
+    var work: [compress_len_min]u8 = undefined;
+    var tokens: [compress_len_min]u8 = undefined;
+    var storage: [compress_len_min]u8 align(@alignOf(u64)) = undefined;
+    var short: u64 = 0;
+    var scratch: Scratch = .{ .message = &.{}, .work = &work, .tokens = &tokens, .storage = &storage, .storage_short = &short };
+    _ = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
+    try testing.expectEqual(@as(u64, 0), short);
+    // Room for two of the three numbers.
+    scratch.storage = storage[0 .. 2 * @sizeOf(u32)];
+    const kept = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
+    try testing.expectEqual(@as(u64, 1), short);
+    try testing.expectEqual(numbers.len, try kept.numbers.count());
+    // A scratch with no storage keeps the fields in its binary by choice, so none is counted.
+    scratch.storage = &.{};
+    _ = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
     try testing.expectEqual(@as(u64, 1), short);
 }
