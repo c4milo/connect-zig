@@ -1,5 +1,5 @@
 //! What validation costs the OTLP sink, by the storage its route decodes into (decision 37): for
-//! each size, the median nanoseconds of `decode_into` and the span count, as the sink's route and
+//! each size, the median nanoseconds of a decode with `.storage` and the span count, as the sink's route and
 //! handler run them, and of the same with `protovalidate.validate` between them. A list past the
 //! storage's end stays in the message, and validation decodes it again, so too little storage
 //! shows as a cost of validation (tools/otlp_sink/constants.zig, `storage_bytes`).
@@ -57,7 +57,7 @@ fn count_spans(request: *const otlp.ExportTraceServiceRequest) !u64 {
 }
 
 fn once(state: *State, bytes: []const u8, storage_len: usize, validate: bool, cpu_features: platform.CpuFeatures) !u64 {
-    const message = try protobuf_decoder.decode_into(otlp.ExportTraceServiceRequest, bytes, state.storage[0..storage_len]);
+    const message = try protobuf_decoder.decode(otlp.ExportTraceServiceRequest, bytes, .{ .format = .binary, .storage = state.storage[0..storage_len], .use = null });
     if (validate) {
         var report: protovalidate.Report = .init(&state.report);
         try protovalidate.validate(otlp.ExportTraceServiceRequest, &message, .{ .cpu_features = cpu_features }, &report);

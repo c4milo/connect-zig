@@ -24,13 +24,13 @@ test "a group is written between its tags, with no length" {
     const encoded = [_]u8{ 0x0b, 0x08, 5, 0x0c, 0x13, 0x08, 1, 0x14, 0x13, 0x08, 2, 0x14, 0x18, 7 };
     const message: Grouped = .{ .item = .{ .a = 5 }, .items = .of(&.{ .{ .a = 1 }, .{ .a = 2 } }), .after = 7 };
     var buffer: [64]u8 = undefined;
-    try testing.expectEqualSlices(u8, &encoded, try proto.encode(Grouped, &message, &buffer));
+    try testing.expectEqualSlices(u8, &encoded, try support.encoder.encode(Grouped, &message, &buffer, .{ .format = .binary }));
     try testing.expectEqual(encoded.len, try proto.encoded_len(Grouped, &message));
 }
 
 test "a group reads back, its repeated form too, and a field after it" {
     const encoded = [_]u8{ 0x0b, 0x08, 5, 0x0c, 0x13, 0x08, 1, 0x14, 0x13, 0x08, 2, 0x14, 0x18, 7 };
-    const message = try support.decoder.decode(Grouped, &encoded);
+    const message = try support.decoder.decode(Grouped, &encoded, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i32, 5), message.item.?.a);
     var items = message.items.iterator();
     try testing.expectEqual(@as(i32, 1), (try items.next()).?.a);
@@ -41,10 +41,10 @@ test "a group reads back, its repeated form too, and a field after it" {
 
 test "a group whose end tag names another field, or that never ends, is refused" {
     // "Groups": the end tag carries the group's own field number.
-    try testing.expectError(error.GroupMismatch, support.decoder.decode(Grouped, &.{ 0x0b, 0x08, 5, 0x14 }));
-    try testing.expectError(error.Truncated, support.decoder.decode(Grouped, &.{ 0x0b, 0x08, 5 }));
+    try testing.expectError(error.GroupMismatch, support.decoder.decode(Grouped, &.{ 0x0b, 0x08, 5, 0x14 }, .{ .format = .binary, .storage = null, .use = null }));
+    try testing.expectError(error.Truncated, support.decoder.decode(Grouped, &.{ 0x0b, 0x08, 5 }, .{ .format = .binary, .storage = null, .use = null }));
     // A group field sent with a length is not the field's wire type.
-    try testing.expectError(error.WireTypeMismatch, support.decoder.decode(Grouped, &.{ 0x0a, 2, 0x08, 5 }));
+    try testing.expectError(error.WireTypeMismatch, support.decoder.decode(Grouped, &.{ 0x0a, 2, 0x08, 5 }, .{ .format = .binary, .storage = null, .use = null }));
 }
 
 test "a group is an object in JSON" {
@@ -52,9 +52,9 @@ test "a group is an object in JSON" {
     const text = "{\"item\":{\"a\":5},\"items\":[{\"a\":1},{\"a\":2}],\"after\":7}";
     var binary: [128]u8 = undefined;
     var tokens: [64]u8 = undefined;
-    const message = try support.decoder.decode_json(Grouped, text, &binary, &tokens);
+    const message = try support.decoder.decode(Grouped, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
     var out: [128]u8 = undefined;
-    try testing.expectEqualStrings(text, try support.encoder.encode_json(Grouped, &message, &out));
+    try testing.expectEqualStrings(text, try support.encoder.encode(Grouped, &message, &out, .{ .format = .json, .any_types = &.{} }));
     var again: [64]u8 = undefined;
-    try testing.expectEqualSlices(u8, &encoded, try proto.encode(Grouped, &message, &again));
+    try testing.expectEqualSlices(u8, &encoded, try support.encoder.encode(Grouped, &message, &again, .{ .format = .binary }));
 }

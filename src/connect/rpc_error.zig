@@ -51,12 +51,15 @@ pub const Status = struct {
     } };
 };
 
+/// The binary encoding uses no CPU feature, so an encoder of none writes it (decision 53).
+const binary_encoder: proto.Encoder = .init(.none());
+
 /// Encodes an error as a google.rpc.Status into `buffer`. `type_urls` holds each detail's type
 /// URL while the encoding runs.
 pub fn encode_status(failure: RpcError, buffer: []u8, type_urls: []u8) (proto.EncodeError || error{TooManyDetails})![]u8 {
     if (failure.details.len > constants.limits.details_max) return error.TooManyDetails;
     const head: Status = .{ .code = @intFromEnum(failure.code), .message = failure.message };
-    var len = (try proto.encode(Status, &head, buffer)).len;
+    var len = (try binary_encoder.encode(Status, &head, buffer, .{ .format = .binary })).len;
     // Two encodings of one message, one after the other, decode as their merge ("Last One
     // Wins", encoding guide), so each detail is appended as a Status holding it alone.
     for (failure.details) |detail| {
@@ -67,7 +70,7 @@ pub fn encode_status(failure: RpcError, buffer: []u8, type_urls: []u8) (proto.En
         @memcpy(url[type_url_prefix.len..], detail.type_name);
         const any: [1]proto.wkt.Any = .{.{ .type_url = url, .value = detail.value }};
         const record: Status = .{ .details = .of(&any) };
-        len += (try proto.encode(Status, &record, buffer[len..])).len;
+        len += (try binary_encoder.encode(Status, &record, buffer[len..], .{ .format = .binary })).len;
     }
     return buffer[0..len];
 }
@@ -76,7 +79,7 @@ pub fn encode_status(failure: RpcError, buffer: []u8, type_urls: []u8) (proto.En
 /// `bytes`. The decode checks `bytes` with the program's CPU features, `cpu_features`.
 pub fn decode_status(bytes: []const u8, details: []Detail, cpu_features: platform.CpuFeatures) (proto.Error || error{TooManyDetails})!RpcError {
     const decoder: proto.Decoder = .init(cpu_features);
-    const status = try decoder.decode(Status, bytes);
+    const status = try decoder.decode(Status, bytes, .{ .format = .binary, .storage = null, .use = null });
     var anys = status.details.iterator();
     var count: usize = 0;
     for (0..constants.limits.details_max + 1) |_| {

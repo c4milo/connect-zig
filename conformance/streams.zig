@@ -11,6 +11,7 @@ const proto = @import("protobuf");
 /// A check program decodes and encodes with the build target's CPU features: it runs on the
 /// machine it was built for, and a library takes the features its program detected.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const rpc = @import("connect_colibri");
 const service = @import("connectrpc_conformance_v1_service");
 const echo_file = @import("echo.zig");
@@ -43,7 +44,7 @@ pub fn Received(comptime Request: type) type {
                 // receive limit, so it is left out.
                 var kept = request.*;
                 kept.request_data = "";
-                received.first_len = (try proto.encode(Request, &kept, &received.first)).len;
+                received.first_len = (try protobuf_encoder.encode(Request, &kept, &received.first, .{ .format = .binary })).len;
             }
             const any = try echo_file.any_of(Request, request, received.octets[received.octets_len..]);
             received.octets_len += any.value.len;
@@ -66,7 +67,7 @@ pub fn Received(comptime Request: type) type {
         /// The first request, decoded again. Its slices point into `first`.
         pub fn first_request(received: *const Self) ?Request {
             if (received.count_total == 0) return null;
-            return protobuf_decoder.decode(Request, received.first[0..received.first_len]) catch null;
+            return protobuf_decoder.decode(Request, received.first[0..received.first_len], .{ .format = .binary, .storage = null, .use = null }) catch null;
         }
     };
 }
@@ -170,7 +171,7 @@ test "a stream keeps its first request across a clear, and echoes only those sin
     received.clear();
     try received.add(&.{ .request_data = "three" });
     try testing.expectEqual(@as(usize, 1), received.requests().len);
-    const echoed = try protobuf_decoder.decode(service.BidiStreamRequest, received.requests()[0].value);
+    const echoed = try protobuf_decoder.decode(service.BidiStreamRequest, received.requests()[0].value, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("three", echoed.request_data);
     const first = received.first_request().?;
     try testing.expect(first.full_duplex);

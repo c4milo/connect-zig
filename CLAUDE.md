@@ -100,7 +100,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 
 - Build: `zig build`. `-Drelease` builds ReleaseSafe.
 - Test: `zig build test` runs the lint, every module's tests, the examples, and the check of the
-  generated code. `zig build test-<module>` runs one module's tests alone.
+  generated code. `zig build test-<module>` runs one module's tests alone. It also runs `zig build
+  options-check`, which compiles each set of decode or encode options that `call_options`
+  refuses, and requires the compiler's message (decision 53).
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
   magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire, and

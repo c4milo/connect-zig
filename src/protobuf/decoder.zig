@@ -9,9 +9,10 @@ const decode_file = @import("decode.zig");
 const json_decode = @import("json_decode.zig");
 const json_scalar = @import("json_scalar.zig");
 const any = @import("any.zig");
+const call_options = @import("call_options.zig");
 
-/// What a `decode_into_use` took of its storage: the octets it filled from the start, and whether
-/// a repeated field or a `Lazy` field found no room. Such a field points into the input, and each
+/// What a decode took of its `.storage`: the octets it filled from the start, and whether a
+/// repeated field or a `Lazy` field found no room. Such a field points into the input, and each
 /// read of it parses it again, so a program that sees `short` gives the decode more storage
 /// (decision 37).
 pub const StorageUse = struct {
@@ -19,6 +20,9 @@ pub const StorageUse = struct {
     short: bool = false,
 };
 
+/// Decision 53: `decode` takes its options as a struct literal of any type, which
+/// `call_options` checks at compile time, in place of a named options type (pepegrillo's API
+/// guide, section 3.6): a named type would keep `null` and the format to run time.
 pub const Decoder = struct {
     /// The CPU features each check of the input runs with: the program's, which it detects once
     /// with stdx's `platform.CpuFeatures.detect`.
@@ -28,85 +32,102 @@ pub const Decoder = struct {
         return .{ .cpu_features = cpu_features };
     }
 
-    /// Decodes `bytes` as a `T`. Strings, bytes and repeated fields point into `bytes`.
-    pub fn decode(decoder: *const Decoder, comptime T: type, bytes: []const u8) decode_file.Error!T {
-        // "Size Limitations": a message holds less than 2 GiB.
-        if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
-        return decode_file.decode_depth(T, bytes, constants.limits.depth_max, .checked, &decoder.cpu_features);
-    }
-
-    /// Decodes `bytes` as `decode` does, and reads each repeated field's elements, and each
-    /// `Lazy` field's message, into `storage` while it has room. A later read of them parses
-    /// nothing again, so a program that reads every field takes this call. A field that finds no
-    /// room points into `bytes`, as `decode` leaves it. The message points into both, which must
-    /// outlive it (decision 37).
-    pub fn decode_into(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8) decode_file.Error!T {
-        // Its own body, not a call of `decode_into_use`: through that call, the compiler laid out
-        // the benchmark's decode and walk of `varints` in 2,225 instructions where this takes 2,022.
-        if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
-        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
-        return decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
-    }
-
-    /// Decodes as `decode_into` does, and writes what the decode took of `storage` to `use`.
-    pub fn decode_into_use(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8, use: *StorageUse) decode_file.Error!T {
-        if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
-        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
-        const message = try decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
-        use.* = .{ .octets = store.len, .short = store.short };
-        return message;
-    }
-
-    /// Merges `bytes` into `message`, as a later occurrence of the same message merges ("Last One
-    /// Wins", encoding guide).
-    pub fn merge(decoder: *const Decoder, comptime T: type, message: *T, bytes: []const u8) decode_file.Error!void {
-        if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
-        return decode_file.merge_depth(T, message, bytes, constants.limits.depth_max, .checked, &decoder.cpu_features);
-    }
-
-    /// Reads the proto3 JSON text `text` as a `T` (decision 9). It writes the binary encoding into
-    /// `binary`, and the message's strings and bytes point into it. `tokens` holds one token's
-    /// octets at a time, so a string as long as the longest one in the text fits.
-    pub fn decode_json(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8) json_scalar.DecodeError!T {
-        return decode_transcoded(T, try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types));
-    }
-
-    /// Reads the proto3 JSON text `text` as `decode_json` does, and reads each repeated field's
-    /// elements into `storage` while it has room, as `decode_into` does. A later read of them
-    /// parses nothing again, so a program that reads every field takes this call. A `Lazy` field
-    /// keeps its payload, as `decode_json` keeps it, and the lists below it stay in `binary`. The
-    /// message points into `binary` and `storage`, which must outlive it (decision 37 as amended).
+    /// Decodes `input` as a `T`, as `options` says (decision 53, `call_options`):
     ///
-    /// It takes what `decode_json` takes, and refuses what it refuses. `decode_json` decodes one
-    /// level, so a message that the stored decode refuses below the top level is decoded as
-    /// `decode_json` decodes it, with nothing in `storage`. A list element's field that the text
-    /// names twice does that: `decode_json` leaves it for the read of the element to refuse.
-    pub fn decode_json_into(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8) json_scalar.DecodeError!T {
-        const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types);
-        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
-        const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch
-            return decode_transcoded(T, bytes);
-        return message;
-    }
-
-    /// Decodes as `decode_json_into` does, and writes what the decode took of `storage` to `use`. A
-    /// message decoded as `decode_json` decodes it took nothing, and no field of it found no room.
-    pub fn decode_json_into_use(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, use: *StorageUse) json_scalar.DecodeError!T {
-        const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.types);
-        var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
-        const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch {
-            use.* = .{};
-            return decode_transcoded(T, bytes);
-        };
-        use.* = .{ .octets = store.len, .short = store.short };
-        return message;
-    }
-
-    /// `decode_json`, with an Any naming its type from the well-known types and `any_types`.
-    pub fn decode_json_with(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, comptime any_types: []const type) json_scalar.DecodeError!T {
-        return decode_transcoded(T, try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, any.with(any_types)));
+    /// - `.format = .binary`: `input` is the binary encoding. Strings and bytes point into it,
+    ///   and so does each repeated field when `.storage` is `null`.
+    /// - `.format = .json`: `input` is a proto3 JSON text, which the transcoder writes as the
+    ///   binary encoding into `.json.binary`, reading one token at a time into `.json.tokens`
+    ///   (decision 9). Strings and bytes point into `.json.binary`.
+    /// - `.storage`: the buffer the decode reads each repeated field's elements into while it has
+    ///   room, so a later read of them parses nothing again, and a binary decode each `Lazy`
+    ///   field's message too (decision 37). A program that reads every field passes one. A field
+    ///   that finds no room stays a view of the input. The message points into the storage, which
+    ///   must outlive it.
+    /// - `.use`: what the decode took of `.storage`, and whether a field found no room.
+    /// - `.any_types`: the types a JSON Any may name besides the well-known types (decision 21).
+    ///
+    /// A JSON decode with storage takes what the decode with none takes, and refuses what it
+    /// refuses. That decode reads one level, so a message that the stored decode refuses below
+    /// its top level is decoded as it would decode it, with nothing in `.storage`: a list
+    /// element's field that the text names twice, which it leaves for the read of the element.
+    ///
+    /// Each call compiles to the private function its options name, and no option is tested as
+    /// it runs. `decode` is `inline`: as a plain function, of which each set of options makes a
+    /// copy, it took the benchmark's routed call of `medium` 84 more instructions.
+    pub inline fn decode(decoder: *const Decoder, comptime T: type, input: []const u8, options: anytype) DecodeFailure(@TypeOf(options))!T {
+        const plan = comptime call_options.decode_plan(@TypeOf(options));
+        if (comptime plan.format == .json) {
+            const registry = comptime registry_of(plan.any_types);
+            if (comptime !plan.stores) return json_views(decoder, T, input, options.json.binary, options.json.tokens, registry);
+            if (comptime !plan.reports) return json_stored(decoder, T, input, options.json.binary, options.json.tokens, options.storage, registry);
+            return json_stored_use(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.use, registry);
+        }
+        if (comptime !plan.stores) return binary_views(decoder, T, input);
+        if (comptime !plan.reports) return binary_stored(decoder, T, input, options.storage);
+        return binary_stored_use(decoder, T, input, options.storage, options.use);
     }
 };
+
+/// What a decode with options of the type `O` fails with: `Error` for the binary encoding, and
+/// `JsonDecodeError` for JSON.
+fn DecodeFailure(comptime O: type) type {
+    return switch (call_options.decode_plan(O).format) {
+        .binary => decode_file.Error,
+        .json => json_scalar.DecodeError,
+    };
+}
+
+/// The types an Any may name: the well-known types, and the program's when it names some.
+fn registry_of(comptime any_types: []const type) []const type {
+    return if (any_types.len == 0) any.types else any.with(any_types);
+}
+
+fn binary_views(decoder: *const Decoder, comptime T: type, bytes: []const u8) decode_file.Error!T {
+    // "Size Limitations": a message holds less than 2 GiB.
+    if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
+    return decode_file.decode_depth(T, bytes, constants.limits.depth_max, .checked, &decoder.cpu_features);
+}
+
+fn binary_stored(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8) decode_file.Error!T {
+    // Its own body, not a call of `binary_stored_use`: through that call, the compiler laid out
+    // the benchmark's decode and walk of `varints` in 2,225 instructions where this takes 2,022.
+    if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
+    var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+    return decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
+}
+
+fn binary_stored_use(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8, use: *StorageUse) decode_file.Error!T {
+    if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
+    var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+    const message = try decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
+    use.* = .{ .octets = store.len, .short = store.short };
+    return message;
+}
+
+fn json_views(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, comptime registry: []const type) json_scalar.DecodeError!T {
+    return decode_transcoded(T, try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, registry));
+}
+
+fn json_stored(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, comptime registry: []const type) json_scalar.DecodeError!T {
+    const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, registry);
+    var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+    const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch
+        return decode_transcoded(T, bytes);
+    return message;
+}
+
+/// A message decoded with nothing in storage took nothing, and no field of it found no room.
+fn json_stored_use(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, use: *StorageUse, comptime registry: []const type) json_scalar.DecodeError!T {
+    const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, registry);
+    var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
+    const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch {
+        use.* = .{};
+        return decode_transcoded(T, bytes);
+    };
+    use.* = .{ .octets = store.len, .short = store.short };
+    return message;
+}
 
 /// Decodes the binary the transcoder wrote (decision 9). The transcoder read the JSON to its full
 /// depth and checked each value as it wrote it, its strings included (RFC 8259 §8.1), so

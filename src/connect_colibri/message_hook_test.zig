@@ -212,7 +212,7 @@ const Fixture = struct {
         var used: usize = 0;
         for (texts) |text| {
             var payload: [note_bytes]u8 = undefined;
-            const encoded = proto.encode(Note, &.{ .text = text }, &payload) catch unreachable;
+            const encoded = support.protobuf_encoder.encode(Note, &.{ .text = text }, &payload, .{ .format = .binary }) catch unreachable;
             used += (connect.envelope.write(.{}, encoded, envelopes[used..]) catch unreachable).len;
         }
         fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = envelopes[0..used], .end = true } });

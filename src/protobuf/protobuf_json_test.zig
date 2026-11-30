@@ -57,14 +57,14 @@ const Buffers = struct {
 };
 
 fn decode(comptime T: type, text: []const u8, buffers: *Buffers) proto.JsonDecodeError!T {
-    return support.decoder.decode_json(T, text, &buffers.binary, &buffers.tokens);
+    return support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &buffers.binary, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} });
 }
 
 test "a message is written with JSON names, defaults left off" {
     var buffers: Buffers = .{};
     const inner: Inner = .{ .a = 7, .tags = .of(&.{ "x", "y" }) };
-    try testing.expectEqualStrings("{\"a\":7,\"tags\":[\"x\",\"y\"]}", try support.encoder.encode_json(Inner, &inner, &buffers.text));
-    try testing.expectEqualStrings("{}", try support.encoder.encode_json(Inner, &.{}, &buffers.text));
+    try testing.expectEqualStrings("{\"a\":7,\"tags\":[\"x\",\"y\"]}", try support.encoder.encode(Inner, &inner, &buffers.text, .{ .format = .json, .any_types = &.{} }));
+    try testing.expectEqualStrings("{}", try support.encoder.encode(Inner, &.{}, &buffers.text, .{ .format = .json, .any_types = &.{} }));
 }
 
 test "a message writes {} only when no field of any kind writes a member" {
@@ -82,12 +82,12 @@ test "a message writes {} only when no field of any kind writes a member" {
         .{ .choice = .{ .name = "" } },
         .{ .node = .of(&node) },
     };
-    for (&alone) |*each| try testing.expect(!std.mem.eql(u8, "{}", try support.encoder.encode_json(All, each, &buffers.text)));
-    try testing.expectEqualStrings("{}", try support.encoder.encode_json(All, &.{}, &buffers.text));
+    for (&alone) |*each| try testing.expect(!std.mem.eql(u8, "{}", try support.encoder.encode(All, each, &buffers.text, .{ .format = .json, .any_types = &.{} })));
+    try testing.expectEqualStrings("{}", try support.encoder.encode(All, &.{}, &buffers.text, .{ .format = .json, .any_types = &.{} }));
     // Empty messages as an array's elements, as the leaves of a tree are.
     const empties = [_]Inner{ .{}, .{} };
     const listed: All = .{ .inners = .of(&empties) };
-    try testing.expectEqualStrings("{\"inners\":[{},{}]}", try support.encoder.encode_json(All, &listed, &buffers.text));
+    try testing.expectEqualStrings("{\"inners\":[{},{}]}", try support.encoder.encode(All, &listed, &buffers.text, .{ .format = .json, .any_types = &.{} }));
 }
 
 test "every kind round-trips through JSON" {
@@ -106,7 +106,7 @@ test "every kind round-trips through JSON" {
         .choice = .{ .name = "" },
         .node = .of(&node),
     };
-    const text = try support.encoder.encode_json(All, &all, &buffers.text);
+    const text = try support.encoder.encode(All, &all, &buffers.text, .{ .format = .json, .any_types = &.{} });
     try testing.expect(std.mem.indexOf(u8, text, "\"uint64Field\":\"18446744073709551615\"") != null);
     try testing.expect(std.mem.indexOf(u8, text, "\"counts\":{\"k\":9}") != null);
     try testing.expect(std.mem.indexOf(u8, text, "\"color\":\"COLOR_GREEN\"") != null);
@@ -130,11 +130,11 @@ test "a message decoded from binary writes the JSON of the message it came from"
         .counts = .of(&.{ .{ .key = "k", .value = 9 }, .{ .key = "j", .value = 8 } }),
         .node = .of(&node),
     };
-    const want = try support.encoder.encode_json(All, &all, &buffers.text);
+    const want = try support.encoder.encode(All, &all, &buffers.text, .{ .format = .json, .any_types = &.{} });
     try testing.expect(std.mem.indexOf(u8, want, "\"counts\":{\"k\":9,\"j\":8}") != null);
-    const decoded = try support.decoder.decode(All, try proto.encode(All, &all, &buffers.binary));
+    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &buffers.binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .use = null });
     var again: [text_len]u8 = undefined;
-    try testing.expectEqualStrings(want, try support.encoder.encode_json(All, &decoded, &again));
+    try testing.expectEqualStrings(want, try support.encoder.encode(All, &decoded, &again, .{ .format = .json, .any_types = &.{} }));
 }
 
 test "a parser takes .proto names, quoted numbers, enum numbers and null" {
@@ -154,7 +154,7 @@ test "a parser refuses unknown members, bad enums, fractions and nesting past th
     try testing.expectError(error.UnexpectedToken, decode(All, "[]", &buffers));
     const deep = "{\"next\":" ** 100 ++ "{}" ++ "}" ** 100;
     var big: [4096]u8 = undefined;
-    try testing.expectError(error.DepthExceeded, support.decoder.decode_json(Node, deep, &big, &buffers.tokens));
+    try testing.expectError(error.DepthExceeded, support.decoder.decode(Node, deep, .{ .format = .json, .json = .{ .binary = &big, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} }));
 }
 
 test "the well-known types take their own forms both ways" {
@@ -167,7 +167,7 @@ test "the well-known types take their own forms both ways" {
         .empty = .{},
         .label = .{ .value = "hi" },
     };
-    const text = try support.encoder.encode_json(Holder, &holder, &buffers.text);
+    const text = try support.encoder.encode(Holder, &holder, &buffers.text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqualStrings(
         "{\"stamp\":\"1972-01-01T10:00:20.021Z\",\"span\":\"-1.500s\",\"wrapped\":0," ++
             "\"mask\":\"user.displayName,photo\",\"empty\":{},\"label\":\"hi\"}",
@@ -183,14 +183,14 @@ test "the well-known types take their own forms both ways" {
 }
 
 /// Requires what the transcoder writes for `text` to pass `decode` whole, nested payloads
-/// checked: `decode_json` decodes it one level (decision 9). A text it refuses writes nothing.
+/// checked: a JSON decode decodes it one level (decision 9). A text it refuses writes nothing.
 fn check_transcoded(comptime T: type, text: []const u8) !void {
     var buffers: Buffers = .{};
     const bytes = json_decode.transcode(T, text, &buffers.binary, &buffers.tokens, support.cpu_features, any.types) catch return;
-    _ = try support.decoder.decode(T, bytes);
+    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .use = null });
 }
 
-test "the transcoder writes binary that decode accepts whole, so decode_json checks it once" {
+test "the transcoder writes binary that decode accepts whole, so a JSON decode checks it once" {
     for (nested_texts) |text| try check_transcoded(All, text);
     try check_transcoded(Node, "{\"next\":" ** 20 ++ "{\"value\":\"9\"}" ++ "}" ** 20);
     try check_transcoded(Holder, "{\"stamp\":\"1972-01-01T10:00:20.021Z\",\"span\":\"-1.500s\",\"mask\":\"a.bC\",\"empty\":{}}");
@@ -214,7 +214,7 @@ test "an array of a packed field transcodes to one packed record, as the encoder
     for ([_][]const u8{ "{\"numbers\":[1,2,300],\"unpacked\":[4,5]}", "{\"numbers\":[],\"unpacked\":[]}", "{\"numbers\":[7]}" }) |text| {
         const bytes = try json_decode.transcode(All, text, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
         const message = try decode(All, text, &buffers);
-        try testing.expectEqualSlices(u8, try proto.encode(All, &message, &encoded), bytes);
+        try testing.expectEqualSlices(u8, try support.encoder.encode(All, &message, &encoded, .{ .format = .binary }), bytes);
     }
     // "JSON Mapping": null is not an element of a repeated field, packed or not.
     try testing.expectError(error.UnexpectedToken, decode(All, "{\"numbers\":[1,null]}", &buffers));
@@ -231,8 +231,8 @@ test "a field mask path that lowerCamelCase cannot carry back is refused" {
     // before a digit or a dot each leave no exact trace in lowerCamelCase.
     for ([_][]const u8{ "fooBar", "foo__bar", "foo_", "foo_3_bar", "foo_.bar" }) |path| {
         const holder: Holder = .{ .mask = .{ .paths = .of(&.{path}) } };
-        try testing.expectError(error.InvalidFieldMask, support.encoder.encode_json(Holder, &holder, &buffers.text));
+        try testing.expectError(error.InvalidFieldMask, support.encoder.encode(Holder, &holder, &buffers.text, .{ .format = .json, .any_types = &.{} }));
     }
     const holder: Holder = .{ .mask = .{ .paths = .of(&.{"foo3_bar"}) } };
-    try testing.expectEqualStrings("{\"mask\":\"foo3Bar\"}", try support.encoder.encode_json(Holder, &holder, &buffers.text));
+    try testing.expectEqualStrings("{\"mask\":\"foo3Bar\"}", try support.encoder.encode(Holder, &holder, &buffers.text, .{ .format = .json, .any_types = &.{} }));
 }

@@ -1,6 +1,6 @@
 # Instructions of one run of each benchmark operation, x86-64-v3, from tools/perf_check.sh.
-decode and validate medium invalid|6623
-decode and validate medium valid|7210
+decode and validate medium invalid|6618
+decode and validate medium valid|7205
 decode and validate rules invalid|2291
 decode and validate rules valid|2329
 decode and validate small invalid|796
@@ -17,32 +17,32 @@ large JSON encode|3171391
 large binary decode+walk|1126450
 large binary decode|798471
 large binary encode|706570
-medium Connect unary call|28166
-medium JSON decode+walk|51445
-medium JSON decode|48110
+medium Connect unary call|28164
+medium JSON decode+walk|51455
+medium JSON decode|48120
 medium JSON encode|34230
 medium binary decode+walk|15365
-medium binary decode|16958
+medium binary decode|16963
 medium binary encode|9194
-medium gRPC unary call|28637
+medium gRPC unary call|28635
 packed JSON decode+walk|69386
 packed JSON decode|68242
 packed JSON encode|57598
 packed binary decode+walk|7988
 packed binary decode|6819
 packed binary encode|8186
-small Connect unary call, 16 routes|4256
-small Connect unary call, 256 routes|4431
-small Connect unary call|4179
+small Connect unary call, 16 routes|4257
+small Connect unary call, 256 routes|4432
+small Connect unary call|4180
 small JSON decode+walk|2674
 small JSON decode|2683
 small JSON encode|1320
 small binary decode+walk|537
 small binary decode|532
 small binary encode|218
-small gRPC unary call, 16 routes|4760
-small gRPC unary call, 256 routes|4933
-small gRPC unary call|4682
+small gRPC unary call, 16 routes|4761
+small gRPC unary call, 256 routes|4934
+small gRPC unary call|4683
 strings JSON decode+walk|5814
 strings JSON decode|5846
 strings JSON encode|3432

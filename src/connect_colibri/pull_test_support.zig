@@ -13,6 +13,7 @@ pub const cpu_features = platform.CpuFeatures.target();
 /// A client with no codec and the tests' CPU features, as a test's calls share one.
 pub const client: connect.Client = .{ .cpu_features = cpu_features };
 const protobuf_decoder: proto.Decoder = .init(cpu_features);
+pub const protobuf_encoder: proto.Encoder = .init(cpu_features);
 const server = @import("colibri").server;
 const http = @import("colibri").http;
 const rpc = @import("connect_colibri.zig");
@@ -319,7 +320,7 @@ pub const Notes = struct {
 
     pub fn next(notes: *Notes) !?Note {
         const envelope = (try notes.reader.next()) orelse return null;
-        return try protobuf_decoder.decode(Note, envelope.payload);
+        return try protobuf_decoder.decode(Note, envelope.payload, .{ .format = .binary, .storage = null, .use = null });
     }
 
     /// Requires the next `total` notes to be those `note_text` names, from 0 on.
@@ -395,7 +396,7 @@ pub const Fixture = struct {
     /// Sends one more note of a request that `call` left open, and ends the request when `end`.
     pub fn send(fixture: *Fixture, text: []const u8, end: bool) void {
         var payload: [request_note_len]u8 = undefined;
-        const encoded = proto.encode(Note, &.{ .text = text }, &payload) catch unreachable;
+        const encoded = protobuf_encoder.encode(Note, &.{ .text = text }, &payload, .{ .format = .binary }) catch unreachable;
         var envelope: [request_envelope_len]u8 = undefined;
         const bytes = connect.envelope.write(.{}, encoded, &envelope) catch unreachable;
         fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = bytes, .end = end } });

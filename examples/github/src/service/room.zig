@@ -29,9 +29,13 @@ pub fn caller(request: *const rpc.AnyRequest) ?usize {
     return store_file.user_of(request.header("authorization"));
 }
 
+/// What encodes each error's detail. The binary encoding uses no CPU feature, so an encoder of
+/// none writes it (decision 53).
+const binary_encoder: proto.Encoder = .init(.none());
+
 /// An error with one detail, which the room holds until the reply is encoded.
 pub fn detailed(room: *Room, code: connect.Code, message: []const u8, comptime Detail: type, detail: *const Detail) connect.RpcError {
-    const bytes = proto.encode(Detail, detail, &room.detail_bytes) catch return internal;
+    const bytes = binary_encoder.encode(Detail, detail, &room.detail_bytes, .{ .format = .binary }) catch return internal;
     room.details[0] = .{ .type_name = Detail.protobuf.full_name, .value = bytes };
     return .{ .code = code, .message = message, .details = &room.details };
 }

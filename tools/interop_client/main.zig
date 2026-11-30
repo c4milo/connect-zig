@@ -206,7 +206,7 @@ fn read_cases(state: *State, io: std.Io, path: []const u8) ![]const Case {
         if (name.len > case_names.len - names_used) return error.CasesTooLarge;
         @memcpy(case_names[names_used..][0..name.len], name);
         const octets = directory.readFile(io, entry.name, case_octets[octets_used..]) catch return error.CasesTooLarge;
-        cases[count] = .{ .name = case_names[names_used..][0..name.len], .message = try protobuf_decoder.decode(coverage.Everything, octets) };
+        cases[count] = .{ .name = case_names[names_used..][0..name.len], .message = try protobuf_decoder.decode(coverage.Everything, octets, .{ .format = .binary, .storage = null, .use = null }) };
         names_used += name.len;
         octets_used += octets.len;
         count += 1;

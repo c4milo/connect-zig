@@ -37,7 +37,9 @@ pub fn Service(comptime App: type) type {
             otlpstore.SpanStore.Routes(rpc, App, @This(), route_options).routes;
 
         pub fn @"export"(app: *App, _: *rpc.Context, request: *const rpc.Request(otlp.ExportTraceServiceRequest), response: *rpc.Response(otlp.ExportTraceServiceResponse)) ?connect.RpcError {
-            return export_in(&app.otlp, request, response);
+            // The program's CPU features, which it set once, as it started.
+            const encoder: proto.Encoder = .init(app.cpu_features);
+            return export_in(&app.otlp, &encoder, request, response);
         }
 
         pub fn received(app: *App, _: *rpc.Context, _: *const rpc.Request(otlpstore.ReceivedRequest), response: *rpc.Response(otlp.ExportTraceServiceRequest)) ?connect.RpcError {
@@ -51,9 +53,9 @@ pub fn Service(comptime App: type) type {
 /// Keeps the request, or refuses all its spans when the room is full. OTLP's answer names the
 /// spans a server refused, and a client does not send them again (OTLP specification, "Partial
 /// Success").
-fn export_in(room: *Room, request: *const rpc.Request(otlp.ExportTraceServiceRequest), response: *rpc.Response(otlp.ExportTraceServiceResponse)) ?connect.RpcError {
+fn export_in(room: *Room, encoder: *const proto.Encoder, request: *const rpc.Request(otlp.ExportTraceServiceRequest), response: *rpc.Response(otlp.ExportTraceServiceResponse)) ?connect.RpcError {
     const spans = count_spans(&request.message) catch return .{ .code = .invalid_argument, .message = "the request holds too many resources or scopes" };
-    const kept = proto.encode(otlp.ExportTraceServiceRequest, &request.message, room.kept[room.kept_len..]) catch {
+    const kept = encoder.encode(otlp.ExportTraceServiceRequest, &request.message, room.kept[room.kept_len..], .{ .format = .binary }) catch {
         room.rejected += spans;
         response.message.partial_success = .{ .rejected_spans = @intCast(spans), .error_message = "the receiver keeps no more spans" };
         return null;
@@ -66,7 +68,7 @@ fn export_in(room: *Room, request: *const rpc.Request(otlp.ExportTraceServiceReq
 /// Answers with every request `Export` kept, as one request.
 fn received_in(room: *Room, decoder: *const proto.Decoder, response: *rpc.Response(otlp.ExportTraceServiceRequest)) ?connect.RpcError {
     std.debug.assert(room.kept_len <= constants.kept_len_max);
-    response.message = decoder.decode(otlp.ExportTraceServiceRequest, room.kept[0..room.kept_len]) catch {
+    response.message = decoder.decode(otlp.ExportTraceServiceRequest, room.kept[0..room.kept_len], .{ .format = .binary, .storage = null, .use = null }) catch {
         return .{ .code = .internal, .message = "the kept requests do not decode" };
     };
     return null;

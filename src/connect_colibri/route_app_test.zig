@@ -23,7 +23,7 @@ test "a route inflates a request with the context's CPU features, and no others"
     // target holds a carry-less multiply, the two contexts take two paths.
     inline for (.{ platform.CpuFeatures.none(), support.cpu_features }) |cpu_features| {
         var note: [note_bytes]u8 = undefined;
-        const encoded = try proto.encode(support.Note, &.{ .text = "3" }, &note);
+        const encoded = try support.protobuf_encoder.encode(support.Note, &.{ .text = "3" }, &note, .{ .format = .binary });
         var coded: [coded_bytes]u8 = undefined;
         const packed_octets = try connect.compression.compress(.gzip, &.{ .gzip = &gzip_encoder }, encoded, &coded, cpu_features);
         var envelope: [coded_bytes + connect.constants.protocol.envelope_prefix_len]u8 = undefined;

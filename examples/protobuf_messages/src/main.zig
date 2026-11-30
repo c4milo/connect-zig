@@ -4,7 +4,7 @@
 //! `Tree` has a nested message, a map, a oneof, a recursive field and well-known types. The
 //! program encodes it to binary and decodes it back, then writes it as JSON and reads that back.
 //! `decode` copies no string: each string of a decoded message points into the bytes that the
-//! program decoded, which the program keeps. `decode_into` reads the elements of each repeated
+//! program decoded, which the program keeps. a decode with `.storage` reads the elements of each repeated
 //! field into storage that the program passes, so a read of them parses nothing again (decision
 //! 37).
 //!
@@ -23,7 +23,7 @@ pub const Error = error{ExampleWrong};
 
 /// All the program holds, which `main` allocates once (decision 42). `binary` holds the encoded
 /// message and `text` its JSON text. A JSON read writes the binary form into `from_json`, and
-/// reads one token at a time into `tokens`. `decode_into` reads the elements of repeated fields
+/// reads one token at a time into `tokens`. a decode with `.storage` reads the elements of repeated fields
 /// into `storage`.
 const State = struct {
     binary: [constants.message_len]u8,
@@ -64,18 +64,25 @@ pub fn main(init: std.process.Init) !void {
     };
 
     // Binary: `encode` writes into the program's buffer and returns the bytes it wrote.
-    const bytes = try proto.encode(kitchen.Tree, &tree, &state.binary);
-    // `decode_into` reads the elements of each repeated field into `storage` once, for a program
-    // that reads every field. `decode` leaves them in `bytes`, and each read parses them again.
-    const decoded = try decoder.decode_into(kitchen.Tree, bytes, &state.storage);
+    const bytes = try encoder.encode(kitchen.Tree, &tree, &state.binary, .{ .format = .binary });
+    // A decode with `.storage` reads the elements of each repeated field into it once, for a program
+    // that reads every field. With `.storage = null` they stay in `bytes`, and each read parses them
+    // again.
+    const decoded = try decoder.decode(kitchen.Tree, bytes, .{ .format = .binary, .storage = &state.storage, .use = null });
     std.debug.print("binary: {d} bytes, name \"{s}\"\n", .{ bytes.len, decoded.name });
     try check_tree(&decoded);
 
     // JSON: field names in lowerCamelCase, 64-bit integers as strings, a Timestamp as RFC 3339.
-    const json = try encoder.encode_json(kitchen.Tree, &decoded, &state.text);
+    const json = try encoder.encode(kitchen.Tree, &decoded, &state.text, .{ .format = .json, .any_types = &.{} });
     std.debug.print("json: {s}\n", .{json});
     // A JSON read writes the binary form into `from_json`, and the strings then point into it.
-    const read = try decoder.decode_json(kitchen.Tree, json, &state.from_json, &state.tokens);
+    const read = try decoder.decode(kitchen.Tree, json, .{
+        .format = .json,
+        .json = .{ .binary = &state.from_json, .tokens = &state.tokens },
+        .storage = null,
+        .use = null,
+        .any_types = &.{},
+    });
     try check_tree(&read);
     std.debug.print("protobuf_messages: every value read back as written\n", .{});
 }

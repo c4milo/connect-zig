@@ -1,5 +1,5 @@
-//! The proof harness of a JSON decode with storage (decision 37 as amended): `decode_json_into`
-//! gives the message that `decode_json` gives, or the same refusal, on every input. The inputs:
+//! The proof harness of a JSON decode with storage (decision 37 as amended): it gives the message
+//! that a JSON decode with none gives, or the same refusal, on every input. The inputs:
 //!
 //! - The JSON of a message with each kind of repeated field: numbers, fixed numbers, strings, a
 //!   list of flat messages, a list of messages that hold lists of their own, a map, and a chain
@@ -7,10 +7,10 @@
 //! - Each one cut short at every length, and with each bit of each octet flipped.
 //! - Storage of each size from none to more than the message needs, aligned and not.
 //! - A list element's field that the text names twice, which the stored decode refuses and
-//!   `decode_json` takes, and a `Struct` that nests deeper than the binary decode follows.
+//!   a JSON decode with none takes, and a `Struct` that nests deeper than the binary decode follows.
 //!
-//! With room, each list is read into storage, and the call takes as much of it as `decode_into`
-//! takes for the binary of the same message. A `Lazy` field keeps its payload. A fuzz property
+//! With room, each list is read into storage, and the call takes as much of it as a binary
+//! decode takes for the binary of the same message. A `Lazy` field keeps its payload. A fuzz property
 //! runs the check on any input.
 const std = @import("std");
 const testing = std.testing;
@@ -98,7 +98,7 @@ const children = [_]Node{ .{ .label = "c", .children = .of(&grandchildren), .lea
 const tail: Node = .{ .label = "tail", .numbers = .of(&numbers) };
 const middle: Node = .{ .label = "middle", .next = .of(&tail), .leaves = .of(&leaves) };
 
-/// A node with every kind of repeated field and no `Lazy` child, whose storage `decode_into`
+/// A node with every kind of repeated field and no `Lazy` child, whose storage a binary decode
 /// takes alike.
 const listed: Node = .{
     .label = "root",
@@ -128,20 +128,20 @@ const Outcome = union(enum) {
     refusal: anyerror,
 };
 
-/// Decodes `text` with `decode_json`, or with `decode_json_into` when `storage` is set, and
+/// Decodes `text` with no storage, or with `storage` when it is set, and
 /// encodes the message into `out` at once: it points into the decode's buffers.
 fn outcome(comptime T: type, text: []const u8, storage: ?[]u8, out: []u8) Outcome {
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     const decoded = if (storage) |room|
-        support.decoder.decode_json_into(T, text, &binary, &tokens, room)
+        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = room, .use = null, .any_types = &.{} })
     else
-        support.decoder.decode_json(T, text, &binary, &tokens);
+        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
     const message = decoded catch |failure| return .{ .refusal = failure };
-    return .{ .message = proto.encode(T, &message, out) catch |failure| return .{ .refusal = failure } };
+    return .{ .message = support.encoder.encode(T, &message, out, .{ .format = .binary }) catch |failure| return .{ .refusal = failure } };
 }
 
-/// Decodes `text` with `decode_json`, and with `decode_json_into` in each size of storage, and
+/// Decodes `text` with no storage, and with storage of each size, and
 /// requires one outcome.
 fn check(comptime T: type, text: []const u8) !void {
     var want_out: [out_len_max]u8 = @splat(0);
@@ -177,45 +177,45 @@ fn check_each_change(comptime T: type, text: []const u8) !void {
 }
 
 fn json_of(message: *const Node, buffer: []u8) ![]const u8 {
-    return support.encoder.encode_json(Node, message, buffer);
+    return support.encoder.encode(Node, message, buffer, .{ .format = .json, .any_types = &.{} });
 }
 
-test "decode_json_into gives the message or the refusal decode_json gives" {
+test "a JSON decode with storage gives the message or the refusal one with none gives" {
     var buffer: [text_len_max]u8 = @splat(0);
     try check_each_change(Node, try json_of(&full, &buffer));
     try check_each_change(Node, try json_of(&middle, &buffer));
     try check_each_change(Node, try json_of(&.{ .children = .of(&children) }, &buffer));
 }
 
-test "decode_json_into reads each list into storage, and takes what decode_into takes" {
+test "a JSON decode reads each list into storage, and takes what a binary decode takes" {
     var text_buffer: [text_len_max]u8 = @splat(0);
     const full_text = try json_of(&full, &text_buffer);
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const node = try support.decoder.decode_json_into(Node, full_text, &binary, &tokens, &storage);
+    const node = try support.decoder.decode(Node, full_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .use = null, .any_types = &.{} });
     try testing.expectEqual(numbers.len, node.numbers.items.len);
     try testing.expectEqual(fixed.len, node.fixed.items.len);
     try testing.expectEqual(names.len, node.names.items.len);
     try testing.expectEqual(leaves.len, node.leaves.items.len);
     try testing.expectEqual(children.len, node.children.items.len);
     try testing.expectEqual(counts.len, node.counts.items.len);
-    // A `Lazy` field keeps its payload, as `decode_json` keeps it.
+    // A `Lazy` field keeps its payload, as a decode with no storage keeps it.
     try testing.expect(node.next.present() and node.next.value == null);
     // The transcoder writes the binary `encode` writes, so both decodes fill the same octets.
     const text = try json_of(&listed, &text_buffer);
     var encoded_buffer: [binary_len_max]u8 = @splat(0);
-    const encoded = try proto.encode(Node, &listed, &encoded_buffer);
+    const encoded = try support.encoder.encode(Node, &listed, &encoded_buffer, .{ .format = .binary });
     var binary_storage: [storage_len_max]u8 align(storage_align) = @splat(0);
     var roomy: proto.StorageUse = .{};
-    _ = try support.decoder.decode_into_use(Node, encoded, &binary_storage, &roomy);
+    _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = &binary_storage, .use = &roomy });
     // One length past what the message takes, and the one after it.
     const past = 2;
     for (0..roomy.octets + past) |len| {
         var want: proto.StorageUse = .{};
-        _ = try support.decoder.decode_into_use(Node, encoded, binary_storage[0..len], &want);
+        _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = binary_storage[0..len], .use = &want });
         var got: proto.StorageUse = .{};
-        _ = try support.decoder.decode_json_into_use(Node, text, &binary, &tokens, storage[0..len], &got);
+        _ = try support.decoder.decode(Node, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = storage[0..len], .use = &got, .any_types = &.{} });
         try testing.expectEqual(want, got);
     }
 }
@@ -239,23 +239,23 @@ fn nested_struct(levels: usize, buffer: []u8) []const u8 {
     return buffer[0 .. len + levels];
 }
 
-test "a message the stored decode refuses below its top is decoded as decode_json decodes it" {
-    // A list element's `Lazy` field that the text names twice: `decode_json` leaves it for the
-    // read of the element to refuse.
+test "a message the stored decode refuses below its top is decoded as with no storage" {
+    // A list element's `Lazy` field that the text names twice: a JSON decode with no storage leaves it
+    // for the read of the element to refuse.
     const twice = "{\"children\":[{\"next\":{\"label\":\"a\"},\"next\":{\"label\":\"b\"}}]}";
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    _ = try support.decoder.decode_json(Node, twice, &binary, &tokens);
-    _ = try support.decoder.decode_json_into(Node, twice, &binary, &tokens, &storage);
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .use = null, .any_types = &.{} });
     // Encoding either message reads the element, which refuses its second `next` alike.
     try check(Node, twice);
     var use: proto.StorageUse = .{ .octets = 1, .short = true };
-    _ = try support.decoder.decode_json_into_use(Node, twice, &binary, &tokens, &storage, &use);
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .use = &use, .any_types = &.{} });
     try testing.expectEqual(proto.StorageUse{}, use);
 }
 
-test "a Struct deeper than the binary decode follows keeps its values as decode_json keeps them" {
+test "a Struct deeper than the binary decode follows keeps its values as with no storage" {
     comptime std.debug.assert(struct_levels * 3 > proto.constants.limits.depth_max);
     var text_buffer: [text_len_max]u8 = @splat(0);
     const deep = nested_struct(struct_levels, &text_buffer);
@@ -266,7 +266,7 @@ test "a Struct deeper than the binary decode follows keeps its values as decode_
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
     var use: proto.StorageUse = .{};
-    _ = try support.decoder.decode_json_into_use(proto.wkt.Struct, deep, &binary, &tokens, &storage, &use);
+    _ = try support.decoder.decode(proto.wkt.Struct, deep, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .use = &use, .any_types = &.{} });
     // The top level's entry is in storage, and the value below it keeps its payload.
     try testing.expect(use.octets > 0 and !use.short);
 }
@@ -277,7 +277,7 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
     try check(Node, input[0..len]);
 }
 
-test "fuzz: decode_json_into gives what decode_json gives, on any input" {
+test "fuzz: a JSON decode with storage gives what one with none gives, on any input" {
     try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
         "{\"numbers\":[\"1\",-1,300]}",
         "{\"leaves\":[{\"name\":\"one\",\"id\":1},{}]}",

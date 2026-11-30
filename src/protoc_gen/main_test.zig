@@ -6,6 +6,7 @@ const testing = std.testing;
 const proto = @import("protobuf");
 /// The tests decode and encode with the build target's CPU features.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const pb = @import("descriptor_pb.zig");
 const main = @import("main.zig");
 
@@ -24,7 +25,7 @@ fn generated(arena: std.mem.Allocator, request: *const pb.CodeGeneratorRequest) 
 }
 
 fn generated_files(arena: std.mem.Allocator, request: *const pb.CodeGeneratorRequest) ![]const pb.GeneratedFile {
-    const bytes = try proto.encode(pb.CodeGeneratorRequest, request, try arena.alloc(u8, try proto.encoded_len(pb.CodeGeneratorRequest, request)));
+    const bytes = try protobuf_encoder.encode(pb.CodeGeneratorRequest, request, try arena.alloc(u8, try proto.encoded_len(pb.CodeGeneratorRequest, request)), .{ .format = .binary });
     const response = try main.respond(arena, &protobuf_decoder, bytes);
     if (response.@"error") |message| {
         std.debug.print("{s}\n", .{message});
@@ -155,7 +156,7 @@ test "a request that names a missing file gets an error response" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const request: pb.CodeGeneratorRequest = .{ .file_to_generate = .of(&.{"none.proto"}) };
-    const bytes = try proto.encode(pb.CodeGeneratorRequest, &request, try arena.alloc(u8, 64));
+    const bytes = try protobuf_encoder.encode(pb.CodeGeneratorRequest, &request, try arena.alloc(u8, 64), .{ .format = .binary });
     const response = try main.respond(arena, &protobuf_decoder, bytes);
     try testing.expectEqualStrings("protoc-gen-connect-zig: MissingFile", response.@"error".?);
 }

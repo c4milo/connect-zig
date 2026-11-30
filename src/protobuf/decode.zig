@@ -39,10 +39,10 @@ pub const Mode = enum {
     /// storage is `checked` alone and pays nothing for it.
     stored,
     /// Each run of a repeated field is decoded once into the caller's storage, as `stored` decodes
-    /// it, from the binary that `decode_json`'s transcoder wrote, and each `Lazy` field keeps its
+    /// it, from the binary that a JSON decode's transcoder wrote, and each `Lazy` field keeps its
     /// payload, as `shallow` keeps it. The transcoder checked each string as it wrote it, so no
     /// string is checked again (decision 37 as amended). Its own mode, and not `stored` with no
-    /// features, keeps `decode_into`'s code as it was: a second caller of the same functions
+    /// features, keeps the binary decode's code as it was: a second caller of the same functions
     /// changed how LLVM laid them out.
     transcoded,
     /// Kept payloads are not decoded. `Lazy.get` and a repeated field's iterator use it for

@@ -20,7 +20,7 @@ const program_types: []const type = if (@hasDecl(root, "protobuf_any_types")) ro
 /// Every type an Any's JSON can name by default: the well-known types, then the program's.
 pub const types: []const type = well_known ++ program_types;
 
-/// The well-known types, then `extra`: the registry of `encode_json_with` and `decode_json_with`.
+/// The well-known types, then `extra`: the registry of a JSON encode or decode that names `.any_types`.
 pub fn with(comptime extra: []const type) []const type {
     return well_known ++ extra;
 }

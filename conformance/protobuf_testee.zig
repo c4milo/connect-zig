@@ -69,7 +69,7 @@ pub fn main(init: std.process.Init) !void {
     for (0..constants.testee_requests_max) |_| {
         const bytes = try read_request(state, &stdin.interface) orelse return;
         const response: pb.ConformanceResponse = .{ .result = respond(state, bytes) };
-        const encoded = try proto.encode(pb.ConformanceResponse, &response, &state.response_bytes);
+        const encoded = try protobuf_encoder.encode(pb.ConformanceResponse, &response, &state.response_bytes, .{ .format = .binary });
         std.mem.writeInt(u32, &state.prefix, @intCast(encoded.len), .little);
         try stdout.interface.writeAll(&state.prefix);
         try stdout.interface.writeAll(encoded);
@@ -90,7 +90,7 @@ fn read_request(state: *State, reader: *std.Io.Reader) !?[]const u8 {
 }
 
 fn respond(state: *State, bytes: []const u8) Result {
-    const request = protobuf_decoder.decode(pb.ConformanceRequest, bytes) catch |failure| return .{ .runtime_error = @errorName(failure) };
+    const request = protobuf_decoder.decode(pb.ConformanceRequest, bytes, .{ .format = .binary, .storage = null, .use = null }) catch |failure| return .{ .runtime_error = @errorName(failure) };
     // The failure list file holds the tests expected to fail, so the set here is empty.
     if (std.mem.eql(u8, request.message_type, failure_set_name)) return .{ .protobuf_payload = "" };
     inline for (messages) |T| {
@@ -103,13 +103,13 @@ fn respond(state: *State, bytes: []const u8) Result {
 fn convert(comptime T: type, state: *State, request: *const pb.ConformanceRequest) Result {
     const payload = request.payload orelse return .{ .runtime_error = "the request holds no payload" };
     const message = switch (payload) {
-        .protobuf_payload => |binary| protobuf_decoder.decode(T, binary) catch |failure| return .{ .parse_error = @errorName(failure) },
+        .protobuf_payload => |binary| protobuf_decoder.decode(T, binary, .{ .format = .binary, .storage = null, .use = null }) catch |failure| return .{ .parse_error = @errorName(failure) },
         .json_payload => |text| read_json(T, state, request, text) catch |failure| return failure_of(failure),
         .jspb_payload, .text_payload => return .{ .skipped = "the program reads binary and JSON alone" },
     };
     return switch (request.requested_output_format) {
-        .protobuf_ => .{ .protobuf_payload = proto.encode(T, &message, &state.output) catch |failure| return .{ .serialize_error = @errorName(failure) } },
-        .json => .{ .json_payload = protobuf_encoder.encode_json(T, &message, &state.output) catch |failure| return .{ .serialize_error = @errorName(failure) } },
+        .protobuf_ => .{ .protobuf_payload = protobuf_encoder.encode(T, &message, &state.output, .{ .format = .binary }) catch |failure| return .{ .serialize_error = @errorName(failure) } },
+        .json => .{ .json_payload = protobuf_encoder.encode(T, &message, &state.output, .{ .format = .json, .any_types = &.{} }) catch |failure| return .{ .serialize_error = @errorName(failure) } },
         else => .{ .skipped = "the program writes binary and JSON alone" },
     };
 }
@@ -118,7 +118,7 @@ fn read_json(comptime T: type, state: *State, request: *const pb.ConformanceRequ
     // connect-zig's JSON decoder refuses a member the message does not name, and has no option
     // to pass over it.
     if (request.test_category == .json_ignore_unknown_parsing_test) return error.IgnoreUnknownAsked;
-    return protobuf_decoder.decode_json(T, text, &state.transcoded, &state.tokens);
+    return protobuf_decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &state.transcoded, .tokens = &state.tokens }, .storage = null, .use = null, .any_types = &.{} });
 }
 
 fn failure_of(failure: JsonReadError) Result {

@@ -122,12 +122,15 @@ fn invalid(comptime connect: type, room: anytype, violations: []const Violation)
     return .{ .code = .invalid_argument, .message = message, .details = &room.details };
 }
 
+/// The binary encoding uses no CPU feature, so an encoder of none writes it (decision 53).
+const binary_encoder: proto.Encoder = .init(.none());
+
 /// Encodes the most violations, from the first, that `buffer` holds, as a
 /// `buf.validate.Violations`.
 fn encode_fitting(violations: []const Violation, buffer: []u8) []const u8 {
     for (0..violations.len) |dropped| {
         const kept: pb.Violations = .{ .violations = .of(violations[0 .. violations.len - dropped]) };
-        return proto.encode(pb.Violations, &kept, buffer) catch continue;
+        return binary_encoder.encode(pb.Violations, &kept, buffer, .{ .format = .binary }) catch continue;
     }
     return buffer[0..0];
 }

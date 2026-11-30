@@ -15,9 +15,9 @@ pub const Scratch = struct {
     work: []u8,
     /// One JSON token's octets.
     tokens: []u8,
-    /// Where `decode_into` reads a binary message's repeated fields, and `decode_json_into` a
-    /// JSON message's, for a program that reads every field (decision 37 as amended). Empty,
-    /// `decode` keeps them in the message's octets, and `decode_json` in `work`.
+    /// Where a decode reads a message's repeated fields, binary or JSON, for a program that reads
+    /// every field (decision 37 as amended). Empty, a decode keeps them in the binary message's
+    /// octets, or a JSON message's `work`.
     storage: []u8 = &.{},
     /// A count the decode adds one to for each message whose repeated fields did not all fit in
     /// `storage`. Each field that did not fit is parsed again by each read of it, so a count that
@@ -31,12 +31,10 @@ pub const DecodeError = proto.Error || proto.JsonDecodeError;
 /// Encodes `message` in `codec`. JSON is written with the program's CPU features, which the
 /// server and the client keep in their `Encoders`.
 pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, cpu_features: platform.CpuFeatures) EncodeError![]const u8 {
+    const encoder: proto.Encoder = .init(cpu_features);
     return switch (codec) {
-        .proto => proto.encode(T, message, buffer),
-        .json => {
-            const encoder: proto.Encoder = .init(cpu_features);
-            return encoder.encode_json(T, message, buffer);
-        },
+        .proto => encoder.encode(T, message, buffer, .{ .format = .binary }),
+        .json => encoder.encode(T, message, buffer, .{ .format = .json, .any_types = &.{} }),
     };
 }
 
@@ -47,8 +45,8 @@ pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, c
 pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     return switch (codec) {
-        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets) else decode_stored(T, &decoder, octets, scratch),
-        .json => if (scratch.storage.len == 0) decoder.decode_json(T, octets, scratch.work, scratch.tokens) else decode_json_stored(T, &decoder, octets, scratch),
+        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .binary, .storage = null, .use = null }) else decode_stored(T, &decoder, octets, scratch),
+        .json => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = null, .use = null, .any_types = &.{} }) else decode_json_stored(T, &decoder, octets, scratch),
     };
 }
 
@@ -56,7 +54,7 @@ pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scrat
 /// a field found no room there.
 fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.Error!T {
     var use: proto.StorageUse = .{};
-    const message = try decoder.decode_into_use(T, octets, scratch.storage, &use);
+    const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .use = &use });
     count_short(use, scratch);
     return message;
 }
@@ -64,7 +62,7 @@ fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []cons
 /// Decodes a JSON message as `decode_stored` decodes a binary one (decision 37 as amended).
 fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.JsonDecodeError!T {
     var use: proto.StorageUse = .{};
-    const message = try decoder.decode_json_into_use(T, octets, scratch.work, scratch.tokens, scratch.storage, &use);
+    const message = try decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = scratch.storage, .use = &use, .any_types = &.{} });
     count_short(use, scratch);
     return message;
 }
@@ -131,6 +129,7 @@ pub fn compress_request(coding: compression.Coding, encoders: *const compression
 
 const testing = std.testing;
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
+const test_encoder: proto.Encoder = .init(test_cpu_features);
 
 test "gzip is used only when it shrinks the message" {
     var encoder: compression.GzipEncoder = undefined;
@@ -166,7 +165,7 @@ test "a request is compressed from its floor on, even when the coding cannot shr
     try testing.expectError(error.NoSpaceLeft, compress_request(.gzip, &encoders, "hi", buffer[0..1], 0, test_cpu_features));
 }
 
-/// A message with a repeated field, which `decode_into` reads into storage.
+/// A message with a repeated field, which a decode with `.storage` reads into storage.
 const Bag = struct {
     numbers: proto.Repeated(u32, .uint32) = .{},
     pub const FieldNumber = enum(u29) { numbers = 1 };
@@ -178,7 +177,7 @@ const Bag = struct {
 test "a binary message's repeated fields go into the scratch's storage, and stay in its octets with none" {
     const numbers = [_]u32{ 1, 2, 3 };
     var octets: [compress_len_min]u8 = undefined;
-    const encoded = try proto.encode(Bag, &.{ .numbers = .of(&numbers) }, &octets);
+    const encoded = try test_encoder.encode(Bag, &.{ .numbers = .of(&numbers) }, &octets, .{ .format = .binary });
     var storage: [compress_len_min]u8 align(@alignOf(u64)) = undefined;
     const scratch: Scratch = .{ .message = &.{}, .work = &.{}, .tokens = &.{}, .storage = &storage };
     const stored = try decode(Bag, .proto, encoded, scratch, test_cpu_features);
@@ -193,7 +192,7 @@ test "a binary message's repeated fields go into the scratch's storage, and stay
 test "a binary message whose repeated fields do not fit the storage is counted, and one that fits is not" {
     const numbers = [_]u32{ 1, 2, 3 };
     var octets: [compress_len_min]u8 = undefined;
-    const encoded = try proto.encode(Bag, &.{ .numbers = .of(&numbers) }, &octets);
+    const encoded = try test_encoder.encode(Bag, &.{ .numbers = .of(&numbers) }, &octets, .{ .format = .binary });
     var storage: [compress_len_min]u8 align(@alignOf(u64)) = undefined;
     var short: u64 = 0;
     var scratch: Scratch = .{ .message = &.{}, .work = &.{}, .tokens = &.{}, .storage = &storage, .storage_short = &short };

@@ -1,5 +1,5 @@
 //! The proof harness of a decode with storage (decision 37; pepegrillo's performance method,
-//! step 5): `decode_into` gives the message that `decode` gives, or the same refusal, on every
+//! step 5): a decode with `.storage` gives the message that a decode with none gives, or the same refusal, on every
 //! input. The inputs:
 //!
 //! - The encoding of a message with each kind of repeated field: packed varints, packed fixed
@@ -10,7 +10,7 @@
 //! - Storage of each size from none to more than the message needs, aligned and not.
 //!
 //! Each node that decodes is also read through its iterators, from the views `decode` leaves and
-//! from the storage `decode_into` fills, and both readings must give the same elements in the
+//! from the storage a decode with `.storage` fills, and both readings must give the same elements in the
 //! same order. An iterator gives a message in place, and any other element by value.
 //!
 //! A fuzz property runs the same check on any input.
@@ -151,9 +151,9 @@ const Outcome = union(enum) {
 };
 
 fn outcome(comptime T: type, bytes: []const u8, storage: ?[]u8, out: []u8) Outcome {
-    const decoded = if (storage) |room| support.decoder.decode_into(T, bytes, room) else support.decoder.decode(T, bytes);
+    const decoded = if (storage) |room| support.decoder.decode(T, bytes, .{ .format = .binary, .storage = room, .use = null }) else support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .use = null });
     const message = decoded catch |failure| return .{ .refusal = failure };
-    return .{ .message = proto.encode(T, &message, out) catch |failure| return .{ .refusal = failure } };
+    return .{ .message = support.encoder.encode(T, &message, out, .{ .format = .binary }) catch |failure| return .{ .refusal = failure } };
 }
 
 /// An element changes a fold by its place and by its value, so two folds agree only when both
@@ -208,12 +208,12 @@ fn fold_text(text: []const u8) u64 {
 /// `bytes`: the outcome holds the refusal.
 fn reading(comptime T: type, bytes: []const u8, storage: ?[]u8) ?anyerror!u64 {
     if (T != Node) return null;
-    const decoded = if (storage) |room| support.decoder.decode_into(Node, bytes, room) else support.decoder.decode(Node, bytes);
+    const decoded = if (storage) |room| support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = room, .use = null }) else support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = null, .use = null });
     const node = decoded catch return null;
     return fold_node(&node, fold_depth_max);
 }
 
-/// Decodes `bytes` as a `T` with `decode`, and with `decode_into` in each size of storage, and
+/// Decodes `bytes` as a `T` with no storage, and with storage of each size, and
 /// requires one outcome.
 fn check(comptime T: type, bytes: []const u8) !void {
     var want_out: [out_len_max]u8 = @splat(0);
@@ -248,10 +248,10 @@ fn check_each_change(comptime T: type, bytes: []const u8) !void {
 }
 
 fn encoded(message: *const Node, buffer: []u8) ![]const u8 {
-    return proto.encode(Node, message, buffer);
+    return support.encoder.encode(Node, message, buffer, .{ .format = .binary });
 }
 
-test "decode_into gives the message or the refusal decode gives" {
+test "a decode with storage gives the message or the refusal a decode with none gives" {
     var buffer: [encoded_len_max]u8 = @splat(0);
     try check_each_change(Node, try encoded(&full, &buffer));
     try check_each_change(Node, try encoded(&middle, &buffer));
@@ -274,10 +274,10 @@ test "a field in two runs keeps its view, and gives the same message" {
 
 test "a run of groups is counted, and read into the storage" {
     var buffer: [encoded_len_max]u8 = @splat(0);
-    const bytes = try proto.encode(Crate, &.{ .bundles = .of(&bundles) }, &buffer);
+    const bytes = try support.encoder.encode(Crate, &.{ .bundles = .of(&bundles) }, &buffer, .{ .format = .binary });
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
     // "Groups": a group's record has no length, so its count passes over it to its end tag.
-    const crate = try support.decoder.decode_into(Crate, bytes, &storage);
+    const crate = try support.decoder.decode(Crate, bytes, .{ .format = .binary, .storage = &storage, .use = null });
     try testing.expectEqual(bundles.len, crate.bundles.items.len);
     try testing.expectEqual(numbers.len, crate.bundles.items[bundles.len - 1].numbers.items.len);
     try check_each_change(Crate, bytes);
@@ -287,14 +287,14 @@ test "an iterator gives a message of the storage where it lies, and a view's mes
     var buffer: [encoded_len_max]u8 = @splat(0);
     const bytes = try encoded(&full, &buffer);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const stored = try support.decoder.decode_into(Node, bytes, &storage);
+    const stored = try support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = &storage, .use = null });
     var in_storage = stored.leaves.iterator();
     for (stored.leaves.items) |*leaf| try testing.expectEqual(leaf, (try in_storage.next()).?);
     // The end holds: each later call gives null again.
     try testing.expectEqual(@as(?*const Leaf, null), try in_storage.next());
     try testing.expectEqual(@as(?*const Leaf, null), try in_storage.next());
     // A view holds no message to point at, so each one is decoded into the iterator's slot.
-    const lazy = try support.decoder.decode(Node, bytes);
+    const lazy = try support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = null, .use = null });
     var in_view = lazy.leaves.iterator();
     for (leaves) |want| {
         const got = (try in_view.next()).?;
@@ -318,7 +318,7 @@ test "with room, each repeated field and each Lazy child is read into the storag
     var buffer: [encoded_len_max]u8 = @splat(0);
     const bytes = try encoded(&full, &buffer);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const node = try support.decoder.decode_into(Node, bytes, &storage);
+    const node = try support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = &storage, .use = null });
     try testing.expectEqual(numbers.len, node.numbers.items.len);
     try testing.expectEqual(fixed.len, node.fixed.items.len);
     try testing.expectEqual(names.len, node.names.items.len);
@@ -330,23 +330,23 @@ test "with room, each repeated field and each Lazy child is read into the storag
     try testing.expect(node.next.value.?.next.value != null);
     try testing.expectEqualStrings("tail", node.next.value.?.next.value.?.label);
     // `decode` leaves each field in the input (decision 6).
-    const lazy = try support.decoder.decode(Node, bytes);
+    const lazy = try support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(usize, 0), lazy.numbers.items.len);
     try testing.expect(lazy.next.value == null);
 }
 
-test "decode_into_use is short exactly when the storage holds less than the message takes" {
+test "a decode's use is short exactly when the storage holds less than the message takes" {
     var buffer: [encoded_len_max]u8 = @splat(0);
     try expect_short_below_need(Node, try encoded(&full, &buffer));
     var crate_buffer: [encoded_len_max]u8 = @splat(0);
-    try expect_short_below_need(Crate, try proto.encode(Crate, &.{ .bundles = .of(&bundles) }, &crate_buffer));
+    try expect_short_below_need(Crate, try support.encoder.encode(Crate, &.{ .bundles = .of(&bundles) }, &crate_buffer, .{ .format = .binary }));
     var pair_buffer: [encoded_len_max]u8 = @splat(0);
     const three = [_]u32{ fixed_small, fixed_wide, fixed_small };
-    try expect_short_below_need(Pair, try proto.encode(Pair, &.{ .fixed = .of(&three), .numbers = .of(&few_numbers) }, &pair_buffer));
+    try expect_short_below_need(Pair, try support.encoder.encode(Pair, &.{ .fixed = .of(&three), .numbers = .of(&few_numbers) }, &pair_buffer, .{ .format = .binary }));
     // A message with no repeated field and no `Lazy` field takes no storage, so none is short.
     var leaf_buffer: [encoded_len_max]u8 = @splat(0);
     var use: proto.StorageUse = .{};
-    _ = try support.decoder.decode_into_use(Leaf, try proto.encode(Leaf, &leaves[0], &leaf_buffer), &.{}, &use);
+    _ = try support.decoder.decode(Leaf, try support.encoder.encode(Leaf, &leaves[0], &leaf_buffer, .{ .format = .binary }), .{ .format = .binary, .storage = &.{}, .use = &use });
     try testing.expectEqual(proto.StorageUse{}, use);
 }
 
@@ -356,20 +356,20 @@ test "decode_into_use is short exactly when the storage holds less than the mess
 fn expect_short_below_need(comptime T: type, bytes: []const u8) !void {
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
     var roomy: proto.StorageUse = .{};
-    _ = try support.decoder.decode_into_use(T, bytes, &storage, &roomy);
+    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = &storage, .use = &roomy });
     try testing.expect(!roomy.short);
     try testing.expect(roomy.octets > 0 and roomy.octets < storage.len);
     // One length past what the message takes, and the one after it.
     const past = 2;
     for (0..roomy.octets + past) |len| {
         var use: proto.StorageUse = .{};
-        _ = try support.decoder.decode_into_use(T, bytes, storage[0..len], &use);
+        _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = storage[0..len], .use = &use });
         try testing.expectEqual(len < roomy.octets, use.short);
         if (!use.short) try testing.expectEqual(roomy.octets, use.octets);
     }
 }
 
-/// A closed enum: a field of it passes over a number it does not name, so `decode_into` keeps
+/// A closed enum: a field of it passes over a number it does not name, so a decode with `.storage` keeps
 /// the field's view (editions, "enum_type").
 const Size = enum(i32) {
     unspecified = 0,
@@ -407,13 +407,13 @@ test "a closed enum's field keeps its view, and its unknown numbers go back out"
     // the closed enum does not name.
     const bytes = "\x0a\x03\x01\x05\x00\x12\x05\x0a\x01a\x10\x01\x12\x05\x0a\x01b\x10\x05";
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const stored = try support.decoder.decode_into(Shirt, bytes, &storage);
+    const stored = try support.decoder.decode(Shirt, bytes, .{ .format = .binary, .storage = &storage, .use = null });
     try testing.expectEqual(@as(usize, 0), stored.sizes.items.len);
     try testing.expectEqual(@as(usize, 0), stored.by_name.items.len);
-    const lazy = try support.decoder.decode(Shirt, bytes);
+    const lazy = try support.decoder.decode(Shirt, bytes, .{ .format = .binary, .storage = null, .use = null });
     var want: [encoded_len_max]u8 = @splat(0);
     var got: [encoded_len_max]u8 = @splat(0);
-    try testing.expectEqualSlices(u8, try proto.encode(Shirt, &lazy, &want), try proto.encode(Shirt, &stored, &got));
+    try testing.expectEqualSlices(u8, try support.encoder.encode(Shirt, &lazy, &want, .{ .format = .binary }), try support.encoder.encode(Shirt, &stored, &got, .{ .format = .binary }));
 }
 
 fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
@@ -422,7 +422,7 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
     try check(Node, input[0..len]);
 }
 
-test "fuzz: decode_into gives what decode gives, on any input" {
+test "fuzz: a decode with storage gives what a decode with none gives, on any input" {
     try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
         "\x12\x03\x01\xac\x02",
         "\x2a\x07\x0a\x03one\x10\x01\x2a\x00",

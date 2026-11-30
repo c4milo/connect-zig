@@ -1,13 +1,14 @@
 //! protobuf: the binary encoding and the proto3 JSON mapping of protocol buffers, over structs
 //! that `protoc-gen-connect-zig` generates, with no allocator and no I/O (docs/design.md §4).
 //!
-//! A generated message is a struct whose `pub const protobuf: Descriptor` names its fields. The
-//! generic `encode`, `encoded_len` and `Decoder.decode` read that table at comptime. A program
-//! makes one `Decoder` and one `Encoder` as it starts, with the CPU features it detected once.
-//! `Decoder.decode` copies nothing: strings, bytes and repeated fields point into the input,
-//! which must outlive the message. `Decoder.decode_into` reads each repeated field into storage
-//! the caller passes, for a program that reads every field, and `Decoder.decode_json_into` does
-//! the same for a JSON message (decision 37). The caller owns every buffer.
+//! A generated message is a struct whose `pub const protobuf: Descriptor` names its fields.
+//! `Decoder.decode`, `Encoder.encode` and `encoded_len` read that table at comptime. A program
+//! makes one `Decoder` and one `Encoder` as it starts, with the CPU features it detected once,
+//! and decodes and encodes either format with their one call each, whose options it writes at
+//! the call site (decision 53). A decode copies nothing: strings, bytes and repeated fields point
+//! into the input, which must outlive the message, unless `.storage` names a buffer for the
+//! repeated fields of a program that reads every field (decision 37). The caller owns every
+//! buffer.
 const std = @import("std");
 const json = @import("stdx").encoding.json;
 const platform = @import("stdx").platform;
@@ -21,6 +22,7 @@ const files = struct {
     pub const repeated = @import("repeated.zig");
     pub const decode = @import("decode.zig");
     pub const decode_run = @import("decode_run.zig");
+    pub const call_options = @import("call_options.zig");
     pub const encode = @import("encode.zig");
     pub const json_scalar = @import("json_scalar.zig");
     pub const json_base64 = @import("json_base64.zig");
@@ -52,33 +54,28 @@ pub const View = files.descriptor.View;
 pub const Unknown = files.descriptor.Unknown;
 pub const Repeated = files.repeated.Repeated;
 pub const Lazy = files.repeated.Lazy;
-/// What `decode` and `merge` refuse an input with.
+/// What a binary decode refuses an input with.
 pub const Error = files.decode.Error;
-/// What `encode` and `encoded_len` fail with.
+/// What a binary encode and `encoded_len` fail with.
 pub const EncodeError = files.encode.Error;
 
-/// Decodes binary and JSON with the program's CPU features, which it takes once, at `init`.
+/// The encoding a decode reads or an encode writes: `.binary` or `.json` (decision 53).
+pub const Format = files.call_options.Format;
+/// Decodes either format with the program's CPU features, which it takes once, at `init`.
 pub const Decoder = files.decoder.Decoder;
-/// Writes JSON with the program's CPU features, which it takes once, at `init`.
+/// Encodes either format with the program's CPU features, which it takes once, at `init`.
 pub const Encoder = files.encoder.Encoder;
-/// What a `Decoder.decode_into_use` took of its storage (decision 37).
+/// What a decode took of its `.storage` (decision 37).
 pub const StorageUse = files.decoder.StorageUse;
 
-/// The bytes `encode` writes for `message`.
+/// The bytes a binary `Encoder.encode` writes for `message`.
 pub fn encoded_len(comptime T: type, message: *const T) EncodeError!usize {
     return files.encode.encoded_len(T, message);
 }
 
-/// Encodes `message` into `buffer` and returns the bytes written, from the buffer's start.
-pub fn encode(comptime T: type, message: *const T, buffer: []u8) EncodeError![]u8 {
-    var writer: files.wire.Writer = .{ .buffer = buffer };
-    try files.encode.encode_into(T, message, &writer);
-    return writer.written();
-}
-
-/// What `encode_json` fails with.
+/// What a JSON encode fails with.
 pub const JsonEncodeError = files.json_scalar.EncodeError;
-/// What `decode_json` refuses a text with, or fails with for want of room.
+/// What a JSON decode refuses a text with, or fails with for want of room.
 pub const JsonDecodeError = files.json_scalar.DecodeError;
 
 /// The well-known types with their own JSON form (design §5).
@@ -110,9 +107,14 @@ test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
         "constants",       "Kind",            "Field",      "Descriptor",   "EnumValue", "EnumDescriptor",
         "View",            "Unknown",         "Repeated",   "Lazy",         "Error",     "EncodeError",
-        "Decoder",         "Encoder",         "StorageUse", "encoded_len",  "encode",    "map_get",
+        "Decoder",         "Encoder",         "StorageUse", "encoded_len",  "Format",    "map_get",
         "JsonEncodeError", "JsonDecodeError", "wkt",        "FieldOptions", "field_of",  "WireType",
     });
+}
+
+test "the decoder and the encoder each hold one call" {
+    try @import("public_names").expect(Decoder, &.{ "init", "decode" });
+    try @import("public_names").expect(Encoder, &.{ "init", "encode" });
 }
 
 test {

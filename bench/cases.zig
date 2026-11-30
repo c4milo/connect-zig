@@ -52,9 +52,9 @@ pub const Buffers = struct {
     json_scratch: [buffer_len]u8 align(buffer_align),
     transcoded: [buffer_len]u8 align(buffer_align),
     tokens: [constants.token_len]u8 align(buffer_align),
-    /// The storage `decode_into` and `decode_json_into` read repeated fields into before a walk,
+    /// The storage a decode with `.storage` reads repeated fields into before a walk,
     /// as a program that reads every field takes it (decision 37). A decode alone takes `decode`
-    /// or `decode_json`, with none.
+    /// with none.
     storage: [constants.storage_len]u8 align(buffer_align),
 };
 
@@ -72,13 +72,13 @@ pub fn Case(comptime T: type, comptime walk: fn (*const T) proto.Error!u64) type
         sum: u64,
 
         pub fn prepare(input: *const T, buffers: *Buffers) !Self {
-            const binary = try proto.encode(T, input, &buffers.binary_storage);
+            const binary = try protobuf_encoder.encode(T, input, &buffers.binary_storage, .{ .format = .binary });
             assert(binary.len == try proto.encoded_len(T, input));
             const case: Self = .{
                 .input = input,
                 .buffers = buffers,
                 .binary = binary,
-                .json = try protobuf_encoder.encode_json(T, input, &buffers.json_storage),
+                .json = try protobuf_encoder.encode(T, input, &buffers.json_storage, .{ .format = .json, .any_types = &.{} }),
                 .sum = try walk(input),
             };
             try check(Self, &case);
@@ -101,18 +101,18 @@ pub fn Case(comptime T: type, comptime walk: fn (*const T) proto.Error!u64) type
 fn check(comptime C: type, case: *const C) !void {
     const T = C.Message;
     const buffers = case.buffers;
-    const decoded = try protobuf_decoder.decode(T, case.binary);
+    const decoded = try protobuf_decoder.decode(T, case.binary, .{ .format = .binary, .storage = null, .use = null });
     if (try C.walk_message(&decoded) != case.sum) return error.WalkMismatch;
     // With storage, the decode gives the same message back.
-    const stored = try protobuf_decoder.decode_into(T, case.binary, &buffers.storage);
+    const stored = try protobuf_decoder.decode(T, case.binary, .{ .format = .binary, .storage = &buffers.storage, .use = null });
     if (try C.walk_message(&stored) != case.sum) return error.WalkMismatch;
-    const stored_again = try proto.encode(T, &stored, &buffers.encode_scratch);
+    const stored_again = try protobuf_encoder.encode(T, &stored, &buffers.encode_scratch, .{ .format = .binary });
     if (!std.mem.eql(u8, stored_again, case.binary)) return error.EncodingMismatch;
-    const again = try proto.encode(T, &decoded, &buffers.encode_scratch);
+    const again = try protobuf_encoder.encode(T, &decoded, &buffers.encode_scratch, .{ .format = .binary });
     if (!std.mem.eql(u8, again, case.binary)) return error.EncodingMismatch;
-    const from_json = try protobuf_decoder.decode_json(T, case.json, &buffers.transcoded, &buffers.tokens);
+    const from_json = try protobuf_decoder.decode(T, case.json, .{ .format = .json, .json = .{ .binary = &buffers.transcoded, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} });
     if (try C.walk_message(&from_json) != case.sum) return error.WalkMismatch;
-    const from_json_stored = try protobuf_decoder.decode_json_into(T, case.json, &buffers.transcoded, &buffers.tokens, &buffers.storage);
+    const from_json_stored = try protobuf_decoder.decode(T, case.json, .{ .format = .json, .json = .{ .binary = &buffers.transcoded, .tokens = &buffers.tokens }, .storage = &buffers.storage, .use = null, .any_types = &.{} });
     if (try C.walk_message(&from_json_stored) != case.sum) return error.WalkMismatch;
 }
 
@@ -138,12 +138,12 @@ fn step(comptime C: type, case: *const C, buffers: *Buffers, comptime operation:
     const T = C.Message;
     const walk = C.walk_message;
     switch (operation) {
-        .binary_encode => keep((try proto.encode(T, case.input, &buffers.encode_scratch)).len),
-        .binary_decode => keep(&try protobuf_decoder.decode(T, case.binary)),
-        .binary_decode_walk => keep(try walk(&try protobuf_decoder.decode_into(T, case.binary, &buffers.storage))),
-        .json_encode => keep((try protobuf_encoder.encode_json(T, case.input, &buffers.json_scratch)).len),
-        .json_decode => keep(&try protobuf_decoder.decode_json(T, case.json, &buffers.transcoded, &buffers.tokens)),
-        .json_decode_walk => keep(try walk(&try protobuf_decoder.decode_json_into(T, case.json, &buffers.transcoded, &buffers.tokens, &buffers.storage))),
+        .binary_encode => keep((try protobuf_encoder.encode(T, case.input, &buffers.encode_scratch, .{ .format = .binary })).len),
+        .binary_decode => keep(&try protobuf_decoder.decode(T, case.binary, .{ .format = .binary, .storage = null, .use = null })),
+        .binary_decode_walk => keep(try walk(&try protobuf_decoder.decode(T, case.binary, .{ .format = .binary, .storage = &buffers.storage, .use = null }))),
+        .json_encode => keep((try protobuf_encoder.encode(T, case.input, &buffers.json_scratch, .{ .format = .json, .any_types = &.{} })).len),
+        .json_decode => keep(&try protobuf_decoder.decode(T, case.json, .{ .format = .json, .json = .{ .binary = &buffers.transcoded, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} })),
+        .json_decode_walk => keep(try walk(&try protobuf_decoder.decode(T, case.json, .{ .format = .json, .json = .{ .binary = &buffers.transcoded, .tokens = &buffers.tokens }, .storage = &buffers.storage, .use = null, .any_types = &.{} }))),
     }
 }
 

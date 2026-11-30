@@ -113,7 +113,7 @@ fn check_encode(message: *const Wrap) !void {
     try testing.expectEqual(want.len, try proto.encoded_len(Wrap, message));
     var got: [encoded_len_max]u8 = @splat(0);
     for (want.len -| room_margin..want.len + room_margin + 1) |room| {
-        const result = proto.encode(Wrap, message, got[0..room]);
+        const result = support.encoder.encode(Wrap, message, got[0..room], .{ .format = .binary });
         if (room < want.len) {
             try testing.expectError(error.NoSpaceLeft, result);
         } else {
@@ -280,7 +280,7 @@ fn decode_name(name: []const u8) !Names {
     const json_text = try std.fmt.bufPrint(&text, "{{\"{s}\":{d}}}", .{ name, member_value });
     var binary: [name_text_len_max]u8 = @splat(0);
     var tokens: [name_text_len_max]u8 = @splat(0);
-    return support.decoder.decode_json(Names, json_text, &binary, &tokens);
+    return support.decoder.decode(Names, json_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
 }
 
 /// The name decodes into its field alone; with any octet changed, one cut or one added, it

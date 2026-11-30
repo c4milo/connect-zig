@@ -35,16 +35,16 @@ test "a generated message with every shape round-trips through binary and JSON" 
         .type = "kind",
     };
     var binary: [1024]u8 = undefined;
-    const bytes = try proto.encode(kitchen.Tree, &tree, &binary);
-    const back = try protobuf_decoder.decode(kitchen.Tree, bytes);
+    const bytes = try protobuf_encoder.encode(kitchen.Tree, &tree, &binary, .{ .format = .binary });
+    const back = try protobuf_decoder.decode(kitchen.Tree, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("root", (try back.parent.get()).?.name);
     try testing.expectEqual(@as(i64, -9), back.payload.?.scalars.a_sint64);
     try testing.expectEqualStrings("seven", (try proto.map_get(@TypeOf(back.labels), &back.labels, @as(i32, 7))).?);
     var text: [1024]u8 = undefined;
-    const json = try protobuf_encoder.encode_json(kitchen.Tree, &back, &text);
+    const json = try protobuf_encoder.encode(kitchen.Tree, &back, &text, .{ .format = .json, .any_types = &.{} });
     var scratch: [2048]u8 = undefined;
     var tokens: [256]u8 = undefined;
-    const from_json = try protobuf_decoder.decode_json(kitchen.Tree, json, &scratch, &tokens);
+    const from_json = try protobuf_decoder.decode(kitchen.Tree, json, .{ .format = .json, .json = .{ .binary = &scratch, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
     try testing.expectEqual(kitchen.Mood.mood_sad, from_json.payload.?.scalars.mood);
     var leaves = from_json.leaves.iterator();
     try testing.expectEqualStrings("t", (try leaves.next()).?.tag.?.value);
@@ -55,7 +55,7 @@ test "a split file's pieces name each other, and round-trip as one file would" {
     const owner: large.Account = .{ .field_80 = 80, .profile = .{ .display_name = "Ada", .visibility = .visibility_public }, .tag = .{ .value = "t" } };
     const ledger: large.Ledger = .{ .field_1 = -1, .owner = owner, .visibility = .visibility_public, .children = .of(&.{.{ .field_2 = 2 }}) };
     var binary: [1024]u8 = undefined;
-    const back = try protobuf_decoder.decode(large.Ledger, try proto.encode(large.Ledger, &ledger, &binary));
+    const back = try protobuf_decoder.decode(large.Ledger, try protobuf_encoder.encode(large.Ledger, &ledger, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("Ada", back.owner.?.profile.?.display_name);
     try testing.expectEqual(large.Account.Profile.Visibility.visibility_public, back.visibility);
     try testing.expectEqualStrings("t", back.owner.?.tag.?.value);
@@ -73,18 +73,18 @@ test "a message of 1,200 fields round-trips through binary and JSON" {
     const leaf: wide.Leaf = .{ .name = "end" };
     const message: wide.Wide = .{ .f1 = 1, .f2 = "ab", .f299 = .of(&.{ 1, 0 }), .f597 = 1, .f598 = "last text", .f600 = leaf };
     var binary: [wide_room]u8 = undefined;
-    const bytes = try proto.encode(wide.Wide, &message, &binary);
+    const bytes = try protobuf_encoder.encode(wide.Wide, &message, &binary, .{ .format = .binary });
     try testing.expectEqual(bytes.len, try proto.encoded_len(wide.Wide, &message));
-    const back = try protobuf_decoder.decode(wide.Wide, bytes);
+    const back = try protobuf_decoder.decode(wide.Wide, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i32, 1), back.f1);
     try testing.expectEqualStrings("last text", back.f598);
     try testing.expectEqualStrings("end", back.f600.?.name);
     var text: [wide_room]u8 = undefined;
-    const json = try protobuf_encoder.encode_json(wide.Wide, &back, &text);
+    const json = try protobuf_encoder.encode(wide.Wide, &back, &text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqualStrings("{\"f1\":1,\"f2\":\"ab\",\"f299\":[1,0],\"f597\":1,\"f598\":\"last text\",\"f600\":{\"name\":\"end\"}}", json);
     var scratch: [wide_room]u8 = undefined;
     var tokens: [wide_room]u8 = undefined;
-    const again = try protobuf_decoder.decode_json(wide.Wide, json, &scratch, &tokens);
+    const again = try protobuf_decoder.decode(wide.Wide, json, .{ .format = .json, .json = .{ .binary = &scratch, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
     try testing.expectEqual(@as(i32, 1), again.f597);
     var elements = again.f299.iterator();
     try testing.expectEqual(@as(?i32, 1), try elements.next());
@@ -122,11 +122,11 @@ test "a message of 1,100 repeated and map fields round-trips and is checked agai
     const leaf: wide.Leaf = .{ .name = "end" };
     const message: wide.Lists = .{ .f1 = .of(&.{ 1, 2 }), .f1098 = .of(&.{"last"}), .f1099 = .of(&.{leaf}), .f1100 = .of(&.{.{ .key = "k", .value = 7 }}) };
     var binary: [wide_room]u8 = undefined;
-    const bytes = try proto.encode(wide.Lists, &message, &binary);
-    const back = try protobuf_decoder.decode(wide.Lists, bytes);
+    const bytes = try protobuf_encoder.encode(wide.Lists, &message, &binary, .{ .format = .binary });
+    const back = try protobuf_decoder.decode(wide.Lists, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(?i32, 7), try proto.map_get(@TypeOf(back.f1100), &back.f1100, "k"));
     var text: [wide_room]u8 = undefined;
-    const json = try protobuf_encoder.encode_json(wide.Lists, &back, &text);
+    const json = try protobuf_encoder.encode(wide.Lists, &back, &text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqualStrings("{\"f1\":[1,2],\"f1098\":[\"last\"],\"f1099\":[{\"name\":\"end\"}],\"f1100\":{\"k\":7}}", json);
 
     try testing.expect(comptime protovalidate.rules_error(wide.Lists) == null);

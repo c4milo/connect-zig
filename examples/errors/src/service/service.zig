@@ -47,7 +47,9 @@ pub fn Service(comptime App: type) type {
         };
 
         pub fn divide(app: *App, _: *rpc.Context, request: *const rpc.Request(errors.DivideRequest), response: *rpc.Response(errors.DivideResponse)) ?connect.RpcError {
-            return divide_in(&app.calculator, request, response);
+            // The program's CPU features, which it set once, as it started.
+            const encoder: proto.Encoder = .init(app.cpu_features);
+            return divide_in(&app.calculator, &encoder, request, response);
         }
     };
 }
@@ -70,11 +72,11 @@ fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, fail
 }
 
 /// Divide fails with a DivisionByZero detail when the divisor is 0.
-fn divide_in(room: *Room, request: *const rpc.Request(errors.DivideRequest), response: *rpc.Response(errors.DivideResponse)) ?connect.RpcError {
+fn divide_in(room: *Room, encoder: *const proto.Encoder, request: *const rpc.Request(errors.DivideRequest), response: *rpc.Response(errors.DivideResponse)) ?connect.RpcError {
     const operands = &request.message;
     if (operands.divisor == 0) {
         const detail: errors.DivisionByZero = .{ .dividend = operands.dividend };
-        const bytes = proto.encode(errors.DivisionByZero, &detail, &room.detail_bytes) catch return .{ .code = .internal };
+        const bytes = encoder.encode(errors.DivisionByZero, &detail, &room.detail_bytes, .{ .format = .binary }) catch return .{ .code = .internal };
         room.details[0] = .{ .type_name = errors.DivisionByZero.protobuf.full_name, .value = bytes };
         return .{ .code = .invalid_argument, .message = "division by zero", .details = &room.details };
     }

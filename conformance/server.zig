@@ -12,6 +12,7 @@ const proto = @import("protobuf");
 /// A check program decodes and encodes with the build target's CPU features: it runs on the
 /// machine it was built for, and a library takes the features its program detected.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const colibri = @import("colibri");
 const server_compat = @import("connectrpc_conformance_v1_server_compat");
 const constants = @import("constants.zig");
@@ -53,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
         return error.OutOfMemory;
     const state: *State = @ptrCast(@alignCast(state_memory));
     const request_bytes = try read_request(init.io, state);
-    const request = try protobuf_decoder.decode(server_compat.ServerCompatRequest, request_bytes);
+    const request = try protobuf_decoder.decode(server_compat.ServerCompatRequest, request_bytes, .{ .format = .binary, .storage = null, .use = null });
     // config.yaml declares no TLS, so the runner never asks for it; a request for it fails here
     // rather than serving cleartext to a client that expects TLS.
     if (request.use_tls or request.client_tls_cert.len != 0) return error.TlsUnsupported;
@@ -93,7 +94,7 @@ fn read_request(io: std.Io, state: *State) ![]const u8 {
 /// Writes the length-prefixed ServerCompatResponse, with the port the server bound, to stdout.
 fn write_response(io: std.Io, state: *State, port: u16) !void {
     const response: server_compat.ServerCompatResponse = .{ .host = host, .port = port };
-    const encoded = try proto.encode(server_compat.ServerCompatResponse, &response, &state.compat_response_bytes);
+    const encoded = try protobuf_encoder.encode(server_compat.ServerCompatResponse, &response, &state.compat_response_bytes, .{ .format = .binary });
     var stdout = std.Io.File.stdout().writerStreaming(io, &state.stdout_buffer);
     try stdout.interface.writeInt(u32, @intCast(encoded.len), .big);
     try stdout.interface.writeAll(encoded);

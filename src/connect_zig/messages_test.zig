@@ -10,11 +10,13 @@ const proto = @import("connect_zig").protobuf;
 const seconds: i64 = 150;
 /// Room for the Timestamp's octets.
 const buffer_len = 16;
+/// The binary encoding uses no CPU feature, so the build target's serve.
+const protobuf_encoder: proto.Encoder = .init(.target());
 
 test "a program that codes messages alone links with colibri" {
     var buffer: [buffer_len]u8 = undefined;
     const timestamp: proto.wkt.Timestamp = .{ .seconds = seconds };
-    const bytes = try proto.encode(proto.wkt.Timestamp, &timestamp, &buffer);
+    const bytes = try protobuf_encoder.encode(proto.wkt.Timestamp, &timestamp, &buffer, .{ .format = .binary });
     try std.testing.expectEqual(try proto.encoded_len(proto.wkt.Timestamp, &timestamp), bytes.len);
     try std.testing.expect(bytes.len > 0);
 }

@@ -238,7 +238,7 @@ const Fixture = struct {
     /// Sends notes in envelopes, and ends the request.
     fn send(fixture: *Fixture, count: usize) void {
         var payload: [note_bytes]u8 = undefined;
-        const encoded = proto.encode(Note, &.{ .text = "hi" }, &payload) catch unreachable;
+        const encoded = support.protobuf_encoder.encode(Note, &.{ .text = "hi" }, &payload, .{ .format = .binary }) catch unreachable;
         var envelopes: [notes_bytes]u8 = undefined;
         var used: usize = 0;
         for (0..count) |_| used += (connect.envelope.write(.{}, encoded, envelopes[used..]) catch unreachable).len;
@@ -287,7 +287,7 @@ test "a Connect unary body that two events cut is read whole at the empty event 
     fixture.open(.{ .path = "/test.Svc/Say", .content_type = "application/proto" }, false);
     var payload: [note_bytes]u8 = undefined;
     const text = "hello";
-    const encoded = proto.encode(Note, &.{ .text = text }, &payload) catch unreachable;
+    const encoded = support.protobuf_encoder.encode(Note, &.{ .text = text }, &payload, .{ .format = .binary }) catch unreachable;
     fixture.give(encoded[0 .. encoded.len / 2], false);
     fixture.give(encoded[encoded.len / 2 ..], false);
     try testing.expect(!fixture.engine.ended);
@@ -303,7 +303,7 @@ test "a unary message longer than message_bytes fails with resource_exhausted at
     fixture.open(.{ .path = "/test.Svc/Say" }, false);
     var payload: [2 * message_bytes]u8 = undefined;
     const text = [_]u8{'a'} ** message_bytes;
-    const encoded = proto.encode(Note, &.{ .text = &text }, &payload) catch unreachable;
+    const encoded = support.protobuf_encoder.encode(Note, &.{ .text = &text }, &payload, .{ .format = .binary }) catch unreachable;
     var envelope: [2 * message_bytes]u8 = undefined;
     fixture.give(connect.envelope.write(.{}, encoded, &envelope) catch unreachable, false);
     // The route reads the body whole at its end, in place in the router's body memory.
@@ -317,7 +317,7 @@ test "a unary message longer than message_bytes fails with resource_exhausted at
 
 test "a stream's envelope that two events cut is read once, joined, and a cut end fails" {
     var payload: [note_bytes]u8 = undefined;
-    const encoded = proto.encode(Note, &.{ .text = "hello" }, &payload) catch unreachable;
+    const encoded = support.protobuf_encoder.encode(Note, &.{ .text = "hello" }, &payload, .{ .format = .binary }) catch unreachable;
     var envelope_storage: [notes_bytes]u8 = undefined;
     const envelope = connect.envelope.write(.{}, encoded, &envelope_storage) catch unreachable;
     var joined: Fixture = .{};

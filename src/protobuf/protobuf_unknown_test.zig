@@ -41,16 +41,16 @@ const Dropping = struct {
 
 test "an older schema keeps a newer field and writes it back" {
     var newer_bytes: [64]u8 = undefined;
-    const newer = try proto.encode(Newer, &.{ .a = 1, .b = "kept", .c = .of(&.{ 2, 3 }) }, &newer_bytes);
-    const older = try support.decoder.decode(Older, newer);
+    const newer = try support.encoder.encode(Newer, &.{ .a = 1, .b = "kept", .c = .of(&.{ 2, 3 }) }, &newer_bytes, .{ .format = .binary });
+    const older = try support.decoder.decode(Older, newer, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i32, 1), older.a);
     var again_bytes: [64]u8 = undefined;
-    const again = try proto.encode(Older, &older, &again_bytes);
+    const again = try support.encoder.encode(Older, &older, &again_bytes, .{ .format = .binary });
     try testing.expectEqual(newer.len, again.len);
     try testing.expectEqual(newer.len, try proto.encoded_len(Older, &older));
     // Read back with the newer schema, every field is there. The unknown field now follows the
     // known ones, as Go writes it.
-    const back = try support.decoder.decode(Newer, again);
+    const back = try support.decoder.decode(Newer, again, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("kept", back.b);
     var numbers = back.c.iterator();
     try testing.expectEqual(@as(i32, 2), (try numbers.next()).?);
@@ -69,17 +69,17 @@ test "a known field inside the kept span is written once" {
         try writer.varint(text.len);
         try writer.bytes(text);
     }
-    const older = try support.decoder.decode(Older, writer.written());
+    const older = try support.decoder.decode(Older, writer.written(), .{ .format = .binary, .storage = null, .use = null });
     var out: [64]u8 = undefined;
-    const encoded = try proto.encode(Older, &older, &out);
+    const encoded = try support.encoder.encode(Older, &older, &out, .{ .format = .binary });
     // a (2 octets, the last value 1) and the two b records (3 octets each).
     try testing.expectEqual(@as(usize, 2 + 3 + 3), encoded.len);
 }
 
 test "a message with no room for unknown fields drops them" {
     var newer_bytes: [64]u8 = undefined;
-    const newer = try proto.encode(Newer, &.{ .a = 1, .b = "dropped" }, &newer_bytes);
-    const dropping = try support.decoder.decode(Dropping, newer);
+    const newer = try support.encoder.encode(Newer, &.{ .a = 1, .b = "dropped" }, &newer_bytes, .{ .format = .binary });
+    const dropping = try support.decoder.decode(Dropping, newer, .{ .format = .binary, .storage = null, .use = null });
     var out: [64]u8 = undefined;
-    try testing.expectEqual(@as(usize, 2), (try proto.encode(Dropping, &dropping, &out)).len);
+    try testing.expectEqual(@as(usize, 2), (try support.encoder.encode(Dropping, &dropping, &out, .{ .format = .binary })).len);
 }

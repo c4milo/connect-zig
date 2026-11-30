@@ -8,7 +8,7 @@
 //! `<case>.binpb`, which the check writes from the case's JSON with `buf convert`. For each case
 //! the program times two things, the median nanoseconds of one call of each: `validate` of the
 //! message decoded once, and the decode of its octets with `validate` of what it gives, which a
-//! server runs for each request. The decode is `decode_into`, as `connect_colibri` decodes a
+//! server runs for each request. The decode takes `.storage`, as `connect_colibri` decodes a
 //! request into its route's storage (decision 37): each repeated field and each map is read once,
 //! into elements that `validate` then reads in place, as another implementation's decode builds
 //! its lists and maps. It prints
@@ -32,6 +32,7 @@ const proto = @import("protobuf");
 /// The benchmark decodes and encodes with the build target's CPU features, so that
 /// `tools/perf_check.sh` counts the same paths on every machine of an architecture.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const protovalidate = @import("protovalidate");
 const platform = @import("stdx").platform;
 const schema = @import("bench_validate_v1");
@@ -65,7 +66,7 @@ const token_len = 1024;
 const message_len_max = 4096;
 /// The octets of the violations of one message, at most.
 const report_len = 16_384;
-/// The octets `decode_into` reads one message's repeated fields and maps into, at most.
+/// The octets a decode with `.storage` reads one message's repeated fields and maps into, at most.
 const storage_len = 16_384;
 /// The violations of one message whose rule ids the verdict names, at most.
 const violations_max = 32;
@@ -150,7 +151,7 @@ fn run_case(io: std.Io, state: *State, settings: measure.Settings, folder: []con
     const path = try std.fmt.bufPrint(&state.path, "{s}/{s}.binpb", .{ folder, case.stem });
     const bytes = try std.Io.Dir.cwd().readFile(io, path, &state.message);
     if (bytes.len == state.message.len) return error.MessageTooLarge;
-    const message = try protobuf_decoder.decode_into(case.Message, bytes, &state.storage);
+    const message = try protobuf_decoder.decode(case.Message, bytes, .{ .format = .binary, .storage = &state.storage, .use = null });
     const verdict = try verdict_of(case.Message, state, &message);
     const runner: Runner(case.Message) = .{ .message = &message, .storage = &state.report_storage, .options = .{ .cpu_features = state.cpu_features } };
     const validate_ns = try measure.median_ns(io, settings, runner);
@@ -172,7 +173,7 @@ fn BothRunner(comptime M: type) type {
             for (0..n) |_| {
                 var bytes = runner.bytes;
                 std.mem.doNotOptimizeAway(&bytes);
-                const message = try protobuf_decoder.decode_into(M, bytes, runner.elements);
+                const message = try protobuf_decoder.decode(M, bytes, .{ .format = .binary, .storage = runner.elements, .use = null });
                 var report: protovalidate.Report = .init(runner.storage);
                 const result = protovalidate.validate(M, &message, runner.options, &report);
                 std.mem.doNotOptimizeAway(&report);
@@ -231,9 +232,9 @@ fn less(_: void, left: []const u8, right: []const u8) bool {
 /// warms them. The case's octets are the encoding of its JSON, which the program holds.
 fn count_case(state: *State, comptime case: Case) !void {
     const json = @embedFile("validate/cases/" ++ case.stem ++ ".json");
-    const decoded = try protobuf_decoder.decode_json(case.Message, json, &state.transcoded, &state.tokens);
-    const bytes = try proto.encode(case.Message, &decoded, &state.message);
-    const message = try protobuf_decoder.decode_into(case.Message, bytes, &state.storage);
+    const decoded = try protobuf_decoder.decode(case.Message, json, .{ .format = .json, .json = .{ .binary = &state.transcoded, .tokens = &state.tokens }, .storage = null, .use = null, .any_types = &.{} });
+    const bytes = try protobuf_encoder.encode(case.Message, &decoded, &state.message, .{ .format = .binary });
+    const message = try protobuf_decoder.decode(case.Message, bytes, .{ .format = .binary, .storage = &state.storage, .use = null });
     const runner: Runner(case.Message) = .{ .message = &message, .storage = &state.report_storage, .options = .{ .cpu_features = state.cpu_features } };
     try collect("validate " ++ case.name, runner);
     // `message` is done with: the decodes write their elements where it stood.
@@ -267,7 +268,7 @@ fn count_cases(io: std.Io, state: *State, options: Options, folder: []const u8, 
             const path = try std.fmt.bufPrint(&state.path, "{s}/{s}.binpb", .{ folder, case.stem });
             const bytes = try std.Io.Dir.cwd().readFile(io, path, &state.message);
             if (bytes.len == state.message.len) return error.MessageTooLarge;
-            const message = try protobuf_decoder.decode_into(case.Message, bytes, &state.storage);
+            const message = try protobuf_decoder.decode(case.Message, bytes, .{ .format = .binary, .storage = &state.storage, .use = null });
             const runner: Runner(case.Message) = .{ .message = &message, .storage = &state.report_storage, .options = .{ .cpu_features = state.cpu_features } };
             try write_counts(writer, case.name, "validate", &counted, runner);
             // `message` is done with: the decodes write their elements where it stood.

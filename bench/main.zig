@@ -14,10 +14,10 @@
 //!
 //! A decoded string or bytes field points into the input. "binary decode" takes `decode`: a
 //! repeated or recursive field stays in the input, and is parsed when a program reads it. "binary
-//! decode+walk" takes `decode_into`, as a program that reads every field: the decode reads each
+//! decode+walk" decodes with `.storage`, as a program that reads every field: the decode reads each
 //! such field into storage once, and the walk reads every field, which is the work Go's
-//! `proto.Unmarshal` does (decision 37). "JSON decode" takes `decode_json`, and "JSON
-//! decode+walk" takes `decode_json_into`, which reads the lists into storage as `decode_into`
+//! `proto.Unmarshal` does (decision 37). "JSON decode" decodes with no storage, and
+//! "JSON decode+walk" with `.storage`, which reads the lists into storage as the binary decode
 //! does (decision 37 as amended).
 //!
 //! This is a program, not the library: it reads the clock and writes files through `init.io`.

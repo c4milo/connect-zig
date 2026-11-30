@@ -80,9 +80,13 @@ pub const Report = struct {
     /// octets written: what an RPC error carries as a detail of that name.
     pub fn encode(report: *const Report, buffer: []u8) proto.EncodeError![]u8 {
         const message: pb.Violations = .{ .violations = .of(report.violations()) };
-        return proto.encode(pb.Violations, &message, buffer);
+        const written = try binary_encoder.encode(pb.Violations, &message, buffer, .{ .format = .binary });
+        return buffer[0..written.len];
     }
 };
+
+/// The binary encoding uses no CPU feature, so an encoder of none writes it (decision 53).
+const binary_encoder: proto.Encoder = .init(.none());
 
 /// What `add` writes beside the field's path.
 pub const Entry = struct {
@@ -248,7 +252,7 @@ test "a report encodes as buf.validate.Violations" {
     var buffer: [256]u8 = undefined;
     const bytes = try report.encode(&buffer);
     try testing.expectEqual(bytes.len, try report.encoded_len());
-    const decoded = try protobuf_decoder.decode(pb.Violations, bytes);
+    const decoded = try protobuf_decoder.decode(pb.Violations, bytes, .{ .format = .binary, .storage = null, .use = null });
     var each = decoded.violations.iterator();
     const violation = (try each.next()).?;
     try testing.expectEqualStrings("string.min_len", violation.rule_id.?);

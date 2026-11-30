@@ -8,6 +8,28 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+It builds on colibri v0.22.0, at 3ac8c7bc, and on stdx v0.4.0, at fdfbb709, the commit that
+colibri pins, and Rotor at af06860.
+
+### Changed
+
+- **Breaking.** `protobuf.Decoder` holds one call, `decode`, and `protobuf.Encoder` one, `encode`,
+  for binary and JSON ([decision 53](docs/decisions.md)). Each takes its options at the call
+  site, in a struct literal that names every option of its format, and the compiler checks them:
+  - `decode(T, bytes)` is `decode(T, bytes, .{ .format = .binary, .storage = null, .use = null })`.
+  - `decode_into(T, bytes, storage)` is `.storage = storage`, and `decode_into_use` also sets
+    `.use = &use`.
+  - `decode_json(T, text, binary, tokens)` is `decode(T, text, .{ .format = .json, .json = .{
+    .binary = binary, .tokens = tokens }, .storage = null, .use = null, .any_types = &.{} })`, and
+    `decode_json_with(..., Types)` sets `.any_types = Types`.
+  - `protobuf.encode(T, &message, buffer)` is `encoder.encode(T, &message, buffer, .{ .format =
+    .binary })`, and `encode_json` is `.{ .format = .json, .any_types = &.{} }`.
+  - `merge` is gone.
+- A JSON decode with `.storage` reads the message's lists into it, as a binary decode does, and
+  connect's codec does so for a JSON request when the route holds storage.
+
 ## v0.7.0 (2026-11-26)
 
 It builds on colibri v0.22.0, at 3ac8c7bc, and on stdx v0.4.0, at fdfbb709, the commit that

@@ -10,6 +10,7 @@ const proto = @import("protobuf");
 /// A check program decodes and encodes with the build target's CPU features: it runs on the
 /// machine it was built for, and a library takes the features its program detected.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const rpc = @import("connect_colibri");
 const interop = @import("interop");
 const coverage = @import("coverage");
@@ -55,14 +56,14 @@ const Collect = struct {
     };
 
     pub fn on_message(_: *App, _: *rpc.Context, state: *State, request: *const rpc.Request(coverage.Everything)) ?connect.RpcError {
-        const kept = proto.encode(coverage.Everything, &request.message, &state.last) catch return .{ .code = .resource_exhausted, .message = "message too large" };
+        const kept = protobuf_encoder.encode(coverage.Everything, &request.message, &state.last, .{ .format = .binary }) catch return .{ .code = .resource_exhausted, .message = "message too large" };
         state.last_len = kept.len;
         state.count += 1;
         return null;
     }
 
     pub fn on_end(_: *App, _: *rpc.Context, state: *State, _: *const rpc.AnyRequest, response: *rpc.Response(interop.CollectResponse)) ?connect.RpcError {
-        const last = protobuf_decoder.decode(coverage.Everything, state.last[0..state.last_len]) catch return .{ .code = .internal };
+        const last = protobuf_decoder.decode(coverage.Everything, state.last[0..state.last_len], .{ .format = .binary, .storage = null, .use = null }) catch return .{ .code = .internal };
         response.message = .{ .count = state.count, .last = if (state.count == 0) null else last };
         return null;
     }
@@ -89,7 +90,7 @@ fn fail(app: *App, _: *rpc.Context, request: *const rpc.Request(interop.FailRequ
         return .{ .code = .invalid_argument, .message = "code must be between 1 and 16" };
     }
     const room = &app.interop;
-    const bytes = proto.encode(interop.FailRequest, asked, &room.detail_bytes) catch return .{ .code = .internal };
+    const bytes = protobuf_encoder.encode(interop.FailRequest, asked, &room.detail_bytes, .{ .format = .binary }) catch return .{ .code = .internal };
     room.details[0] = .{ .type_name = interop.FailRequest.protobuf.full_name, .value = bytes };
     return .{ .code = @enumFromInt(asked.code), .message = asked.message, .details = &room.details };
 }

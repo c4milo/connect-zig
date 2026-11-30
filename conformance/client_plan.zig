@@ -196,7 +196,7 @@ pub fn messages_of(comptime T: type, request: *const Request, messages: []T) (pr
         const any = try anys.next() orelse return messages[0..count];
         if (count == messages.len) return error.TooManyMessages;
         if (!std.mem.eql(u8, echo.type_name_of(any.type_url), T.protobuf.full_name)) return error.WrongMessageType;
-        messages[count] = try protobuf_decoder.decode(T, any.value);
+        messages[count] = try protobuf_decoder.decode(T, any.value, .{ .format = .binary, .storage = null, .use = null });
         count += 1;
     }
     return error.TooManyMessages;

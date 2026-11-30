@@ -22,8 +22,8 @@ Buffa, and checks that each writes the same bytes. It runs three rounds in a rot
 each cell is the median round. A bar is a speed in multiples of Go's, so a longer bar is faster.
 
 Each decode the chart draws reads every field. Go and Buffa build the whole message, while
-connect-zig parses a repeated field when it is read, so connect-zig reads binary with
-`decode_into` and JSON with `decode_json_into` (decision 37).
+connect-zig parses a repeated field when it is read, so connect-zig decodes both with
+`.storage` (decision 37).
 
 ## Request routing
 
@@ -146,7 +146,7 @@ One decode of a request message and one validation of it, through five implement
 CEL rules and a standard rule of each kind. `Rules` holds CEL rules alone.
 `bench/validate/cases` holds a valid and an invalid message of each. Each program keeps one
 validator and times the median of 11 batches of about 20 ms. connect-zig decodes with
-`decode_into` (decision 37).
+`.storage` (decision 37).
 
 The run's summary holds the nanoseconds of each case, with the decode and without it, on both
 machines.

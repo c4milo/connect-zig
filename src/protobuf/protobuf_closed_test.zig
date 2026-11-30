@@ -63,7 +63,7 @@ const Shirt = struct {
 const input = @embedFile("testdata/closed_enums.binpb");
 
 test "a number a closed enum does not name leaves the field as it was" {
-    const shirt = try support.decoder.decode(Shirt, input);
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(Size.large, shirt.size.?);
     // The oneof's member was never set, so the oneof stays empty.
     try testing.expect(shirt.pick == null);
@@ -72,7 +72,7 @@ test "a number a closed enum does not name leaves the field as it was" {
 }
 
 test "a repeated closed enum and a map skip what the enum does not name" {
-    const shirt = try support.decoder.decode(Shirt, input);
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .use = null });
     var sizes = shirt.sizes.iterator();
     try testing.expectEqual(Size.small, (try sizes.next()).?);
     try testing.expectEqual(Size.large, (try sizes.next()).?);
@@ -84,9 +84,9 @@ test "a repeated closed enum and a map skip what the enum does not name" {
 }
 
 test "what a closed enum did not take is written back" {
-    const shirt = try support.decoder.decode(Shirt, input);
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .use = null });
     var buffer: [128]u8 = undefined;
-    const again = try proto.encode(Shirt, &shirt, &buffer);
+    const again = try support.encoder.encode(Shirt, &shirt, &buffer, .{ .format = .binary });
     try testing.expectEqual(again.len, try proto.encoded_len(Shirt, &shirt));
     // Every input octet's value comes back: 7 and 6 from the unknown fields, 9 as a record of
     // its own after the packed sizes, and the entry b whole.
@@ -103,17 +103,17 @@ test "what a closed enum did not take is written back" {
 test "JSON takes no number a closed enum does not name" {
     var work: [256]u8 = undefined;
     var tokens: [64]u8 = undefined;
-    try testing.expectError(error.InvalidEnum, support.decoder.decode_json(Shirt, "{\"size\":7}", &work, &tokens));
-    const shirt = try support.decoder.decode_json(Shirt, "{\"size\":2,\"open\":5}", &work, &tokens);
+    try testing.expectError(error.InvalidEnum, support.decoder.decode(Shirt, "{\"size\":7}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} }));
+    const shirt = try support.decoder.decode(Shirt, "{\"size\":2,\"open\":5}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .use = null, .any_types = &.{} });
     try testing.expectEqual(Size.large, shirt.size.?);
 }
 
 test "a string whose utf8_validation is NONE is read unchecked, and JSON refuses it" {
     const bytes = [_]u8{ 0x3a, 0x02, 0xff, 0xfe };
-    const shirt = try support.decoder.decode(Shirt, &bytes);
+    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualSlices(u8, &.{ 0xff, 0xfe }, shirt.raw);
     var text: [64]u8 = undefined;
-    try testing.expectError(error.InvalidUtf8, support.encoder.encode_json(Shirt, &shirt, &text));
+    try testing.expectError(error.InvalidUtf8, support.encoder.encode(Shirt, &shirt, &text, .{ .format = .json, .any_types = &.{} }));
     // A map key whose utf8_validation is NONE is refused the same way.
     const Labels = struct {
         const LabelEntry = struct {
@@ -129,5 +129,5 @@ test "a string whose utf8_validation is NONE is read unchecked, and JSON refuses
         pub const protobuf: proto.Descriptor = .{ .full_name = "test.Labels", .fields = &.{proto.field_of(FieldNumber.by_name, .message, .{})} };
     };
     const labels: Labels = .{ .by_name = .of(&.{.{ .key = &.{ 0xff, 0xfe }, .value = 1 }}) };
-    try testing.expectError(error.InvalidUtf8, support.encoder.encode_json(Labels, &labels, &text));
+    try testing.expectError(error.InvalidUtf8, support.encoder.encode(Labels, &labels, &text, .{ .format = .json, .any_types = &.{} }));
 }

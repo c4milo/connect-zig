@@ -107,9 +107,9 @@ pub const Test1 = struct {
 
 test "the encoding guide's Test1 with a = 150 is 08 96 01" {
     var buffer: [8]u8 = undefined;
-    const bytes = try proto.encode(Test1, &.{ .a = 150 }, &buffer);
+    const bytes = try support.encoder.encode(Test1, &.{ .a = 150 }, &buffer, .{ .format = .binary });
     try testing.expectEqualSlices(u8, &.{ 0x08, 0x96, 0x01 }, bytes);
-    try testing.expectEqual(@as(i32, 150), (try support.decoder.decode(Test1, bytes)).a);
+    try testing.expectEqual(@as(i32, 150), (try support.decoder.decode(Test1, bytes, .{ .format = .binary, .storage = null, .use = null })).a);
     try testing.expectEqual(@as(usize, 0), try proto.encoded_len(Test1, &.{}));
 }
 
@@ -137,9 +137,9 @@ test "every kind round-trips, and a decoded message encodes to the same bytes" {
         .node = .of(&node),
     };
     var buffer: [512]u8 = undefined;
-    const bytes = try proto.encode(All, &all, &buffer);
+    const bytes = try support.encoder.encode(All, &all, &buffer, .{ .format = .binary });
     try testing.expectEqual(bytes.len, try proto.encoded_len(All, &all));
-    const back = try support.decoder.decode(All, bytes);
+    const back = try support.decoder.decode(All, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(all.int32_field, back.int32_field);
     try testing.expectEqual(all.uint64_field, back.uint64_field);
     try testing.expectEqual(all.sint32_field, back.sint32_field);
@@ -154,18 +154,18 @@ test "every kind round-trips, and a decoded message encodes to the same bytes" {
     try testing.expectEqual(@as(i64, 3), (try back.node.get()).?.value);
     try testing.expectEqual(@as(?i32, 9), try proto.map_get(@TypeOf(back.counts), &back.counts, "k"));
     var again: [512]u8 = undefined;
-    try testing.expectEqualSlices(u8, bytes, try proto.encode(All, &back, &again));
+    try testing.expectEqualSlices(u8, bytes, try support.encoder.encode(All, &back, &again, .{ .format = .binary }));
 }
 
 test "packed and unpacked input decode alike, and each form is written as its field says" {
     // Field 14 packed {1, 2}, then field 14 unpacked 3; field 15 packed {4}.
     const bytes = [_]u8{ 0x72, 0x02, 0x01, 0x02, 0x70, 0x03, 0x7a, 0x01, 0x04 };
-    const all = try support.decoder.decode(All, &bytes);
+    const all = try support.decoder.decode(All, &bytes, .{ .format = .binary, .storage = null, .use = null });
     var numbers = all.numbers.iterator();
     for ([_]i32{ 1, 2, 3 }) |want| try testing.expectEqual(want, (try numbers.next()).?);
     var buffer: [32]u8 = undefined;
     // numbers is written packed; unpacked writes one tag per element.
-    const written = try proto.encode(All, &all, &buffer);
+    const written = try support.encoder.encode(All, &all, &buffer, .{ .format = .binary });
     try testing.expectEqualSlices(u8, &.{ 0x72, 0x03, 0x01, 0x02, 0x03, 0x78, 0x04 }, written);
 }
 
@@ -179,7 +179,7 @@ test "a scalar keeps its last value, a message merges, and a oneof keeps its las
         0x92, 0x01, 0x01, 'n', // name "n"
         0x98, 0x01, 0x04, // number 4
     };
-    const all = try support.decoder.decode(All, &bytes);
+    const all = try support.decoder.decode(All, &bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i32, 6), all.int32_field);
     try testing.expectEqual(@as(i32, 1), all.inner.?.a);
     try testing.expectEqual(@as(i32, 4), all.choice.?.number);
@@ -187,17 +187,17 @@ test "a scalar keeps its last value, a message merges, and a oneof keeps its las
 
 test "a repeated field inside a message that occurs twice is refused, not silently cut" {
     const bytes = [_]u8{ 0x6a, 0x03, 0x12, 0x01, 'a', 0x6a, 0x03, 0x12, 0x01, 'b' };
-    try testing.expectError(error.MergeUnsupported, support.decoder.decode(All, &bytes));
+    try testing.expectError(error.MergeUnsupported, support.decoder.decode(All, &bytes, .{ .format = .binary, .storage = null, .use = null }));
 }
 
 test "unknown fields and groups are skipped, and bad strings and wire types are refused" {
     // Field 99 varint, field 98 group with a varint inside, then int32_field 1.
     const bytes = [_]u8{ 0x98, 0x06, 0x01, 0x93, 0x06, 0x08, 0x01, 0x94, 0x06, 0x08, 0x01 };
-    try testing.expectEqual(@as(i32, 1), (try support.decoder.decode(All, &bytes)).int32_field);
-    try testing.expectError(error.InvalidUtf8, support.decoder.decode(All, &.{ 0x4a, 0x01, 0xc0 }));
-    try testing.expectError(error.WireTypeMismatch, support.decoder.decode(All, &.{ 0x0d, 0, 0, 0, 0 }));
-    try testing.expectError(error.LengthTooLarge, support.decoder.decode(All, &.{ 0x4a, 0x05, 'a' }));
-    try testing.expectError(error.Truncated, support.decoder.decode(All, &.{ 0x08, 0x80 }));
+    try testing.expectEqual(@as(i32, 1), (try support.decoder.decode(All, &bytes, .{ .format = .binary, .storage = null, .use = null })).int32_field);
+    try testing.expectError(error.InvalidUtf8, support.decoder.decode(All, &.{ 0x4a, 0x01, 0xc0 }, .{ .format = .binary, .storage = null, .use = null }));
+    try testing.expectError(error.WireTypeMismatch, support.decoder.decode(All, &.{ 0x0d, 0, 0, 0, 0 }, .{ .format = .binary, .storage = null, .use = null }));
+    try testing.expectError(error.LengthTooLarge, support.decoder.decode(All, &.{ 0x4a, 0x05, 'a' }, .{ .format = .binary, .storage = null, .use = null }));
+    try testing.expectError(error.Truncated, support.decoder.decode(All, &.{ 0x08, 0x80 }, .{ .format = .binary, .storage = null, .use = null }));
 }
 
 test "messages nested past the depth limit are refused" {
@@ -224,15 +224,15 @@ test "messages nested past the depth limit are refused" {
     const nested = helpers.nested;
     var buffer: [512]u8 = undefined;
     const deep = nested(&buffer, proto.constants.limits.depth_max);
-    try testing.expectError(error.DepthExceeded, support.decoder.decode(Node, deep));
+    try testing.expectError(error.DepthExceeded, support.decoder.decode(Node, deep, .{ .format = .binary, .storage = null, .use = null }));
     const shallow = nested(&buffer, proto.constants.limits.depth_max - 2);
-    _ = try support.decoder.decode(Node, shallow);
+    _ = try support.decoder.decode(Node, shallow, .{ .format = .binary, .storage = null, .use = null });
 }
 
 test "a oneof message member that repeats merges into the one already set" {
     // sub { a: 3 }, then sub {} merges and keeps a; field 20 is 0xa2 0x01.
     const bytes = [_]u8{ 0xa2, 0x01, 0x02, 0x08, 0x03, 0xa2, 0x01, 0x00 };
-    const all = try support.decoder.decode(All, &bytes);
+    const all = try support.decoder.decode(All, &bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i32, 3), all.choice.?.sub.a);
 }
 
@@ -250,12 +250,12 @@ test "a oneof's Lazy member that repeats is refused, as a Lazy field's second re
     // node { value: 3 }, then node {}. The two payloads lie apart in the input, so no one view
     // holds them, and the first must not vanish (decision 6).
     const twice = [_]u8{ 0x0a, 0x02, 0x08, 0x03, 0x0a, 0x00 };
-    try testing.expectError(error.MergeUnsupported, support.decoder.decode(Pick, &twice));
+    try testing.expectError(error.MergeUnsupported, support.decoder.decode(Pick, &twice, .{ .format = .binary, .storage = null, .use = null }));
     var storage: [256]u8 align(16) = undefined;
-    try testing.expectError(error.MergeUnsupported, support.decoder.decode_into(Pick, &twice, &storage));
+    try testing.expectError(error.MergeUnsupported, support.decoder.decode(Pick, &twice, .{ .format = .binary, .storage = &storage, .use = null }));
     // Another member between them: the oneof's last member wins, and the second node is it.
     const apart = [_]u8{ 0x0a, 0x02, 0x08, 0x03, 0x12, 0x01, 'x', 0x0a, 0x02, 0x08, 0x05 };
-    const pick = try support.decoder.decode(Pick, &apart);
+    const pick = try support.decoder.decode(Pick, &apart, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqual(@as(i64, 5), (try pick.pick.?.node.get()).?.value);
 }
 
@@ -264,19 +264,19 @@ test "a nested message encodes alike into a roomy buffer and into one of its exa
     const middle: Node = .{ .value = 2, .next = .of(&leaf) };
     const root: Node = .{ .value = 1, .next = .of(&middle) };
     var roomy: [64]u8 = undefined;
-    const written = try proto.encode(Node, &root, &roomy);
+    const written = try support.encoder.encode(Node, &root, &roomy, .{ .format = .binary });
     try testing.expectEqual(try proto.encoded_len(Node, &root), written.len);
     // In a buffer of the message's exact length, a child's length placeholder does not fit, so
     // the child is measured first; the bytes come out the same.
     var exact: [64]u8 = undefined;
-    try testing.expectEqualSlices(u8, written, try proto.encode(Node, &root, exact[0..written.len]));
-    try testing.expectError(error.NoSpaceLeft, proto.encode(Node, &root, exact[0 .. written.len - 1]));
+    try testing.expectEqualSlices(u8, written, try support.encoder.encode(Node, &root, exact[0..written.len], .{ .format = .binary }));
+    try testing.expectError(error.NoSpaceLeft, support.encoder.encode(Node, &root, exact[0 .. written.len - 1], .{ .format = .binary }));
 }
 
 test "decode checks every level, and get reads one level and leaves the next to its own get" {
     // next { next { <a tag with no value> } }
     const malformed = [_]u8{ 0x12, 3, 0x12, 1, 0x08 };
-    try testing.expectError(error.Truncated, support.decoder.decode(Node, &malformed));
+    try testing.expectError(error.Truncated, support.decoder.decode(Node, &malformed, .{ .format = .binary, .storage = null, .use = null }));
     // Bytes a program set itself fail at the level that holds the fault, when it is read.
     const lazy: Lazy(Node) = .{ .bytes = malformed[2..] };
     const level = (try lazy.get()).?;
@@ -290,11 +290,11 @@ test "a deep chain encodes into a buffer of its exact length in time linear in i
     for (1..depth) |index| nodes[index] = .{ .value = 1, .next = .of(&nodes[index - 1]) };
     const root = &nodes[depth - 1];
     var roomy: [1024]u8 = undefined;
-    const written = try proto.encode(Node, root, &roomy);
+    const written = try support.encoder.encode(Node, root, &roomy, .{ .format = .binary });
     // Once a placeholder does not fit, the rest of the subtree is measured before it is written.
     // Retrying the placeholder at each level would double the work at each one: 2^64 walks here.
     var exact: [1024]u8 = undefined;
-    try testing.expectEqualSlices(u8, written, try proto.encode(Node, root, exact[0..written.len]));
+    try testing.expectEqualSlices(u8, written, try support.encoder.encode(Node, root, exact[0..written.len], .{ .format = .binary }));
 }
 
 test "a map entry writes its key and value even at their defaults, as Go and C++ do" {
@@ -302,13 +302,13 @@ test "a map entry writes its key and value even at their defaults, as Go and C++
     const holder: All = .{ .counts = .of(&entries) };
     var buffer: [16]u8 = undefined;
     // Field 17 (8a 01), length 4: key "" (0a 00) and value 0 (10 00).
-    try testing.expectEqualSlices(u8, &.{ 0x8a, 0x01, 4, 0x0a, 0, 0x10, 0 }, try proto.encode(All, &holder, &buffer));
+    try testing.expectEqualSlices(u8, &.{ 0x8a, 0x01, 4, 0x0a, 0, 0x10, 0 }, try support.encoder.encode(All, &holder, &buffer, .{ .format = .binary }));
 }
 
 test "a decoded repeated field's view holds its own records, not the whole message" {
     const all: All = .{ .int32_field = 5, .numbers = .of(&.{ 1, 2 }), .choice = .{ .name = "x" } };
     var buffer: [64]u8 = undefined;
-    const decoded = try support.decoder.decode(All, try proto.encode(All, &all, &buffer));
+    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &buffer, .{ .format = .binary }), .{ .format = .binary, .storage = null, .use = null });
     // Field 14 packed (72), length 2, then 1 and 2: the int32 before it and the name after it
     // are not in the view, so reading it scans its records alone.
     try testing.expectEqualSlices(u8, &.{ 0x72, 2, 1, 2 }, decoded.numbers.view.bytes);

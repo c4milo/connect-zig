@@ -56,27 +56,29 @@ imports no `connect` module (decision 47). Its two generated modules are the plu
 
 A generated message is a struct. Its `pub const protobuf: proto.Descriptor` names each field:
 the Zig name, the number, the kind, the JSON name, the .proto name, and the oneof that holds it.
-`encode`, `encoded_len`, and a `Decoder`'s `decode` read the table at comptime (decisions 6 and
+`Encoder.encode`, `encoded_len`, and `Decoder.decode` read the table at comptime (decisions 6 and
 7). A program makes one `Decoder` and one `Encoder` as it starts, with the CPU features it
-detected once (decision 50).
+detected once (decision 50). Each holds one call, for binary and JSON, and the options at the
+call site choose the code it compiles to (decision 53).
 
-- `decode` copies nothing. Strings and bytes are slices of the input. `Repeated` fields are views,
-  read by an iterator that accepts packed and unpacked elements.
-- `decode` checks every element when it reads the message: wire types, UTF-8, and nested
+- A decode copies nothing. Strings and bytes are slices of the input. `Repeated` fields are views,
+  read by an iterator that accepts packed and unpacked elements. A decode with `.storage` reads
+  each list into storage the caller owns, for a program that reads every field (decision 37).
+- A decode checks every element when it reads the message: wire types, UTF-8, and nested
   messages. An iterator over a decoded view therefore reads only checked bytes, and checks no
   string again (decision 50).
 - Merge follows "Last One Wins": scalars keep the last value, messages merge, a oneof keeps the
   member read last. A merge that a view cannot hold fails closed (decision 6).
 - Unknown fields are kept in a generated message's `_unknown` and written back (decision 24);
   groups nest at most `depth_max` deep.
-- `encode` writes fields in number order. Implicit scalars at their default are left off, and
-  packable repeated fields are packed unless the field says otherwise.
+- A binary encode writes fields in number order. Implicit scalars at their default are left
+  off, and packable repeated fields are packed unless the field says otherwise.
 
 ## 5. Proto3 JSON
 
-`Encoder.encode_json` writes a message with stdx's `json.TextWriter`. `Decoder.decode_json`
-transcodes JSON into the binary encoding in a caller scratch buffer and then decodes it
-(decision 9). Well-known
+`Encoder.encode` with `.format = .json` writes a message with stdx's `json.TextWriter`.
+`Decoder.decode` with `.format = .json` transcodes JSON into the binary encoding in the caller's
+buffer `.json.binary` and then decodes it (decision 9). Well-known
 types live in `proto.wkt` and have their own JSON forms: Timestamp, Duration, the wrappers,
 Empty, FieldMask, Struct, Value, ListValue, and Any. An Any names its type from a comptime list
 (decision 21).
@@ -395,6 +397,18 @@ Each step names the check that proves it. A step is done when its check passes i
     for the same message, and decodes a deep `Struct` and a nested field named twice as
     `decode_json` decodes them. `zig build test-connect` decodes a JSON message into a scratch's
     storage, and counts one that does not fit.
+
+42. **One decode and one encode.** `Decoder.decode(T, input, options)` decodes binary and JSON,
+    and `Encoder.encode(T, message, output, options)` encodes both. The options are a struct
+    literal written at each call, which `call_options` checks at compile time (decision 53).
+    New public name: `protobuf.Format`. Names that leave: `protobuf.encode`, the `Decoder` calls
+    `decode_into`, `decode_into_use`, `merge`, `decode_json`, `decode_json_with`,
+    `decode_json_into`, and `decode_json_into_use`, and the `Encoder` calls `encode_json` and
+    `encode_json_with`. `Decoder.decode` and `Encoder.encode` take options. Every program that
+    decodes or encodes needs them. Check: `zig build test-protobuf` holds the root's list, and
+    `Decoder` and `Encoder` to `init` and their one call. `zig build options-check` compiles each
+    set of options `call_options` refuses, and requires its message. `tools/perf_check.sh`
+    requires each operation's count, against the tree before the step.
 
 ### Step records
 
@@ -2410,6 +2424,29 @@ ran on Linux x86-64 with Zig 0.16.0.
     JSON decode+walk 22.3% over it and medium's 4.9%.
   - `zig build test-protobuf -Drelease --fuzz=20K` passed. Zig 0.16.0's runner reported one
     property, so the new one ran over its corpus alone.
+
+- **One decode and one encode** (step 42, decision 53). Public names: see step 42. Every call in
+  the library, the examples, the checks, the conformance programs, and the benchmarks takes the
+  two calls. connect's `Status.encode` and protovalidate's `Report.encode` keep their signatures,
+  and encode with an `Encoder` of no features.
+  - `zig build test` passed, with the examples and `zig build options-check`. `zig build
+    test-protobuf` printed 125 of 125 tests passed.
+  - The judge, against the tree before the step, counted on the same machine: 55 of the 68
+    operations took the same count. Medium's binary decode took 5 more instructions, and its
+    JSON decode and JSON decode+walk 10 more each: one copy of the decoded message took 80
+    instructions in `memcpy` where it took 75. Each row runs the same copies as before. Medium's
+    decode and validate took 5 fewer, its routed calls 2 fewer, and small's routed calls 1 more.
+    `bench/instructions.txt` takes each of those 13 rows by its change, and no other.
+  - Timed on an Intel Xeon at 2.30 GHz, in five rounds in turns on one core: each operation's
+    median moved by 3% or less, but tree's binary encode, whose count did not move, which took
+    4.5% less. The rounds of a row spread by up to 93%, so no time is claimed.
+  - Mutations, 16, each `CAUGHT`. Against `zig build options-check`, 10: each refusal of
+    `call_options` taken out in turn, for options that are no struct, no `.format`, a format
+    known at run time, a format that names no `Format`, a missing option, an unknown option,
+    `.use` without `.storage`, a `.json` of other buffers, and `.any_types` known at run time;
+    and `.any_types` taken off a JSON encode's options, which the case `accepted` then refuses.
+    Against `zig build test-protobuf`, 6: a binary and a JSON decode that ignore `.storage`, and
+    that ignore `.use`, and a JSON decode and a JSON encode that ignore `.any_types`.
 
 ### Work not done yet
 

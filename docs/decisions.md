@@ -230,6 +230,9 @@ first. Cite an entry by number in code and commits ("decision 6").
    Amended on 2026-11-14 again: an array of a field the descriptor packs is written as one
    packed record, as an encoder writes it, where each element was a record of its own. The
    binary is canonical then, as an Any keeps it, and the decode reads one record for the array.
+   Amended on 2026-11-30 by decision 53: `Decoder.decode` with `.format = .json` takes the place
+   of `decode_json`, and its `.json` names the scratch buffer `.binary` and the token buffer
+   `.tokens`.
 
 50. **A program decodes and encodes with a `Decoder` and an `Encoder`, which take its CPU
     features once.** Ruled by the owner on 2026-11-24
@@ -266,6 +269,64 @@ first. Cite an entry by number in code and commits ("decision 6").
     each `View` of the bytes a decode checked, which `Lazy` has no room for; and the features
     in `wire.Reader`, which counted within 0.5% of the context but gives every reader a field
     only a decode's strings read.
+
+    Amended on 2026-11-30 by decision 53: `Decoder` holds one call, `decode`, and `Encoder` one,
+    `encode`, which writes binary too. Binary encoding still uses no feature.
+
+53. **One call decodes and one call encodes, and the options at the call site choose the code.**
+    Ruled by the owner on 2026-11-30, who asked for one function to decode and one to encode,
+    "without losing any performance". It amends decisions 9, 37, and 50.
+    - `Decoder.decode(T, input, options)` takes the place of `decode`, `decode_into`,
+      `decode_into_use`, `decode_json`, `decode_json_with`, `decode_json_into`, and
+      `decode_json_into_use`. `Encoder.encode(T, message, output, options)` takes the place of
+      `protobuf.encode`, `encode_json`, and `encode_json_with`. `merge` leaves: no program or
+      check called it. `encoded_len` stays a call of its own, since it writes nothing.
+    - The options are a struct literal. A decode names `.format`, `.storage`, and `.use`, and a
+      JSON decode also names `.json`, the transcoder's `.binary` and `.tokens` (decision 9), and
+      `.any_types` (decision 21). An encode names `.format`, and a JSON encode `.any_types`.
+      `protobuf.Format` names the two formats.
+    - Each option is written at each call, with no default, as pepegrillo's API guide asks
+      (section 3.6). A reader sees whether a decode stores, and what it reports.
+    - Zig makes a field of a literal whose value is known at compile time a comptime field of the
+      literal's type: `.format = .binary`, `.storage = null`, and `.any_types = &.{}`. `decode`
+      and `encode` are `inline`, and each calls the private function its options name, whose
+      body is the old call's. So a call compiles to what the old call compiled to, and tests no
+      option as it runs.
+    - `call_options` refuses, at compile time, options that are not a struct, a missing or an
+      unknown option, a format or a list of types not known at compile time, `.use` without
+      `.storage`, and a `.json` that is not the two buffers. Each refusal names its option.
+      `zig build options-check` compiles each and requires its message.
+    - Code that writes binary alone and holds no CPU features, as connect's `Status.encode` and
+      protovalidate's `Report.encode`, encodes with `Encoder.init(.none())`. If binary encoding
+      ever reads a feature, that code takes the program's.
+    - The options' type is the literal's own, not a named type. A named options struct would
+      hold `.format`, a `null`, and the types as fields of one type, known only as the call
+      runs. pepegrillo's API guide shows a named struct; this is the departure its section 5 asks
+      a decision for. `Decoder` and `Encoder` cite this decision.
+    - Counted by `tools/perf_check.sh`, built for x86-64-v3, against the tree before the change
+      on the same machine: 55 of the 68 operations took the same count, and 13 moved by 10
+      instructions or fewer, 0.03% or less (design §8 step 42). Each of those runs the same copies
+      as before; one copy of the decoded message takes 80 instructions in `memcpy` where it took
+      75, from where the compiler placed it on the stack.
+
+    Beaten:
+    - Decision 37's one `decode` that takes storage, `&.{}` for none. It tested the storage's
+      length as it ran, and the empty path took 4% to 39% more instructions. Here `null` is known
+      at compile time, and that decode holds no code of storage.
+    - A named options type with defaults. A default hides from the reader what a call does.
+    - A `comptime options` parameter. `.storage`, `.use`, and the JSON buffers are known only as
+      the call runs, and a comptime parameter cannot hold them.
+    - Two calls each, one for binary and one for JSON. The owner asked for one.
+    - `Format` as a run-time argument with a switch. Every call would carry both formats' code.
+    - Two layouts the count refused. `decode` as a plain function, which each set of options
+      copies: the routed call of `medium` took 84 more instructions, and its decode and validate
+      79 more. A JSON encode through one private function, where the old `encode_json` took two:
+      small's JSON encode took 3.6% more instructions, since the compiler kept the writer's setup
+      out of line.
+
+    Cost: an options error reads as a compile error from `call_options`, not from the call's
+    signature. A call site is longer: a binary decode with no storage writes
+    `.{ .format = .binary, .storage = null, .use = null }`.
 
 ## Connect
 
@@ -877,6 +938,11 @@ first. Cite an entry by number in code and commits ("decision 6").
       in `binary`, and each read parses it again, as after `decode_json`. Varints' and small's JSON
       decode+walk take 1.3% and 0.6% more instructions. A message that the stored decode refuses
       below its top level is decoded twice.
+
+    Amended on 2026-11-30 by decision 53: one `Decoder.decode` takes the place of the four calls.
+    Its `.storage` is `null` or the storage, and its `.use` is `null` or the `StorageUse`. Both are
+    written at each call, and `null` is known at compile time, so a decode with no storage holds
+    no code of storage, which is what the two calls bought.
 
 44. **A client interceptor takes the program's context, as `std.sort` takes one.** Ruled on
     2026-11-15. A client call's options name a `Context` type, `void` by default. `init` and

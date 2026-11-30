@@ -130,7 +130,8 @@ pub fn Calls(comptime Message: type, comptime name: []const u8, comptime routes:
             self.router.init();
             // The reply's buffer holds the encoding until `prepare` copies it into each body.
             const reply = &self.exchange.reply;
-            const octets = try proto.encode(Message, message, reply[0 .. reply.len - prefix_len]);
+            const encoder: proto.Encoder = .init(self.app.cpu_features);
+            const octets = try encoder.encode(Message, message, reply[0 .. reply.len - prefix_len], .{ .format = .binary });
             try self.exchange.prepare(octets, comptime echo.path(), self, handle);
         }
 

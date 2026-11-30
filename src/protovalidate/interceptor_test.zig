@@ -57,7 +57,7 @@ const no_time = struct { cpu_features: platform.CpuFeatures = .target() };
 fn expect_detail(failure: stand_in.RpcError, expected: []const u8) !void {
     try testing.expectEqual(@as(usize, 1), failure.details.len);
     try testing.expectEqualStrings("buf.validate.Violations", failure.details[0].type_name);
-    const decoded = try protobuf_decoder.decode(pb.Violations, failure.details[0].value);
+    const decoded = try protobuf_decoder.decode(pb.Violations, failure.details[0].value, .{ .format = .binary, .storage = null, .use = null });
     var buffer: [constants.refusal_message_len_max]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     var each = decoded.violations.iterator();

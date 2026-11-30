@@ -1,0 +1,61 @@
+//! The fixture of `zig build options-check` (decision 53, `build/options_check.zig`). The build
+//! option `case` names one call of `Decoder.decode` or `Encoder.encode`, and the fixture compiles
+//! that call alone. Each case but `accepted` writes options that `call_options` refuses, and its
+//! compile must fail with the case's message. `accepted` writes every form the options take, and
+//! its compile must succeed.
+const std = @import("std");
+const proto = @import("protobuf");
+const case = @import("options_case").case;
+
+/// Room for the bytes of each call: none of them runs.
+const buffer_len = 16;
+const Message = proto.wkt.Timestamp;
+
+export fn options_case() callconv(.c) void {
+    call() catch {};
+}
+
+fn is(comptime name: []const u8) bool {
+    return comptime std.mem.eql(u8, case, name);
+}
+
+fn call() !void {
+    var bytes: [buffer_len]u8 = @splat(0);
+    var storage: [buffer_len]u8 = @splat(0);
+    var tokens: [buffer_len]u8 = @splat(0);
+    var use: proto.StorageUse = .{};
+    const decoder: proto.Decoder = .init(.none());
+    const encoder: proto.Encoder = .init(.none());
+    const message: Message = .{};
+    if (comptime is("accepted")) return accepted(&decoder, &encoder, &message, &bytes, &storage, &tokens, &use);
+    if (comptime is("not_struct")) _ = try decoder.decode(Message, &bytes, buffer_len);
+    if (comptime is("lacks_format")) _ = try decoder.decode(Message, &bytes, .{ .storage = null, .use = null });
+    if (comptime is("format_at_run_time")) {
+        var format: proto.Format = .binary;
+        _ = &format;
+        _ = try decoder.decode(Message, &bytes, .{ .format = format, .storage = null, .use = null });
+    }
+    if (comptime is("format_unknown")) _ = try decoder.decode(Message, &bytes, .{ .format = .xml, .storage = null, .use = null });
+    if (comptime is("lacks_use")) _ = try decoder.decode(Message, &bytes, .{ .format = .binary, .storage = null });
+    if (comptime is("unknown_option")) _ = try decoder.decode(Message, &bytes, .{ .format = .binary, .storage = null, .use = null, .storgae = null });
+    if (comptime is("json_option_on_binary")) _ = try decoder.decode(Message, &bytes, .{ .format = .binary, .json = .{ .binary = &bytes, .tokens = &tokens }, .storage = null, .use = null });
+    if (comptime is("any_types_on_binary")) _ = try decoder.decode(Message, &bytes, .{ .format = .binary, .storage = null, .use = null, .any_types = &.{} });
+    if (comptime is("json_lacks_buffers")) _ = try decoder.decode(Message, &bytes, .{ .format = .json, .storage = null, .use = null, .any_types = &.{} });
+    if (comptime is("json_buffers_wrong")) _ = try decoder.decode(Message, &bytes, .{ .format = .json, .json = .{ .binary = &bytes }, .storage = null, .use = null, .any_types = &.{} });
+    if (comptime is("use_without_storage")) _ = try decoder.decode(Message, &bytes, .{ .format = .binary, .storage = null, .use = &use });
+    if (comptime is("any_types_at_run_time")) _ = try decoder.decode(Message, &bytes, .{ .format = .json, .json = .{ .binary = &bytes, .tokens = &tokens }, .storage = null, .use = null, .any_types = bytes[0..] });
+    if (comptime is("encode_lacks_any_types")) _ = try encoder.encode(Message, &message, &bytes, .{ .format = .json });
+    if (comptime is("encode_any_types_on_binary")) _ = try encoder.encode(Message, &message, &bytes, .{ .format = .binary, .any_types = &.{} });
+}
+
+/// Every form of the options, which each must compile.
+fn accepted(decoder: *const proto.Decoder, encoder: *const proto.Encoder, message: *const Message, bytes: []u8, storage: []u8, tokens: []u8, use: *proto.StorageUse) !void {
+    _ = try decoder.decode(Message, bytes, .{ .format = .binary, .storage = null, .use = null });
+    _ = try decoder.decode(Message, bytes, .{ .format = .binary, .storage = storage, .use = null });
+    _ = try decoder.decode(Message, bytes, .{ .format = proto.Format.binary, .storage = storage, .use = use });
+    const json = .{ .binary = bytes, .tokens = tokens };
+    _ = try decoder.decode(Message, bytes, .{ .format = .json, .json = json, .storage = null, .use = null, .any_types = &.{} });
+    _ = try decoder.decode(Message, bytes, .{ .format = .json, .json = json, .storage = storage, .use = use, .any_types = &.{Message} });
+    _ = try encoder.encode(Message, message, bytes, .{ .format = .binary });
+    _ = try encoder.encode(Message, message, bytes, .{ .format = .json, .any_types = &.{Message} });
+}

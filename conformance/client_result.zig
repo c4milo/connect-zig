@@ -70,7 +70,7 @@ pub const Result = struct {
 
     /// Appends `value` as one more ClientResponseResult encoding.
     fn append(result: *Result, value: *const ResponseResult) proto.EncodeError!void {
-        const written = try proto.encode(ResponseResult, value, result.bytes[result.len..]);
+        const written = try protobuf_encoder.encode(ResponseResult, value, result.bytes[result.len..], .{ .format = .binary });
         result.len += written.len;
     }
 
@@ -115,7 +115,7 @@ pub const Result = struct {
         try result.append_failure();
         if (result.unsent != 0) try result.append(&.{ .num_unsent_requests = result.unsent });
         const named: client_compat.ClientCompatResponse = .{ .test_name = test_name };
-        const head = try proto.encode(client_compat.ClientCompatResponse, &named, output);
+        const head = try protobuf_encoder.encode(client_compat.ClientCompatResponse, &named, output, .{ .format = .binary });
         var len = head.len;
         // Encoding guide, "Message Structure": a tag is the field number shifted left by three,
         // with the wire type; "Length-Delimited Records": a varint length, then the octets.
@@ -159,13 +159,14 @@ fn type_url_of(type_name: []const u8, room: []u8) []const u8 {
 /// from invoking the RPC").
 pub fn refusal(test_name: []const u8, reason: []const u8, output: []u8) proto.EncodeError![]const u8 {
     const response: client_compat.ClientCompatResponse = .{ .test_name = test_name, .result = .{ .@"error" = .{ .message = reason } } };
-    return proto.encode(client_compat.ClientCompatResponse, &response, output);
+    return protobuf_encoder.encode(client_compat.ClientCompatResponse, &response, output, .{ .format = .binary });
 }
 
 const testing = std.testing;
 /// A check program decodes and encodes with the build target's CPU features: it runs on the
 /// machine it was built for, and a library takes the features its program detected.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 
 test "payloads, metadata and an error merge into one result, with the test's name" {
     var room: [1024]u8 = undefined;
@@ -179,7 +180,7 @@ test "payloads, metadata and an error merge into one result, with the test's nam
     result.failure = .{ .code = .canceled, .message = "stop", .details = &.{.{ .type_name = "a.B", .value = "v" }} };
     result.unsent = 2;
     const bytes = try result.finish("case", &output);
-    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, bytes);
+    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, bytes, .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("case", back.test_name);
     const merged = back.result.?.response;
     try testing.expectEqual(@as(usize, 2), try merged.payloads.count());
@@ -195,7 +196,7 @@ test "payloads, metadata and an error merge into one result, with the test's nam
 
 test "a call the client cannot make reports its reason" {
     var output: [256]u8 = undefined;
-    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, try refusal("case", "no such method", &output));
+    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, try refusal("case", "no such method", &output), .{ .format = .binary, .storage = null, .use = null });
     try testing.expectEqualStrings("no such method", back.result.?.@"error".message);
 }
 

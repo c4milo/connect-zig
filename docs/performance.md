@@ -68,8 +68,8 @@ hold one kind of field each, so their counts give the cost of that kind per fiel
 
 It runs six operations on each: binary encode, binary decode, binary decode with every field
 read, and the same three in JSON. A binary decode alone takes `decode`, and a binary decode
-with every field read takes `decode_into`, as a program that reads every field does (decision
-37).
+with every field read decodes with `.storage`, as a program that reads every field does
+(decision 37).
 `bench/instructions.txt` holds the count of each pair. The benchmark builds stdx's modules in
 ReleaseFast too, so no count includes a safety check.
 
@@ -85,7 +85,7 @@ modules in ReleaseFast for it.
 
 A third program, `bench-validate` (`bench/validate_main.zig`), counts `protovalidate` on the
 six messages of `bench/validate/cases`: "validate <case>" validates a message decoded before, and
-"decode and validate <case>" decodes its octets with `decode_into`, as `connect_colibri`'s route
+"decode and validate <case>" decodes its octets with `.storage`, as `connect_colibri`'s route
 does, and validates what it gives. With `--instructions` it reads no file: it holds each case's
 JSON and encodes it itself, so the judge needs no buf.
 

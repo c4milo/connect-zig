@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const proto = @import("protobuf");
 /// The tests decode and encode with the build target's CPU features.
 const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
 const validate = @import("buf_validate_validate");
 const pb = @import("descriptor_pb.zig");
 const index_file = @import("index.zig");
@@ -60,7 +61,7 @@ fn Wrapped(comptime T: type, comptime kind: proto.Kind) type {
 fn record(arena: Allocator, comptime F: type, comptime kind: proto.Kind, comptime number: u32, comptime is_packed: bool, value: F) ![]const u8 {
     const H = Holder(F, kind, number, is_packed);
     const holder: H = .{ .value = value };
-    return proto.encode(H, &holder, try arena.alloc(u8, try proto.encoded_len(H, &holder)));
+    return protobuf_encoder.encode(H, &holder, try arena.alloc(u8, try proto.encoded_len(H, &holder)), .{ .format = .binary });
 }
 
 /// A writer inside the rules of a field named "val", at the rule message that `between` and
@@ -452,10 +453,10 @@ test "an extension's declaration is read at the numbers descriptor.proto and val
     // descriptor.proto: DescriptorProto.extension = 6 and FileDescriptorProto.extension = 7.
     const in_message = [_]u8{ 0x32, declared.len } ++ declared;
     const in_file = [_]u8{ 0x3a, declared.len } ++ declared;
-    const message = try protobuf_decoder.decode(pb.DescriptorProto, &in_message);
+    const message = try protobuf_decoder.decode(pb.DescriptorProto, &in_message, .{ .format = .binary, .storage = null, .use = null });
     var of_message = message.extension.iterator();
     try testing.expectEqualStrings(".m", (try of_message.next()).?.extendee.?);
-    const file = try protobuf_decoder.decode(pb.FileDescriptorProto, &in_file);
+    const file = try protobuf_decoder.decode(pb.FileDescriptorProto, &in_file, .{ .format = .binary, .storage = null, .use = null });
     var of_file = file.extension.iterator();
     try testing.expectEqualStrings("x", (try of_file.next()).?.name.?);
     // validate.proto: `predefined` extends FieldOptions at 1160, PredefinedRules.cel = 1 and
@@ -463,7 +464,7 @@ test "an extension's declaration is read at the numbers descriptor.proto and val
     const rule_bytes = [_]u8{ 0x0a, 0x01, 'i' };
     const predefined = [_]u8{ 0x0a, rule_bytes.len } ++ rule_bytes;
     const options_bytes = [_]u8{ 0xc2, 0x48, predefined.len } ++ predefined;
-    const options = try protobuf_decoder.decode(pb.FieldOptions, &options_bytes);
+    const options = try protobuf_decoder.decode(pb.FieldOptions, &options_bytes, .{ .format = .binary, .storage = null, .use = null });
     var cel = options.predefined.?.cel.iterator();
     try testing.expectEqualStrings("i", (try cel.next()).?.id.?);
 }

@@ -7,6 +7,7 @@
 const std = @import("std");
 const testing = std.testing;
 const proto = @import("protobuf.zig");
+const support = @import("test_support.zig");
 const harness = @import("protobuf_fast_path_test.zig");
 const constants = @import("constants.zig");
 
@@ -107,7 +108,7 @@ fn check_encode(branch: *const Branch) !void {
     try testing.expectEqual(want.len, try proto.encoded_len(Branch, branch));
     var got: [encoded_len_max]u8 = @splat(0);
     for (want.len -| room_margin..want.len + room_margin + 1) |room| {
-        const result = proto.encode(Branch, branch, got[0..room]);
+        const result = support.encoder.encode(Branch, branch, got[0..room], .{ .format = .binary });
         if (room < want.len) {
             try testing.expectError(error.NoSpaceLeft, result);
         } else {

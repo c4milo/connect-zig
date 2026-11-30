@@ -188,7 +188,7 @@ const Fixture = struct {
     /// Sends one note of a stream in an envelope, and ends the request when `end`.
     fn send(fixture: *Fixture, slot: usize, end: bool) void {
         var payload: [note_bytes]u8 = undefined;
-        const encoded = proto.encode(Note, &.{ .text = "hi" }, &payload) catch unreachable;
+        const encoded = support.protobuf_encoder.encode(Note, &.{ .text = "hi" }, &payload, .{ .format = .binary }) catch unreachable;
         var envelope: [note_bytes + connect.constants.protocol.envelope_prefix_len]u8 = undefined;
         const bytes = connect.envelope.write(.{}, encoded, &envelope) catch unreachable;
         fixture.body(slot, bytes, end);
@@ -260,7 +260,7 @@ test "a function handler reads the values its interceptor wrote" {
     fixture.send(0, false);
     fixture.open(1, say_path, "application/proto");
     var payload: [note_bytes]u8 = undefined;
-    fixture.body(1, proto.encode(Note, &.{ .text = "hi" }, &payload) catch unreachable, true);
+    fixture.body(1, support.protobuf_encoder.encode(Note, &.{ .text = "hi" }, &payload, .{ .format = .binary }) catch unreachable, true);
     fixture.send(0, true);
     try fixture.expect_seen(&.{ 1, 2, 1, 1 });
     try testing.expectEqualSlices(u32, &.{ 2, 1 }, fixture.app.finished[0..fixture.app.finished_len]);

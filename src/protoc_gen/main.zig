@@ -19,11 +19,12 @@ pub fn main(init: std.process.Init) !void {
     const input_buffer = try arena.alloc(u8, io_buffer_len);
     var stdin = std.Io.File.stdin().reader(init.io, input_buffer);
     const request_bytes = try stdin.interface.allocRemaining(arena, .limited(request_len_max));
-    // The plugin detects the CPU's features once, as it starts, and decodes with them.
+    // The plugin detects the CPU's features once, as it starts, and decodes and encodes with them.
     const decoder: proto.Decoder = .init(.detect());
+    const encoder: proto.Encoder = .init(decoder.cpu_features);
     const response = try respond(arena, &decoder, request_bytes);
     const len = try proto.encoded_len(pb.CodeGeneratorResponse, &response);
-    const encoded = try proto.encode(pb.CodeGeneratorResponse, &response, try arena.alloc(u8, len));
+    const encoded = try encoder.encode(pb.CodeGeneratorResponse, &response, try arena.alloc(u8, len), .{ .format = .binary });
     const output_buffer = try arena.alloc(u8, io_buffer_len);
     var stdout = std.Io.File.stdout().writerStreaming(init.io, output_buffer);
     try stdout.interface.writeAll(encoded);
@@ -47,7 +48,7 @@ pub fn respond(arena: Allocator, decoder: *const proto.Decoder, request_bytes: [
 }
 
 fn generate_all(arena: Allocator, decoder: *const proto.Decoder, request_bytes: []const u8) (generate.Error || error{MissingFile})![]const pb.GeneratedFile {
-    const request = try decoder.decode(pb.CodeGeneratorRequest, request_bytes);
+    const request = try decoder.decode(pb.CodeGeneratorRequest, request_bytes, .{ .format = .binary, .storage = null, .use = null });
     var descriptors: std.ArrayList(pb.FileDescriptorProto) = .empty;
     var proto_files = request.proto_file.iterator();
     while (try proto_files.next()) |descriptor| try descriptors.append(arena, descriptor.*);
