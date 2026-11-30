@@ -247,8 +247,12 @@ pub fn parse_duration(text: []const u8) Error!Instant {
     const body = text[@intFromBool(negative) .. text.len - 1];
     const dot = std.mem.indexOfScalar(u8, body, '.') orelse body.len;
     if (dot == 0 or dot > duration_seconds_digits_max) return error.InvalidDuration;
+    // proto3 JSON mapping, "Duration": the seconds are decimal digits. std.fmt.parseInt would
+    // also read a sign, as in "+1s", or an underscore, as in "1_0s".
+    for (body[0..dot]) |digit| {
+        if (!std.ascii.isDigit(digit)) return error.InvalidDuration;
+    }
     const whole = std.fmt.parseInt(i64, body[0..dot], decimal_base) catch return error.InvalidDuration;
-    if (body[0] == '+' or body[0] == '-') return error.InvalidDuration;
     const fraction = read_fraction(body[dot..]) orelse return error.InvalidDuration;
     if (dot + fraction.len != body.len) return error.InvalidDuration;
     const sign: i64 = if (negative) -1 else 1;
@@ -291,4 +295,79 @@ test "durations format and read with their sign and fraction" {
     try testing.expectError(error.InvalidDuration, parse_duration("1.5"));
     try testing.expectError(error.InvalidDuration, parse_duration("315576000001s"));
     try testing.expectError(error.InvalidDuration, format_duration(.{ .seconds = 1, .nanos = -1 }, &buffer));
+}
+
+test "a duration's seconds are digits alone" {
+    // std.fmt.parseInt reads "1_0" as 10, and "+1" and "-1" with their sign.
+    for ([_][]const u8{ "1_0s", "+1s", "--1s", "-+1s", "1_0.5s", " 1s" }) |text| {
+        try testing.expectError(error.InvalidDuration, parse_duration(text));
+    }
+    try testing.expectEqual(Instant{ .seconds = 10, .nanos = 0 }, try parse_duration("10s"));
+}
+
+/// What a fuzz input of the times' property holds at most.
+const fuzz_input_len_max = 40;
+
+fn all_digits(text: []const u8) bool {
+    for (text) |octet| {
+        if (!std.ascii.isDigit(octet)) return false;
+    }
+    return text.len > 0;
+}
+
+/// A Duration's text as the proto3 JSON mapping writes the rule, apart from the code: an optional
+/// "-", 1 to 12 digits, an optional "." and 1 to 9 digits, and "s", within duration.proto's range.
+fn reference_duration(text: []const u8) ?Instant {
+    if (text.len == 0 or text[text.len - 1] != 's') return null;
+    const negative = text[0] == '-';
+    var parts = std.mem.splitScalar(u8, text[@intFromBool(negative) .. text.len - 1], '.');
+    const whole = parts.first();
+    const fraction = parts.next() orelse "0";
+    if (parts.next() != null or whole.len > duration_seconds_digits_max or fraction.len > fraction_digits_max) return null;
+    if (!all_digits(whole) or !all_digits(fraction)) return null;
+    const seconds = std.fmt.parseInt(i64, whole, decimal_base) catch unreachable;
+    if (seconds > duration_seconds_max) return null;
+    var nanos = std.fmt.parseInt(i64, fraction, decimal_base) catch unreachable;
+    for (fraction.len..fraction_digits_max) |_| nanos *= decimal_base;
+    const sign: i64 = if (negative) -1 else 1;
+    return .{ .seconds = sign * seconds, .nanos = @intCast(sign * nanos) };
+}
+
+fn check_duration_text(text: []const u8) !void {
+    if (reference_duration(text)) |want| try testing.expectEqual(want, try parse_duration(text)) else try testing.expectError(error.InvalidDuration, parse_duration(text));
+}
+
+/// A Duration in duration.proto's range writes text that reads back as it.
+fn check_duration_written(smith: *testing.Smith) !void {
+    const span: usize = @intCast(duration_seconds_max + 1 + duration_seconds_max);
+    const seconds = @as(i64, @intCast(smith.index(span))) - duration_seconds_max;
+    const magnitude: i32 = @intCast(smith.index(nanos_per_second));
+    // duration.proto: the nanos take the sign of the seconds, or either one when those are zero.
+    const negative = seconds < 0 or (seconds == 0 and smith.value(bool));
+    const instant: Instant = .{ .seconds = seconds, .nanos = if (negative) -magnitude else magnitude };
+    var buffer: [text_len_max]u8 = @splat(0);
+    try testing.expectEqual(instant, try parse_duration(try format_duration(instant, &buffer)));
+}
+
+/// A Timestamp in timestamp.proto's range writes text that reads back as it, and any text that
+/// reads writes text that reads as the same instant.
+fn check_timestamps(smith: *testing.Smith, text: []const u8) !void {
+    const span: usize = @intCast(timestamp_seconds_max - timestamp_seconds_min + 1);
+    const instant: Instant = .{ .seconds = timestamp_seconds_min + @as(i64, @intCast(smith.index(span))), .nanos = @intCast(smith.index(nanos_per_second)) };
+    var buffer: [text_len_max]u8 = @splat(0);
+    try testing.expectEqual(instant, try parse_timestamp(try format_timestamp(instant, &buffer)));
+    const read = parse_timestamp(text) catch return;
+    try testing.expectEqual(read, try parse_timestamp(try format_timestamp(read, &buffer)));
+}
+
+fn fuzz_times(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const text = input[0..smith.slice(&input)];
+    try check_duration_text(text);
+    try check_duration_written(smith);
+    try check_timestamps(smith, text);
+}
+
+test "fuzz: a Duration reads as its grammar says, and a Duration or a Timestamp reads back" {
+    try testing.fuzz({}, fuzz_times, .{ .corpus = &.{ "-1.5s", "1_0s", "+1s", "315576000000.999999999s", "1972-01-01T10:00:20.021Z", "1970-01-01T00:00:00-01:30" } });
 }
