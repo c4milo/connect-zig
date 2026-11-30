@@ -22,8 +22,8 @@ Buffa, and checks that each writes the same bytes. It runs three rounds in a rot
 each cell is the median round. A bar is a speed in multiples of Go's, so a longer bar is faster.
 
 Each decode the chart draws reads every field. Go and Buffa build the whole message, while
-connect-zig parses a repeated field when it is read, so connect-zig reads with `decode_into`
-(decision 37).
+connect-zig parses a repeated field when it is read, so connect-zig reads binary with
+`decode_into` and JSON with `decode_json_into` (decision 37).
 
 ## Request routing
 

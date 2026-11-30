@@ -52,8 +52,9 @@ pub const Buffers = struct {
     json_scratch: [buffer_len]u8 align(buffer_align),
     transcoded: [buffer_len]u8 align(buffer_align),
     tokens: [constants.token_len]u8 align(buffer_align),
-    /// The storage `decode_into` reads repeated fields into before a binary walk, as a program
-    /// that reads every field takes it (decision 37). A decode alone takes `decode`, with none.
+    /// The storage `decode_into` and `decode_json_into` read repeated fields into before a walk,
+    /// as a program that reads every field takes it (decision 37). A decode alone takes `decode`
+    /// or `decode_json`, with none.
     storage: [constants.storage_len]u8 align(buffer_align),
 };
 
@@ -111,6 +112,8 @@ fn check(comptime C: type, case: *const C) !void {
     if (!std.mem.eql(u8, again, case.binary)) return error.EncodingMismatch;
     const from_json = try protobuf_decoder.decode_json(T, case.json, &buffers.transcoded, &buffers.tokens);
     if (try C.walk_message(&from_json) != case.sum) return error.WalkMismatch;
+    const from_json_stored = try protobuf_decoder.decode_json_into(T, case.json, &buffers.transcoded, &buffers.tokens, &buffers.storage);
+    if (try C.walk_message(&from_json_stored) != case.sum) return error.WalkMismatch;
 }
 
 /// Runs one operation on one case, as many times as `run` is asked.
@@ -140,7 +143,7 @@ fn step(comptime C: type, case: *const C, buffers: *Buffers, comptime operation:
         .binary_decode_walk => keep(try walk(&try protobuf_decoder.decode_into(T, case.binary, &buffers.storage))),
         .json_encode => keep((try protobuf_encoder.encode_json(T, case.input, &buffers.json_scratch)).len),
         .json_decode => keep(&try protobuf_decoder.decode_json(T, case.json, &buffers.transcoded, &buffers.tokens)),
-        .json_decode_walk => keep(try walk(&try protobuf_decoder.decode_json(T, case.json, &buffers.transcoded, &buffers.tokens))),
+        .json_decode_walk => keep(try walk(&try protobuf_decoder.decode_json_into(T, case.json, &buffers.transcoded, &buffers.tokens, &buffers.storage))),
     }
 }
 

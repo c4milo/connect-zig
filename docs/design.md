@@ -2384,6 +2384,33 @@ ran on Linux x86-64 with Zig 0.16.0.
     hashes of the pins before them, and the colibri session confirmed stdx's and chapulin's with
     `zig fetch`.
 
+- **JSON into storage** (step 41, decision 37 as amended on 2026-11-30). Public names: see step
+  41. The benchmark's JSON decode+walk takes `decode_json_into`, with the storage its binary
+  decode+walk takes.
+  - `zig build test` passed, with the examples. `zig build test-protobuf` printed 123 of 123
+    tests passed, and `zig build test-connect` 80 of 80.
+  - The judge, against `main` counted on the same machine: JSON decode+walk took 16.2% fewer
+    instructions for medium, 10.6% fewer for packed, 10.4% fewer for tree, and 2.7% fewer for
+    large, and 1.3% more for varints and 0.6% more for small. Binary decode+walk took 2.1% fewer
+    for medium and packed, and 0.3% more for tree. Small's JSON decode, whose code did not
+    change, took 1.1% more, and the routed calls moved by 1.4% or less.
+  - `bench/instructions.txt` takes each row that moved by its change on this machine, and no
+    other. This machine counts the validation rows 5% to 9% under the file, for `main` too, so a
+    whole new file would carry this machine's counts into rows the change does not touch.
+  - Timed on an Intel Xeon at 2.30 GHz, in five rounds in turns on one core: tree's JSON
+    decode+walk took 10.7 µs, where `main` took 22.7 µs. The rounds of a row spread by up to 95%,
+    so no other row's time is claimed.
+  - Mutations, 13, each `CAUGHT`. Against `zig build test-protobuf`, 7: no fallback in
+    `decode_json_into`, or in `decode_json_into_use`; the fallback reporting what the refused
+    decode took; no shortage reported; no list stored; each `Lazy` message stored; and a list's
+    elements decoded as `stored`. Against `zig build test-connect`, 4: JSON decoded with no
+    storage; a short JSON message not counted; every message counted; and storage of no octets
+    taken. Against `tools/perf_check.sh`, 2: `run_count` out of line, which took tree's binary
+    decode+walk 3.0% over the new baseline; and each string checked again, which took strings'
+    JSON decode+walk 22.3% over it and medium's 4.9%.
+  - `zig build test-protobuf -Drelease --fuzz=20K` passed. Zig 0.16.0's runner reported one
+    property, so the new one ran over its corpus alone.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

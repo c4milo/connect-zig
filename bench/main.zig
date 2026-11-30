@@ -16,7 +16,9 @@
 //! repeated or recursive field stays in the input, and is parsed when a program reads it. "binary
 //! decode+walk" takes `decode_into`, as a program that reads every field: the decode reads each
 //! such field into storage once, and the walk reads every field, which is the work Go's
-//! `proto.Unmarshal` does (decision 37). "JSON decode+walk" takes `decode_json`.
+//! `proto.Unmarshal` does (decision 37). "JSON decode" takes `decode_json`, and "JSON
+//! decode+walk" takes `decode_json_into`, which reads the lists into storage as `decode_into`
+//! does (decision 37 as amended).
 //!
 //! This is a program, not the library: it reads the clock and writes files through `init.io`.
 const std = @import("std");
