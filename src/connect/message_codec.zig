@@ -45,8 +45,8 @@ pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, c
 pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     return switch (codec) {
-        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .binary, .storage = null, .use = null }) else decode_stored(T, &decoder, octets, scratch),
-        .json => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = null, .use = null, .any_types = &.{} }) else decode_json_stored(T, &decoder, octets, scratch),
+        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .binary, .storage = null, .storage_use = null }) else decode_stored(T, &decoder, octets, scratch),
+        .json => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = null, .storage_use = null, .any_types = &.{} }) else decode_json_stored(T, &decoder, octets, scratch),
     };
 }
 
@@ -54,7 +54,7 @@ pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scrat
 /// a field found no room there.
 fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.Error!T {
     var use: proto.StorageUse = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .use = &use });
+    const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .storage_use = &use });
     count_short(use, scratch);
     return message;
 }
@@ -62,7 +62,7 @@ fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []cons
 /// Decodes a JSON message as `decode_stored` decodes a binary one (decision 37 as amended).
 fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.JsonDecodeError!T {
     var use: proto.StorageUse = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = scratch.storage, .use = &use, .any_types = &.{} });
+    const message = try decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = scratch.storage, .storage_use = &use, .any_types = &.{} });
     count_short(use, scratch);
     return message;
 }

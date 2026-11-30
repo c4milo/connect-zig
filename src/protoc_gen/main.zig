@@ -48,7 +48,7 @@ pub fn respond(arena: Allocator, decoder: *const proto.Decoder, request_bytes: [
 }
 
 fn generate_all(arena: Allocator, decoder: *const proto.Decoder, request_bytes: []const u8) (generate.Error || error{MissingFile})![]const pb.GeneratedFile {
-    const request = try decoder.decode(pb.CodeGeneratorRequest, request_bytes, .{ .format = .binary, .storage = null, .use = null });
+    const request = try decoder.decode(pb.CodeGeneratorRequest, request_bytes, .{ .format = .binary, .storage = null, .storage_use = null });
     var descriptors: std.ArrayList(pb.FileDescriptorProto) = .empty;
     var proto_files = request.proto_file.iterator();
     while (try proto_files.next()) |descriptor| try descriptors.append(arena, descriptor.*);

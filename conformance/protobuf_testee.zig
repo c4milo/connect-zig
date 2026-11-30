@@ -90,7 +90,7 @@ fn read_request(state: *State, reader: *std.Io.Reader) !?[]const u8 {
 }
 
 fn respond(state: *State, bytes: []const u8) Result {
-    const request = protobuf_decoder.decode(pb.ConformanceRequest, bytes, .{ .format = .binary, .storage = null, .use = null }) catch |failure| return .{ .runtime_error = @errorName(failure) };
+    const request = protobuf_decoder.decode(pb.ConformanceRequest, bytes, .{ .format = .binary, .storage = null, .storage_use = null }) catch |failure| return .{ .runtime_error = @errorName(failure) };
     // The failure list file holds the tests expected to fail, so the set here is empty.
     if (std.mem.eql(u8, request.message_type, failure_set_name)) return .{ .protobuf_payload = "" };
     inline for (messages) |T| {
@@ -103,7 +103,7 @@ fn respond(state: *State, bytes: []const u8) Result {
 fn convert(comptime T: type, state: *State, request: *const pb.ConformanceRequest) Result {
     const payload = request.payload orelse return .{ .runtime_error = "the request holds no payload" };
     const message = switch (payload) {
-        .protobuf_payload => |binary| protobuf_decoder.decode(T, binary, .{ .format = .binary, .storage = null, .use = null }) catch |failure| return .{ .parse_error = @errorName(failure) },
+        .protobuf_payload => |binary| protobuf_decoder.decode(T, binary, .{ .format = .binary, .storage = null, .storage_use = null }) catch |failure| return .{ .parse_error = @errorName(failure) },
         .json_payload => |text| read_json(T, state, request, text) catch |failure| return failure_of(failure),
         .jspb_payload, .text_payload => return .{ .skipped = "the program reads binary and JSON alone" },
     };
@@ -118,7 +118,7 @@ fn read_json(comptime T: type, state: *State, request: *const pb.ConformanceRequ
     // connect-zig's JSON decoder refuses a member the message does not name, and has no option
     // to pass over it.
     if (request.test_category == .json_ignore_unknown_parsing_test) return error.IgnoreUnknownAsked;
-    return protobuf_decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &state.transcoded, .tokens = &state.tokens }, .storage = null, .use = null, .any_types = &.{} });
+    return protobuf_decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &state.transcoded, .tokens = &state.tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
 }
 
 fn failure_of(failure: JsonReadError) Result {

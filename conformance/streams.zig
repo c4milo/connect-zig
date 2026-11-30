@@ -67,7 +67,7 @@ pub fn Received(comptime Request: type) type {
         /// The first request, decoded again. Its slices point into `first`.
         pub fn first_request(received: *const Self) ?Request {
             if (received.count_total == 0) return null;
-            return protobuf_decoder.decode(Request, received.first[0..received.first_len], .{ .format = .binary, .storage = null, .use = null }) catch null;
+            return protobuf_decoder.decode(Request, received.first[0..received.first_len], .{ .format = .binary, .storage = null, .storage_use = null }) catch null;
         }
     };
 }
@@ -171,7 +171,7 @@ test "a stream keeps its first request across a clear, and echoes only those sin
     received.clear();
     try received.add(&.{ .request_data = "three" });
     try testing.expectEqual(@as(usize, 1), received.requests().len);
-    const echoed = try protobuf_decoder.decode(service.BidiStreamRequest, received.requests()[0].value, .{ .format = .binary, .storage = null, .use = null });
+    const echoed = try protobuf_decoder.decode(service.BidiStreamRequest, received.requests()[0].value, .{ .format = .binary, .storage = null, .storage_use = null });
     try testing.expectEqualStrings("three", echoed.request_data);
     const first = received.first_request().?;
     try testing.expect(first.full_duplex);

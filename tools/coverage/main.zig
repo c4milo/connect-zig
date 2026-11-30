@@ -69,19 +69,19 @@ pub fn main(init: std.process.Init) !void {
 fn convert(comptime T: type, state: *State, direction: Direction, bytes: []const u8) ![]const u8 {
     switch (direction) {
         .@"json-to-binary" => {
-            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .json, .json = .{ .binary = &state.binary, .tokens = &state.tokens }, .storage = null, .use = null, .any_types = &.{} });
+            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .json, .json = .{ .binary = &state.binary, .tokens = &state.tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
             return protobuf_encoder.encode(T, &message, &state.output, .{ .format = .binary });
         },
         .@"binary-to-json" => {
-            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .use = null });
+            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
             return protobuf_encoder.encode(T, &message, &state.output, .{ .format = .json, .any_types = &.{} });
         },
         .@"binary-to-binary" => {
-            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .use = null });
+            const message = try protobuf_decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
             return protobuf_encoder.encode(T, &message, &state.output, .{ .format = .binary });
         },
         .@"through-partial" => {
-            const message = try protobuf_decoder.decode(coverage.Partial, bytes, .{ .format = .binary, .storage = null, .use = null });
+            const message = try protobuf_decoder.decode(coverage.Partial, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
             return protobuf_encoder.encode(coverage.Partial, &message, &state.output, .{ .format = .binary });
         },
     }

@@ -252,7 +252,7 @@ test "a report encodes as buf.validate.Violations" {
     var buffer: [256]u8 = undefined;
     const bytes = try report.encode(&buffer);
     try testing.expectEqual(bytes.len, try report.encoded_len());
-    const decoded = try protobuf_decoder.decode(pb.Violations, bytes, .{ .format = .binary, .storage = null, .use = null });
+    const decoded = try protobuf_decoder.decode(pb.Violations, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
     var each = decoded.violations.iterator();
     const violation = (try each.next()).?;
     try testing.expectEqualStrings("string.min_len", violation.rule_id.?);

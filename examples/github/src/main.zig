@@ -172,7 +172,7 @@ fn failed_with(state: *State, comptime T: type, client_call: anytype, code: conn
 fn detail(state: *const State, comptime Detail: type, failed: connect.RpcError) !Detail {
     if (failed.details.len != 1) return error.CallWrong;
     if (!std.mem.eql(u8, failed.details[0].type_name, Detail.protobuf.full_name)) return error.CallWrong;
-    return state.protobuf_decoder.decode(Detail, failed.details[0].value, .{ .format = .binary, .storage = null, .use = null });
+    return state.protobuf_decoder.decode(Detail, failed.details[0].value, .{ .format = .binary, .storage = null, .storage_use = null });
 }
 
 fn expect(condition: bool) !void {

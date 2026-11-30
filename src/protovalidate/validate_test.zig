@@ -263,7 +263,7 @@ test "a repeated field's size, its unique elements and each element's rules are 
     try testing.expectEqual(@as(u64, 1), violations[0].field.?.elements.items[0].subscript.?.index);
     // The same elements, as `decode` leaves them: a view of the message's octets.
     const packed_items = [_]u8{ 0x22, 0x03, 0x02, 0x01, 0x02 };
-    var decoded = try protobuf_decoder.decode(Outer, &packed_items, .{ .format = .binary, .storage = null, .use = null });
+    var decoded = try protobuf_decoder.decode(Outer, &packed_items, .{ .format = .binary, .storage = null, .storage_use = null });
     decoded.id = 1;
     decoded.inner = .{ .count = 1 };
     decoded.choice = .{ .first = 1 };

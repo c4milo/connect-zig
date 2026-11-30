@@ -138,7 +138,7 @@ fn expect_refused(state: *State, call: anytype, comptime Answer: type, rule_ids:
     // A detail names its message type, so a client decodes only the details it knows.
     if (!std.mem.eql(u8, detail.type_name, pb.Violations.protobuf.full_name)) return error.CallWrong;
     std.debug.print("validate: refused: {s}: {s}\n", .{ failure.code.name(), failure.message });
-    const decoded = try state.protobuf_decoder.decode(pb.Violations, detail.value, .{ .format = .binary, .storage = null, .use = null });
+    const decoded = try state.protobuf_decoder.decode(pb.Violations, detail.value, .{ .format = .binary, .storage = null, .storage_use = null });
     var violations = decoded.violations.iterator();
     for (rule_ids) |rule_id| {
         const violation = try violations.next() orelse return error.CallWrong;

@@ -320,7 +320,7 @@ pub const Notes = struct {
 
     pub fn next(notes: *Notes) !?Note {
         const envelope = (try notes.reader.next()) orelse return null;
-        return try protobuf_decoder.decode(Note, envelope.payload, .{ .format = .binary, .storage = null, .use = null });
+        return try protobuf_decoder.decode(Note, envelope.payload, .{ .format = .binary, .storage = null, .storage_use = null });
     }
 
     /// Requires the next `total` notes to be those `note_text` names, from 0 on.

@@ -180,7 +180,7 @@ test "payloads, metadata and an error merge into one result, with the test's nam
     result.failure = .{ .code = .canceled, .message = "stop", .details = &.{.{ .type_name = "a.B", .value = "v" }} };
     result.unsent = 2;
     const bytes = try result.finish("case", &output);
-    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, bytes, .{ .format = .binary, .storage = null, .use = null });
+    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
     try testing.expectEqualStrings("case", back.test_name);
     const merged = back.result.?.response;
     try testing.expectEqual(@as(usize, 2), try merged.payloads.count());
@@ -196,7 +196,7 @@ test "payloads, metadata and an error merge into one result, with the test's nam
 
 test "a call the client cannot make reports its reason" {
     var output: [256]u8 = undefined;
-    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, try refusal("case", "no such method", &output), .{ .format = .binary, .storage = null, .use = null });
+    const back = try protobuf_decoder.decode(client_compat.ClientCompatResponse, try refusal("case", "no such method", &output), .{ .format = .binary, .storage = null, .storage_use = null });
     try testing.expectEqualStrings("no such method", back.result.?.@"error".message);
 }
 

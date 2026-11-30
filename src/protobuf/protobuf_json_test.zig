@@ -57,7 +57,7 @@ const Buffers = struct {
 };
 
 fn decode(comptime T: type, text: []const u8, buffers: *Buffers) proto.JsonDecodeError!T {
-    return support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &buffers.binary, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} });
+    return support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &buffers.binary, .tokens = &buffers.tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
 }
 
 test "a message is written with JSON names, defaults left off" {
@@ -132,7 +132,7 @@ test "a message decoded from binary writes the JSON of the message it came from"
     };
     const want = try support.encoder.encode(All, &all, &buffers.text, .{ .format = .json, .any_types = &.{} });
     try testing.expect(std.mem.indexOf(u8, want, "\"counts\":{\"k\":9,\"j\":8}") != null);
-    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &buffers.binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .use = null });
+    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &buffers.binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
     var again: [text_len]u8 = undefined;
     try testing.expectEqualStrings(want, try support.encoder.encode(All, &decoded, &again, .{ .format = .json, .any_types = &.{} }));
 }
@@ -154,7 +154,7 @@ test "a parser refuses unknown members, bad enums, fractions and nesting past th
     try testing.expectError(error.UnexpectedToken, decode(All, "[]", &buffers));
     const deep = "{\"next\":" ** 100 ++ "{}" ++ "}" ** 100;
     var big: [4096]u8 = undefined;
-    try testing.expectError(error.DepthExceeded, support.decoder.decode(Node, deep, .{ .format = .json, .json = .{ .binary = &big, .tokens = &buffers.tokens }, .storage = null, .use = null, .any_types = &.{} }));
+    try testing.expectError(error.DepthExceeded, support.decoder.decode(Node, deep, .{ .format = .json, .json = .{ .binary = &big, .tokens = &buffers.tokens }, .storage = null, .storage_use = null, .any_types = &.{} }));
 }
 
 test "the well-known types take their own forms both ways" {
@@ -187,7 +187,7 @@ test "the well-known types take their own forms both ways" {
 fn check_transcoded(comptime T: type, text: []const u8) !void {
     var buffers: Buffers = .{};
     const bytes = json_decode.transcode(T, text, &buffers.binary, &buffers.tokens, support.cpu_features, any.types) catch return;
-    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .use = null });
+    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
 }
 
 test "the transcoder writes binary that decode accepts whole, so a JSON decode checks it once" {

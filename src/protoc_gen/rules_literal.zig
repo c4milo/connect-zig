@@ -224,7 +224,7 @@ const validate = @import("buf_validate_validate");
 fn written(arena: Allocator, writer: *Writer, rules: *const validate.FieldRules) ![]const u8 {
     // The plugin reads rules that `decode` gave it, so the test writes what a decode gives.
     const bytes = try protobuf_encoder.encode(validate.FieldRules, rules, try arena.alloc(u8, try proto.encoded_len(validate.FieldRules, rules)), .{ .format = .binary });
-    const decoded = try protobuf_decoder.decode(validate.FieldRules, bytes, .{ .format = .binary, .storage = null, .use = null });
+    const decoded = try protobuf_decoder.decode(validate.FieldRules, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
     try writer.path.append(arena, "val");
     try message(writer, validate.FieldRules, &decoded);
     return writer.text.items;
@@ -301,7 +301,7 @@ test "an enum's unnamed number and a rule the types do not know are both kept in
     // Field 1161 of StringRules is an extension's predefined rule, which the types do not hold.
     const extension_record = [_]u8{ 0xc8, 0x48, 0x01 };
     const string_rules = [_]u8{ 0x72, extension_record.len } ++ extension_record;
-    const decoded = try protobuf_decoder.decode(validate.FieldRules, &string_rules, .{ .format = .binary, .storage = null, .use = null });
+    const decoded = try protobuf_decoder.decode(validate.FieldRules, &string_rules, .{ .format = .binary, .storage = null, .storage_use = null });
     var unknown: Writer = .{ .arena = arena };
     try message(&unknown, validate.FieldRules, &decoded);
     try testing.expectEqualStrings("buf.validate.StringRules holds field 1161, which neither the plugin's validate.proto nor an extension of the request states", unknown.unsupported.?);

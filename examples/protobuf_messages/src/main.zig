@@ -68,7 +68,7 @@ pub fn main(init: std.process.Init) !void {
     // A decode with `.storage` reads the elements of each repeated field into it once, for a program
     // that reads every field. With `.storage = null` they stay in `bytes`, and each read parses them
     // again.
-    const decoded = try decoder.decode(kitchen.Tree, bytes, .{ .format = .binary, .storage = &state.storage, .use = null });
+    const decoded = try decoder.decode(kitchen.Tree, bytes, .{ .format = .binary, .storage = &state.storage, .storage_use = null });
     std.debug.print("binary: {d} bytes, name \"{s}\"\n", .{ bytes.len, decoded.name });
     try check_tree(&decoded);
 
@@ -80,7 +80,7 @@ pub fn main(init: std.process.Init) !void {
         .format = .json,
         .json = .{ .binary = &state.from_json, .tokens = &state.tokens },
         .storage = null,
-        .use = null,
+        .storage_use = null,
         .any_types = &.{},
     });
     try check_tree(&read);

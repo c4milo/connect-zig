@@ -453,10 +453,10 @@ test "an extension's declaration is read at the numbers descriptor.proto and val
     // descriptor.proto: DescriptorProto.extension = 6 and FileDescriptorProto.extension = 7.
     const in_message = [_]u8{ 0x32, declared.len } ++ declared;
     const in_file = [_]u8{ 0x3a, declared.len } ++ declared;
-    const message = try protobuf_decoder.decode(pb.DescriptorProto, &in_message, .{ .format = .binary, .storage = null, .use = null });
+    const message = try protobuf_decoder.decode(pb.DescriptorProto, &in_message, .{ .format = .binary, .storage = null, .storage_use = null });
     var of_message = message.extension.iterator();
     try testing.expectEqualStrings(".m", (try of_message.next()).?.extendee.?);
-    const file = try protobuf_decoder.decode(pb.FileDescriptorProto, &in_file, .{ .format = .binary, .storage = null, .use = null });
+    const file = try protobuf_decoder.decode(pb.FileDescriptorProto, &in_file, .{ .format = .binary, .storage = null, .storage_use = null });
     var of_file = file.extension.iterator();
     try testing.expectEqualStrings("x", (try of_file.next()).?.name.?);
     // validate.proto: `predefined` extends FieldOptions at 1160, PredefinedRules.cel = 1 and
@@ -464,7 +464,7 @@ test "an extension's declaration is read at the numbers descriptor.proto and val
     const rule_bytes = [_]u8{ 0x0a, 0x01, 'i' };
     const predefined = [_]u8{ 0x0a, rule_bytes.len } ++ rule_bytes;
     const options_bytes = [_]u8{ 0xc2, 0x48, predefined.len } ++ predefined;
-    const options = try protobuf_decoder.decode(pb.FieldOptions, &options_bytes, .{ .format = .binary, .storage = null, .use = null });
+    const options = try protobuf_decoder.decode(pb.FieldOptions, &options_bytes, .{ .format = .binary, .storage = null, .storage_use = null });
     var cel = options.predefined.?.cel.iterator();
     try testing.expectEqualStrings("i", (try cel.next()).?.id.?);
 }

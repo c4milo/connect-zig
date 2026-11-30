@@ -44,7 +44,7 @@ pub const Decoder = struct {
     ///   field's message too (decision 37). A program that reads every field passes one. A field
     ///   that finds no room stays a view of the input. The message points into the storage, which
     ///   must outlive it.
-    /// - `.use`: what the decode took of `.storage`, and whether a field found no room.
+    /// - `.storage_use`: what the decode took of `.storage`, and whether a field found no room.
     /// - `.any_types`: the types a JSON Any may name besides the well-known types (decision 21).
     ///
     /// A JSON decode with storage takes what the decode with none takes, and refuses what it
@@ -61,11 +61,11 @@ pub const Decoder = struct {
             const registry = comptime registry_of(plan.any_types);
             if (comptime !plan.stores) return json_views(decoder, T, input, options.json.binary, options.json.tokens, registry);
             if (comptime !plan.reports) return json_stored(decoder, T, input, options.json.binary, options.json.tokens, options.storage, registry);
-            return json_stored_use(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.use, registry);
+            return json_stored_use(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.storage_use, registry);
         }
         if (comptime !plan.stores) return binary_views(decoder, T, input);
         if (comptime !plan.reports) return binary_stored(decoder, T, input, options.storage);
-        return binary_stored_use(decoder, T, input, options.storage, options.use);
+        return binary_stored_use(decoder, T, input, options.storage, options.storage_use);
     }
 };
 

@@ -18,12 +18,13 @@ colibri pins, and Rotor at af06860.
 - **Breaking.** `protobuf.Decoder` holds one call, `decode`, and `protobuf.Encoder` one, `encode`,
   for binary and JSON ([decision 53](docs/decisions.md)). Each takes its options at the call
   site, in a struct literal that names every option of its format, and the compiler checks them:
-  - `decode(T, bytes)` is `decode(T, bytes, .{ .format = .binary, .storage = null, .use = null })`.
+  - `decode(T, bytes)` is
+    `decode(T, bytes, .{ .format = .binary, .storage = null, .storage_use = null })`.
   - `decode_into(T, bytes, storage)` is `.storage = storage`, and `decode_into_use` also sets
-    `.use = &use`.
+    `.storage_use = &use`, a `protobuf.StorageUse`.
   - `decode_json(T, text, binary, tokens)` is `decode(T, text, .{ .format = .json, .json = .{
-    .binary = binary, .tokens = tokens }, .storage = null, .use = null, .any_types = &.{} })`, and
-    `decode_json_with(..., Types)` sets `.any_types = Types`.
+    .binary = binary, .tokens = tokens }, .storage = null, .storage_use = null, .any_types =
+    &.{} })`, and `decode_json_with(..., Types)` sets `.any_types = Types`.
   - `protobuf.encode(T, &message, buffer)` is `encoder.encode(T, &message, buffer, .{ .format =
     .binary })`, and `encode_json` is `.{ .format = .json, .any_types = &.{} }`.
   - `merge` is gone.

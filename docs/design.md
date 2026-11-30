@@ -2443,10 +2443,11 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Mutations, 16, each `CAUGHT`. Against `zig build options-check`, 10: each refusal of
     `call_options` taken out in turn, for options that are no struct, no `.format`, a format
     known at run time, a format that names no `Format`, a missing option, an unknown option,
-    `.use` without `.storage`, a `.json` of other buffers, and `.any_types` known at run time;
-    and `.any_types` taken off a JSON encode's options, which the case `accepted` then refuses.
+    `.storage_use` without `.storage`, a `.json` of other buffers, and `.any_types` known at run
+    time; and `.any_types` taken off a JSON encode's options, which the case `accepted` then
+    refuses.
     Against `zig build test-protobuf`, 6: a binary and a JSON decode that ignore `.storage`, and
-    that ignore `.use`, and a JSON decode and a JSON encode that ignore `.any_types`.
+    that ignore `.storage_use`, and a JSON decode and a JSON encode that ignore `.any_types`.
 
 ### Work not done yet
 
