@@ -144,3 +144,48 @@ test "an end-stream message holds the error and the trailers, grouped by name" {
     try testing.expectEqualStrings("3", back.metadata[1].value);
     try testing.expectEqualStrings("{}", try encode(&.{}, &buffer, test_cpu_features));
 }
+
+/// What a fuzz input of the end-stream message's property holds at most.
+const fuzz_input_len_max = 256;
+/// Room for an encoded message: a JSON escape writes up to six octets for one.
+const fuzz_encoded_len_max = 2048;
+const fuzz_details_max = 4;
+const fuzz_metadata_max = 16;
+
+/// What an end-stream message wrote back: its text, and the code of its error, if it held one.
+const Written = struct { failed: bool, code: @import("code.zig").Code, encoded: []const u8 };
+
+/// Decodes `payload` into storage of its own, and encodes what it read into `written`; null when
+/// the payload does not decode.
+fn read_and_write(payload: []const u8, tokens: []u8, octets: []u8, written: []u8) EncodeError!?Written {
+    var details: [fuzz_details_max]rpc_error.Detail = @splat(.{ .type_name = "", .value = "" });
+    var metadata: [fuzz_metadata_max]Header = @splat(.{ .name = "", .value = "" });
+    const end = decode(payload, &.{ .tokens = tokens, .octets = octets, .details = &details, .metadata = &metadata, .cpu_features = test_cpu_features }) catch return null;
+    const code = if (end.failure) |failure| failure.code else .ok;
+    return .{ .failed = end.failure != null, .code = code, .encoded = try encode(&end, written, test_cpu_features) };
+}
+
+fn fuzz_end_stream(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const payload = input[0..smith.slice(&input)];
+    var tokens: [fuzz_input_len_max]u8 = @splat(0);
+    var octets: [fuzz_input_len_max]u8 = @splat(0);
+    var written: [fuzz_encoded_len_max]u8 = @splat(0);
+    const first = try read_and_write(payload, &tokens, &octets, &written) orelse return;
+    var tokens_again: [fuzz_encoded_len_max]u8 = @splat(0);
+    var octets_again: [fuzz_encoded_len_max]u8 = @splat(0);
+    var written_again: [fuzz_encoded_len_max]u8 = @splat(0);
+    // The encoder groups the metadata by name, so the second encoding is the first one again.
+    const again = try read_and_write(first.encoded, &tokens_again, &octets_again, &written_again) orelse return error.WrittenMessageDoesNotRead;
+    try testing.expectEqualStrings(first.encoded, again.encoded);
+    try testing.expectEqual(first.failed, again.failed);
+    try testing.expectEqual(first.code, again.code);
+}
+
+test "fuzz: an end-stream message that reads writes back to one that writes the same" {
+    try testing.fuzz({}, fuzz_end_stream, .{ .corpus = &.{
+        "{\"error\":{\"code\":\"aborted\"},\"metadata\":{\"x-a\":[\"1\",\"3\"],\"x-b\":[\"2\"]}}",
+        "{\"error\":null,\"metadata\":{}}",
+        "{\"metadata\":{\"x-a\":[\"1\"],\"x-a\":[\"2\"]},\"other\":[1]}",
+    } });
+}

@@ -193,3 +193,40 @@ test "a detail longer than one piece writes the base64 that std.base64 writes" {
     const back = try decode(body, &.{ .tokens = &tokens, .octets = &octets, .details = &details, .cpu_features = test_cpu_features });
     try testing.expectEqualSlices(u8, &value, back.details[0].value);
 }
+
+/// What a fuzz input of the error body's property holds at most.
+const fuzz_input_len_max = 256;
+/// Room for an encoded body: a JSON escape writes up to six octets for one.
+const fuzz_encoded_len_max = 2048;
+const fuzz_details_max = 4;
+
+fn fuzz_body(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const body = input[0..smith.slice(&input)];
+    var tokens: [fuzz_input_len_max]u8 = @splat(0);
+    var octets: [fuzz_input_len_max]u8 = @splat(0);
+    var details: [fuzz_details_max]Detail = @splat(.{ .type_name = "", .value = "" });
+    const storage: Storage = .{ .tokens = &tokens, .octets = &octets, .details = &details, .cpu_features = test_cpu_features };
+    const first = decode(body, &storage) catch return;
+    var written: [fuzz_encoded_len_max]u8 = @splat(0);
+    const encoded = try encode(&first, &written, test_cpu_features);
+    var tokens_again: [fuzz_encoded_len_max]u8 = @splat(0);
+    var octets_again: [fuzz_encoded_len_max]u8 = @splat(0);
+    var details_again: [fuzz_details_max]Detail = @splat(.{ .type_name = "", .value = "" });
+    const again = try decode(encoded, &.{ .tokens = &tokens_again, .octets = &octets_again, .details = &details_again, .cpu_features = test_cpu_features });
+    try testing.expectEqual(first.code, again.code);
+    try testing.expectEqualStrings(first.message, again.message);
+    try testing.expectEqual(first.details.len, again.details.len);
+    for (first.details, again.details) |detail, back| {
+        try testing.expectEqualStrings(detail.type_name, back.type_name);
+        try testing.expectEqualSlices(u8, detail.value, back.value);
+    }
+}
+
+test "fuzz: an error body that reads writes back to one that reads the same" {
+    try testing.fuzz({}, fuzz_body, .{ .corpus = &.{
+        "{\"code\":\"not_found\",\"message\":\"d\\u00e9j\\u00e0\",\"details\":[{\"type\":\"a.B\",\"value\":\"/w==\"}]}",
+        "{\"code\":\"teapot\",\"debug\":{\"x\":[1]}}",
+        "{\"code\":null,\"message\":\"\\ud83d\\ude00\"}",
+    } });
+}

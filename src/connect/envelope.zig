@@ -101,3 +101,53 @@ test "a reader refuses a short body, a payload past its limit, and undefined fla
     var trailers: Reader = .{ .body = &.{ 0x80, 0, 0, 0, 0 }, .payload_len_max = 16 };
     try testing.expect((try trailers.next()).?.flags.trailers);
 }
+
+/// What a fuzz input of the envelopes' property holds at most.
+const fuzz_input_len_max = 256;
+const reserved_mask: u8 = 0x7c;
+
+/// Why the reader must refuse the envelope that starts `rest`, or null when it must read it, as
+/// the protocols write the rule, apart from the code.
+fn reference_refusal(rest: []const u8, payload_len_max: usize) ?Error {
+    if (rest.len < flag.envelope_prefix_len) return error.Truncated;
+    // Connect protocol, "Streaming-Request": the reserved bits are zero.
+    if (rest[0] & reserved_mask != 0) return error.InvalidFlags;
+    const payload_len = std.mem.readInt(u32, rest[1..flag.envelope_prefix_len], .big);
+    if (payload_len > payload_len_max) return error.MessageTooLarge;
+    if (payload_len > rest.len - flag.envelope_prefix_len) return error.Truncated;
+    return null;
+}
+
+fn fuzz_envelopes(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const body = input[0..smith.slice(&input)];
+    var reader: Reader = .{ .body = body, .payload_len_max = smith.index(fuzz_input_len_max + 1) };
+    var written: [fuzz_input_len_max]u8 = @splat(0);
+    var written_len: usize = 0;
+    // Each envelope takes its prefix at least.
+    for (0..body.len + 1) |_| {
+        const start = reader.position;
+        const refusal = if (reader.at_end()) null else reference_refusal(body[start..], reader.payload_len_max);
+        const read = reader.next() catch |failure| {
+            try testing.expectEqual(refusal orelse return error.RefusedWithNoReason, failure);
+            // A refused envelope moves the reader nowhere.
+            try testing.expectEqual(start, reader.position);
+            break;
+        };
+        try testing.expectEqual(@as(?Error, null), refusal);
+        const envelope = read orelse break;
+        const again = try write(envelope.flags, envelope.payload, written[written_len..]);
+        try testing.expectEqualSlices(u8, body[start..reader.position], again);
+        written_len += again.len;
+    }
+    try testing.expectEqualSlices(u8, body[0..reader.position], written[0..written_len]);
+}
+
+test "fuzz: the envelopes a reader takes write back to the octets it read" {
+    try testing.fuzz({}, fuzz_envelopes, .{ .corpus = &.{
+        "\x02\x00\x00\x00\x02hi\x00\x00\x00\x00\x00",
+        "\x04\x00\x00\x00\x00",
+        "\x80\x00\x00\x00\x03abc",
+        "\x01\x00\x00\x01\x00",
+    } });
+}
