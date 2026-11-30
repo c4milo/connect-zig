@@ -11,6 +11,7 @@ const gzip = @import("stdx").compress.gzip;
 const zstd = @import("stdx").compress.zstd;
 const brotli = @import("stdx").compress.brotli;
 const constants = @import("constants.zig");
+const protocol = constants.protocol;
 
 pub const Coding = enum {
     identity,
@@ -174,14 +175,38 @@ pub fn choose(accepted: []const u8, encoders: *const Encoders) Coding {
     return .identity;
 }
 
-/// The weight of an entry's parameters: 1 when they name none, and 0 for one that does not
-/// parse (RFC 9110 §12.4.2).
-fn weight(parameters: []const u8) f64 {
-    const marker = "q=";
-    const at = std.mem.indexOf(u8, parameters, marker) orelse return 1;
-    const rest = parameters[at + marker.len ..];
-    const end = std.mem.indexOfAny(u8, rest, "; \t") orelse rest.len;
-    return std.fmt.parseFloat(f64, rest[0..end]) catch 0;
+/// The weight of an entry's parameters, in thousandths: `weight_whole` when they name none, and
+/// 0 for parameters that are no weight. RFC 9110 §12.5.3: an Accept-Encoding entry takes a weight
+/// and no other parameter, and §12.4.2: weight = OWS ";" OWS "q=" qvalue.
+fn weight(parameters: []const u8) u16 {
+    const whitespace = " \t";
+    const rest = std.mem.trim(u8, parameters, whitespace);
+    if (rest.len == 0) return protocol.weight_whole;
+    if (rest[0] != ';') return 0;
+    const parameter = std.mem.trimStart(u8, rest[1..], whitespace);
+    const name_len = "q=".len;
+    // RFC 9110 §12.4.2: the parameter name "q" is case-insensitive.
+    if (parameter.len < name_len or std.ascii.toLower(parameter[0]) != 'q' or parameter[1] != '=') return 0;
+    return qvalue(parameter[name_len..]) orelse 0;
+}
+
+/// A qvalue in thousandths, or null for text that is none. RFC 9110 §12.4.2: qvalue =
+/// ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] ). `std.fmt.parseFloat` would also read
+/// "inf", "1e0" and "0x1p0".
+fn qvalue(text: []const u8) ?u16 {
+    if (text.len == 0 or text.len > protocol.qvalue_len_max) return null;
+    if (text[0] != '0' and text[0] != '1') return null;
+    if (text.len > 1 and text[1] != '.') return null;
+    const fraction = if (text.len > 1) text["0.".len..] else "";
+    var thousandths: u16 = 0;
+    var place: u16 = protocol.weight_whole;
+    for (fraction) |octet| {
+        if (!std.ascii.isDigit(octet)) return null;
+        place /= protocol.decimal_base;
+        thousandths += (octet - '0') * place;
+    }
+    if (text[0] == '0') return thousandths;
+    return if (thousandths == 0) protocol.weight_whole else null;
 }
 
 const testing = std.testing;
@@ -281,4 +306,60 @@ test "brotli round-trips through stdx's encoder and decoder" {
     try testing.expectEqualStrings(message, output[0..whole.written]);
     // A stream the buffer does not hold is the caller's to make room for.
     try testing.expectError(error.NoSpaceLeft, compress(.br, &encoders, message, compressed[0..4], codecs.cpu_features));
+}
+
+test "a weight follows RFC 9110's grammar, and anything else refuses its coding" {
+    try testing.expectEqual(protocol.weight_whole, weight(""));
+    try testing.expectEqual(@as(u16, 500), weight(";q=0.5"));
+    try testing.expectEqual(@as(u16, 500), weight(" ; Q=0.5 "));
+    try testing.expectEqual(protocol.weight_whole, weight(";q=1.000"));
+    try testing.expectEqual(@as(u16, 7), weight(";q=0.007"));
+    // std.fmt.parseFloat reads the first five, and none is a qvalue. An entry takes no parameter
+    // but its weight, and a name that ends in "q" names none.
+    for ([_][]const u8{ ";q=inf", ";q=1e0", ";q=0x1p0", ";q=+1", ";q=.5", ";q=0.5000", ";q=1.5", ";x-aq=1", ";x=1", ";q=0.5;level=1" }) |parameters| {
+        try testing.expectEqual(@as(u16, 0), weight(parameters));
+    }
+}
+
+/// What a fuzz input of the weight's property holds at most.
+const fuzz_input_len_max = 32;
+/// The digits a qvalue's fraction holds at most (RFC 9110 §12.4.2).
+const fraction_digits_max = 3;
+
+/// A qvalue in thousandths, as RFC 9110 §12.4.2 writes the rule, apart from the code: the five
+/// spellings of 1, or "0", ".", and up to three digits, read as thousandths.
+fn reference_qvalue(text: []const u8) ?u16 {
+    for ([_][]const u8{ "1", "1.", "1.0", "1.00", "1.000" }) |spelling| {
+        if (std.mem.eql(u8, text, spelling)) return protocol.weight_whole;
+    }
+    if (std.mem.eql(u8, text, "0")) return 0;
+    if (!std.mem.startsWith(u8, text, "0.") or text.len - "0.".len > fraction_digits_max) return null;
+    var value: u16 = 0;
+    for (text["0.".len..]) |octet| {
+        if (octet < '0' or octet > '9') return null;
+        value = value * protocol.decimal_base + (octet - '0');
+    }
+    for (text.len - "0.".len..fraction_digits_max) |_| value *= protocol.decimal_base;
+    return value;
+}
+
+fn reference_weight(parameters: []const u8) u16 {
+    const trimmed = std.mem.trim(u8, parameters, " \t");
+    if (trimmed.len == 0) return protocol.weight_whole;
+    if (trimmed[0] != ';') return 0;
+    const pair = std.mem.trimStart(u8, trimmed[1..], " \t");
+    const equals = std.mem.indexOfScalar(u8, pair, '=') orelse return 0;
+    if (!std.ascii.eqlIgnoreCase(pair[0..equals], "q")) return 0;
+    return reference_qvalue(pair[equals + 1 ..]) orelse 0;
+}
+
+fn fuzz_weight(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const text = input[0..smith.slice(&input)];
+    try testing.expectEqual(reference_qvalue(text), qvalue(text));
+    try testing.expectEqual(reference_weight(text), weight(text));
+}
+
+test "fuzz: a weight reads as RFC 9110's grammar says" {
+    try testing.fuzz({}, fuzz_weight, .{ .corpus = &.{ "0.5", "1.000", ";q=0.007", " ; Q=1 ", ";q=1e0", ";x-aq=1", ";x=0.5", "0x1p0" } });
 }

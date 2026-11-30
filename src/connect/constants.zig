@@ -56,6 +56,10 @@ pub const protocol = struct {
     /// "Responses").
     pub const printable_first: u8 = 0x20;
     pub const printable_last: u8 = 0x7e;
+    /// A qvalue: "0" or "1", ".", and at most three digits (RFC 9110 §12.4.2).
+    pub const qvalue_len_max = 5;
+    /// A whole weight, 1, in the thousandths a qvalue counts (RFC 9110 §12.4.2).
+    pub const weight_whole: u16 = 1000;
 };
 
 /// The bounds this module chose.

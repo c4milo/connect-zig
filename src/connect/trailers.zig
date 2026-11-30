@@ -88,7 +88,7 @@ pub fn percent_decode(value: []const u8, buffer: []u8) []const u8 {
         if (index >= value.len or len == buffer.len) break;
         const escape_len = protocol.percent_escape_len;
         const decoded = if (value[index] == '%' and index + escape_len <= value.len)
-            std.fmt.parseInt(u8, value[index + 1 .. index + escape_len], protocol.hex_base) catch null
+            escaped_octet(value[index + 1 .. index + escape_len])
         else
             null;
         if (decoded) |octet| {
@@ -101,6 +101,16 @@ pub fn percent_decode(value: []const u8, buffer: []u8) []const u8 {
         len += 1;
     }
     return buffer[0..len];
+}
+
+/// The octet of a percent escape's two digits, or null when either is no hexadecimal digit
+/// (PROTOCOL-HTTP2.md, "Responses": Percent-Encoded is "%" followed by two hex digits).
+/// `std.fmt.parseInt` would also read a sign, as in "%+1".
+fn escaped_octet(digits: []const u8) ?u8 {
+    assert(digits.len == protocol.percent_escape_len - 1);
+    const high = std.fmt.charToDigit(digits[0], protocol.hex_base) catch return null;
+    const low = std.fmt.charToDigit(digits[1], protocol.hex_base) catch return null;
+    return high * protocol.hex_base + low;
 }
 
 /// What a client reads from the trailers: success, or an error.
@@ -116,7 +126,7 @@ pub const Storage = struct {
 /// success. A missing or malformed grpc-status reads as `unknown`.
 pub fn read(context: anytype, comptime find: fn (@TypeOf(context), []const u8) ?[]const u8, storage: Storage) ?RpcError {
     const status_text = find(context, "grpc-status") orelse return .{ .code = .unknown, .message = "missing grpc-status" };
-    const number = std.fmt.parseInt(u32, status_text, protocol.decimal_base) catch return .{ .code = .unknown, .message = "malformed grpc-status" };
+    const number = status_number(status_text) orelse return .{ .code = .unknown, .message = "malformed grpc-status" };
     const code = Code.from_number(number);
     if (code == .ok) return null;
     var failure: RpcError = .{ .code = code };
@@ -128,6 +138,16 @@ pub fn read(context: anytype, comptime find: fn (@TypeOf(context), []const u8) ?
     const status = rpc_error.decode_status(bytes, storage.details, storage.cpu_features) catch return failure;
     failure.details = status.details;
     return failure;
+}
+
+/// The number a grpc-status value names, or null. PROTOCOL-HTTP2.md, "Responses": Status is
+/// 1*DIGIT, so a sign or an underscore, which `std.fmt.parseInt` reads, is malformed.
+fn status_number(text: []const u8) ?u32 {
+    if (text.len == 0) return null;
+    for (text) |octet| {
+        if (!std.ascii.isDigit(octet)) return null;
+    }
+    return std.fmt.parseInt(u32, text, protocol.decimal_base) catch null;
 }
 
 fn decode_bin(text: []const u8, buffer: []u8, cpu_features: platform.CpuFeatures) ?[]const u8 {
@@ -181,7 +201,10 @@ pub fn read_web_frame(payload: []const u8, out: []Header) error{ MalformedTraile
         if (line.len == 0) continue;
         const colon = std.mem.indexOfScalar(u8, line, ':') orelse return error.MalformedTrailers;
         if (count == out.len) return error.TooManyMetadata;
-        out[count] = .{ .name = line[0..colon], .value = std.mem.trim(u8, line[colon + 1 ..], " \t") };
+        const field: Header = .{ .name = line[0..colon], .value = std.mem.trim(u8, line[colon + 1 ..], " \t") };
+        // RFC 9112 §5: a field line is a token, ":", and the value, as the writer checks.
+        if (!valid_field(field)) return error.MalformedTrailers;
+        out[count] = field;
         count += 1;
     }
     return error.TooManyMetadata;
@@ -246,4 +269,135 @@ test "a gRPC-Web trailers frame is an 0x80 envelope of lowercase header lines" {
     try testing.expectError(error.InvalidTrailer, write_web_frame(&.{.{ .name = "x-id", .value = "1\r\ngrpc-status: 0" }}, &buffer));
     try testing.expectError(error.InvalidTrailer, write_web_frame(&.{.{ .name = "x id", .value = "1" }}, &buffer));
     try testing.expectError(error.InvalidTrailer, write_web_frame(&.{.{ .name = "", .value = "1" }}, &buffer));
+}
+
+/// A find over one grpc-status value and no other trailer.
+fn status_only(text: []const u8, name: []const u8) ?[]const u8 {
+    return if (std.mem.eql(u8, name, "grpc-status")) text else null;
+}
+
+/// Storage for a read of a status alone.
+const status_room_len = 16;
+
+fn read_status(text: []const u8) ?RpcError {
+    var message: [status_room_len]u8 = @splat(0);
+    var status: [status_room_len]u8 = @splat(0);
+    var details: [1]rpc_error.Detail = .{.{ .type_name = "", .value = "" }};
+    return read(text, status_only, .{ .message = &message, .status = &status, .details = &details, .cpu_features = test_cpu_features });
+}
+
+test "a percent escape takes two hexadecimal digits, and grpc-status digits alone" {
+    var decoded: [16]u8 = undefined;
+    // std.fmt.parseInt reads "+1" as 1, "-0" as 0, and "+f" as 15: no escape writes them.
+    try testing.expectEqualStrings("%+1%-0%+f", percent_decode("%+1%-0%+f", &decoded));
+    try testing.expectEqualStrings("\x01\xff\xab", percent_decode("%01%fF%Ab", &decoded));
+    for ([_][]const u8{ "+5", "-0", "1_0", "", " 5", "5 ", "99999999999" }) |text| {
+        const failure = read_status(text).?;
+        try testing.expectEqual(Code.unknown, failure.code);
+        try testing.expectEqualStrings("malformed grpc-status", failure.message);
+    }
+    try testing.expectEqual(@as(?RpcError, null), read_status("0"));
+    try testing.expectEqual(Code.not_found, read_status("05").?.code);
+}
+
+test "a trailers frame refuses a line whose name is no token, or whose value holds a line feed" {
+    var out: [4]Header = undefined;
+    try testing.expectError(error.MalformedTrailers, read_web_frame("grpc status: 0\r\n", &out));
+    try testing.expectError(error.MalformedTrailers, read_web_frame(": 0\r\n", &out));
+    try testing.expectError(error.MalformedTrailers, read_web_frame("grpc-message: a\nb\r\n", &out));
+    try testing.expectEqualStrings("a b", (try read_web_frame("grpc-message: a b \r\n", &out))[0].value);
+}
+
+/// What a fuzz input of the trailers' property holds at most.
+const fuzz_input_len_max = 256;
+/// How much longer than its input a trailers frame is at most: the writer puts ": " and "\r\n"
+/// around each field, which the input may have left out.
+const frame_growth = 2;
+const fuzz_frame_len_max = frame_growth * fuzz_input_len_max + constants.protocol.envelope_prefix_len;
+
+/// "%" and two hexadecimal digits decode to their octet, and every other octet stays as it is,
+/// until `buffer` is full (PROTOCOL-HTTP2.md, "Responses"): the rule, written apart from the code.
+fn reference_decode(value: []const u8, buffer: []u8) []const u8 {
+    var len: usize = 0;
+    var index: usize = 0;
+    for (0..value.len) |_| {
+        if (index == value.len or len == buffer.len) break;
+        const escaped = reference_escape(value[index..]);
+        buffer[len] = escaped orelse value[index];
+        index += if (escaped == null) 1 else protocol.percent_escape_len;
+        len += 1;
+    }
+    return buffer[0..len];
+}
+
+/// The octet of the escape `rest` starts with, or null when it starts with none.
+fn reference_escape(rest: []const u8) ?u8 {
+    if (rest.len < protocol.percent_escape_len or rest[0] != '%') return null;
+    const digits = rest[1..protocol.percent_escape_len];
+    if (!std.ascii.isHex(digits[0]) or !std.ascii.isHex(digits[1])) return null;
+    return std.fmt.parseInt(u8, digits, protocol.hex_base) catch unreachable;
+}
+
+/// The code a grpc-status value names, or null when it is no 1*DIGIT that a u32 holds.
+fn reference_code(text: []const u8) ?Code {
+    if (text.len == 0) return null;
+    var number: u64 = 0;
+    for (text) |octet| {
+        if (octet < '0' or octet > '9') return null;
+        number = number * protocol.decimal_base + (octet - '0');
+        if (number > std.math.maxInt(u32)) return null;
+    }
+    return Code.from_number(@intCast(number));
+}
+
+fn check_percent(value: []const u8, room: usize) !void {
+    var want: [fuzz_input_len_max]u8 = @splat(0);
+    var got: [fuzz_input_len_max]u8 = @splat(0);
+    try testing.expectEqualSlices(u8, reference_decode(value, want[0..room]), percent_decode(value, got[0..room]));
+    var encoded: [fuzz_input_len_max * protocol.percent_escape_len]u8 = @splat(0);
+    try testing.expectEqualSlices(u8, value, percent_decode(try percent_encode(value, &encoded), &got));
+}
+
+fn check_status(text: []const u8) !void {
+    const failure = read_status(text);
+    const code = reference_code(text) orelse {
+        try testing.expectEqualStrings("malformed grpc-status", failure.?.message);
+        return;
+    };
+    if (code == .ok) return testing.expectEqual(@as(?RpcError, null), failure);
+    try testing.expectEqual(code, failure.?.code);
+}
+
+fn check_web_frame(payload: []const u8) !void {
+    var fields: [constants.limits.metadata_max]Header = undefined;
+    const read_fields = read_web_frame(payload, &fields) catch return;
+    var frame: [fuzz_frame_len_max]u8 = @splat(0);
+    const written = try write_web_frame(read_fields, &frame);
+    var again: [constants.limits.metadata_max]Header = undefined;
+    const read_again = try read_web_frame(written[constants.protocol.envelope_prefix_len..], &again);
+    try testing.expectEqual(read_fields.len, read_again.len);
+    for (read_fields, read_again) |field, back| {
+        try testing.expect(valid_field(field));
+        try testing.expect(std.ascii.eqlIgnoreCase(field.name, back.name));
+        try testing.expectEqualStrings(field.value, back.value);
+    }
+}
+
+fn fuzz_trailers(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const value = input[0..smith.slice(&input)];
+    try check_percent(value, smith.index(value.len + 1));
+    try check_status(value);
+    try check_web_frame(value);
+}
+
+test "fuzz: grpc-message and grpc-status read as their rules say, and a trailers frame round-trips" {
+    try testing.fuzz({}, fuzz_trailers, .{ .corpus = &.{
+        "50%25 d%C3%A9j%C3%A0",
+        "%+1%-0%zz%4",
+        "14",
+        "+5",
+        "grpc-status: 0\r\ngrpc-message: no\r\n",
+        "grpc status: 0\r\n",
+    } });
 }

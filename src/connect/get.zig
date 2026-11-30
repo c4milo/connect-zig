@@ -129,8 +129,12 @@ fn decode_one(text: []const u8) Error!struct { octet: u8, len: usize } {
     if (text[0] != '%') return .{ .octet = text[0], .len = 1 };
     const escape_len = constants.protocol.percent_escape_len;
     if (text.len < escape_len) return error.InvalidQuery;
-    const octet = std.fmt.parseInt(u8, text[1..escape_len], constants.protocol.hex_base) catch return error.InvalidQuery;
-    return .{ .octet = octet, .len = escape_len };
+    // WHATWG URL, "Percent-encoded bytes": "%" and two ASCII hex digits. std.fmt.parseInt would
+    // also read a sign, as in "%+1".
+    const digits = text[1..escape_len];
+    const high = std.fmt.charToDigit(digits[0], constants.protocol.hex_base) catch return error.InvalidQuery;
+    const low = std.fmt.charToDigit(digits[1], constants.protocol.hex_base) catch return error.InvalidQuery;
+    return .{ .octet = high * constants.protocol.hex_base + low, .len = escape_len };
 }
 
 const testing = std.testing;
@@ -155,4 +159,80 @@ test "a JSON message may be percent-encoded, and a bad query is refused" {
     try testing.expectError(error.UnsupportedVersion, read_query("connect=v2&encoding=json&message=e30"));
     const padded = try read_query("encoding=proto&base64=1&message=-w%3D%3D");
     try testing.expectEqualSlices(u8, &.{0xfb}, try message_octets(padded, &octets, test_cpu_features));
+}
+
+test "a query's escape takes two hexadecimal digits" {
+    var octets: [8]u8 = undefined;
+    // std.fmt.parseInt reads "+1" as 1 and "-0" as 0, which no escape writes.
+    try testing.expectError(error.InvalidQuery, percent_decode("%+1", &octets));
+    try testing.expectError(error.InvalidQuery, percent_decode("%-0", &octets));
+    try testing.expectEqualStrings("\x01 \xff", try percent_decode("%01+%fF", &octets));
+}
+
+/// What a fuzz input of the query's property holds at most.
+const fuzz_input_len_max = 256;
+/// Room for a query that carries `fuzz_input_len_max` octets in base64, with its names.
+const fuzz_query_len_max = 512;
+
+/// The octets of a percent-encoded message, as WHATWG URL writes the rule, apart from the code:
+/// "+" is a space, "%" and two hex digits an octet, and a "%" before anything else no query.
+fn reference_decode(text: []const u8, buffer: []u8) Error![]const u8 {
+    var len: usize = 0;
+    var index: usize = 0;
+    for (0..text.len) |_| {
+        if (index == text.len) break;
+        if (len == buffer.len) return error.NoSpaceLeft;
+        const one = try reference_octet(text[index..]);
+        buffer[len] = one.octet;
+        index += one.len;
+        len += 1;
+    }
+    return buffer[0..len];
+}
+
+fn reference_octet(rest: []const u8) Error!struct { octet: u8, len: usize } {
+    const escape_len = constants.protocol.percent_escape_len;
+    if (rest[0] == '+') return .{ .octet = ' ', .len = 1 };
+    if (rest[0] != '%') return .{ .octet = rest[0], .len = 1 };
+    if (rest.len < escape_len) return error.InvalidQuery;
+    const digits = rest[1..escape_len];
+    if (!std.ascii.isHex(digits[0]) or !std.ascii.isHex(digits[1])) return error.InvalidQuery;
+    return .{ .octet = std.fmt.parseInt(u8, digits, constants.protocol.hex_base) catch unreachable, .len = escape_len };
+}
+
+fn check_decode(text: []const u8, room: usize) !void {
+    var want: [fuzz_input_len_max]u8 = @splat(0);
+    var got: [fuzz_input_len_max]u8 = @splat(0);
+    const reference = reference_decode(text, want[0..room]);
+    const decoded = percent_decode(text, got[0..room]);
+    if (reference) |octets| try testing.expectEqualSlices(u8, octets, try decoded) else |refusal| try testing.expectError(refusal, decoded);
+}
+
+fn check_round_trip(message: []const u8, codec: Codec, coding: Coding) !void {
+    var buffer: [fuzz_query_len_max]u8 = @splat(0);
+    const query = try read_query(try write_query(codec, coding, message, &buffer, test_cpu_features));
+    try testing.expectEqual(codec, query.codec);
+    try testing.expectEqual(coding, query.coding);
+    var octets: [fuzz_input_len_max]u8 = @splat(0);
+    try testing.expectEqualSlices(u8, message, try message_octets(query, &octets, test_cpu_features));
+}
+
+fn fuzz_query(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const text = input[0..smith.slice(&input)];
+    try check_decode(text, smith.index(text.len + 1));
+    try check_round_trip(text, smith.value(Codec), smith.value(Coding));
+    // Any query reads, or is refused, and its message decodes, or is refused.
+    const query = read_query(text) catch return;
+    var octets: [fuzz_input_len_max]u8 = @splat(0);
+    _ = message_octets(query, &octets, test_cpu_features) catch {};
+}
+
+test "fuzz: a query's message decodes as its rule says, and any message round-trips" {
+    try testing.fuzz({}, fuzz_query, .{ .corpus = &.{
+        "encoding=json&message=%7B%22a%22%3A1%7D",
+        "encoding=proto&base64=1&message=-w%3D%3D",
+        "%+1%-0+%zz",
+        "connect=v2&encoding=json&message=e30",
+    } });
 }
