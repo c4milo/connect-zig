@@ -271,10 +271,14 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   python3.
 - Fuzzer: `zig build test-<module> -Drelease --fuzz=<runs>` runs a module's fuzz properties
   under Zig's fuzzer; Zig 0.16.0's test runner compiles in fuzz mode in ReleaseSafe alone.
-  The fuzzer runs every property of the module in turn, and its report names the first alone.
-  A property that fails prints `error: test '<name>' ...; input saved to '.zig-cache/f/crash'`,
-  and `zig build` still exits 0, so read the output. `zig build test` runs each property over
-  its corpus. `tools/ci.sh` does not run the fuzzer.
+  The fuzzer runs every property of the module in turn, `<runs>` times each, and its report
+  names the first alone. A property that fails prints `error: test '<name>' ...; input saved to
+  '.zig-cache/f/crash'`, and `zig build` still exits 0, so read the output. `zig build test`
+  runs each property over its corpus. `tools/fuzz_check.sh <runs> [module...]` fuzzes each
+  module that holds a property, fails one whose output holds a line that begins `error: `, and
+  prints the saved input in hex. It refuses to run when its list of modules differs from the
+  sources. `tools/ci.sh` runs it as the check `fuzz`, 50K runs of each property, and on a tag as
+  `fuzz-long`, 500K (decision 54).
 - Interop across languages: `tools/interop_languages_check.sh [client...]` runs the clients of
   `interop/` (Go, TypeScript, Python, and Rust's tonic and connect-rust) against the interop
   server of `tools/interop_server/`, which `zig build run-interop-server -- [port]` starts;
@@ -331,8 +335,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - CI: `tools/ci.sh` runs every check and writes a report; `--only <check>` runs one and `--list`
   names them. `.github/workflows/main.yml` runs each job of `tools/ci.sh --matrix push` on each
   push and pull request, and of `--matrix tag` on each tag: the benchmarks, `bench-compare`,
-  `validate-compare`, and the `fullstack` checks, which run on a tag alone (decision 44 as
-  amended). A new check joins `tools/ci.sh`, never the workflow file. `test`, `bench-compare`,
+  `validate-compare`, and the `fullstack` checks, and the long fuzz pass, `fuzz-long`, which run
+  on a tag alone (decision 44 as amended, and decision 54). A new check joins `tools/ci.sh`, never
+  the workflow file. `test`, `bench-compare`,
   `fullstack`, `fullstack-compression`, and `validate-compare` run a second time on an arm64
   runner: `test` because an aarch64 Linux link can fail where x86-64's passes, the next three for
   the arm64 charts, and `validate-compare` for its hardware counters, which GitHub's x86-64

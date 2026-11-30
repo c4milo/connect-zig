@@ -13,11 +13,14 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations scripts complexity commits test release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance compile-time validate-compare lean"
+checks="format citations scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
 benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare"
+# The checks that run on a tag alone: the benchmarks, and the long pass of the fuzzer, which a job
+# of each push has no time for (decision 54). Every other check runs on each push and pull request.
+tag_checks="${benchmarks} fuzz-long"
 # The checks that run a second time on an arm64 runner: `test` because an aarch64 Linux link can
 # fail where x86-64's passes, the next three for the arm64 charts, and `validate-compare` for its
 # hardware counters, which GitHub's x86-64 runners do not expose.
@@ -33,8 +36,8 @@ is_one_of() {
     return 1
 }
 
-# The jobs of CI's matrix for the event $1: `push` holds every check but the benchmarks, and `tag`
-# the benchmarks alone. Each check runs on x86-64, and the ones of `arm64_checks` on arm64 too.
+# The jobs of CI's matrix for the event $1: `push` holds every check but those of `tag_checks`, and
+# `tag` those alone. Each check runs on x86-64, and the ones of `arm64_checks` on arm64 too.
 print_matrix() {
     case "$1" in
         push | tag) ;;
@@ -46,9 +49,9 @@ print_matrix() {
     printf '['
     separator=""
     for check in ${checks}; do
-        benchmark=push
-        is_one_of "${check}" "${benchmarks}" && benchmark=tag
-        [ "${benchmark}" = "$1" ] || continue
+        event=push
+        is_one_of "${check}" "${tag_checks}" && event=tag
+        [ "${event}" = "$1" ] || continue
         printf '%s{"check":"%s","runner":"%s"}' "${separator}" "${check}" "${x86_64_runner}"
         separator=","
         is_one_of "${check}" "${arm64_checks}" || continue
@@ -83,6 +86,7 @@ report="${1:-/dev/null}"
 export INTEROP_REPORT="${report}"
 export PERF_REPORT="${report}"
 export CONFORMANCE_REPORT="${report}"
+export FUZZ_REPORT="${report}"
 failed=""
 
 # Writes a check's table to the report and passes: the check reports and never gates. A row
@@ -153,6 +157,11 @@ check() {
         commits) zig build install-commit-lint && zig-out/bin/commit_lint --range "${COMMIT_RANGE:-origin/main..HEAD}" ;;
         # The lint, every module's tests, the examples and the hook check.
         test) zig build test --summary all ;;
+        # Zig's fuzzer over each module's fuzz properties, from the inputs that the CI cache kept of
+        # the check's last run (decision 54). `fuzz-long` runs on a tag alone, with ten times the
+        # runs of each property.
+        fuzz) tools/fuzz_check.sh 50K ;;
+        fuzz-long) tools/fuzz_check.sh 500K ;;
         release) zig build -Drelease ;;
         # A project that fetches connect-zig as a package builds against it.
         package) tools/package_check.sh ;;

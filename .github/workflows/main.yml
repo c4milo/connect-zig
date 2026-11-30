@@ -1,9 +1,10 @@
 # Every check of this repository, on each push to main and each pull request (docs/decisions.md
-# entry 16), and the benchmarks on each tag (decision 44 as amended on 2026-11-25). `plan` asks
-# tools/ci.sh for the event's jobs, and `check` runs each in a job of its own, so each shows apart
-# in GitHub's checks with its own summary: a new check joins tools/ci.sh alone. Each job's work is
-# `tools/ci.sh --only <check>`, which a person runs by hand for the same answer. Each download is
-# pinned by checksum. On a tag, `charts` attaches the charts the benchmarks drew to its release.
+# entry 16), and the benchmarks and the long fuzz pass on each tag (decision 44 as amended on
+# 2026-11-25, and decision 54). `plan` asks tools/ci.sh for the event's jobs, and `check` runs each
+# in a job of its own, so each shows apart in GitHub's checks with its own summary: a new check
+# joins tools/ci.sh alone. Each job's work is `tools/ci.sh --only <check>`, which a person runs by
+# hand for the same answer. Each download is pinned by checksum. On a tag, `charts` attaches the
+# charts the benchmarks drew to its release.
 name: main
 on:
   push:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       benchmarks:
-        description: Run the benchmarks in place of the other checks, and keep their charts
+        description: Run a tag's checks, the benchmarks and the long fuzz pass, in place of the others
         type: boolean
         default: false
 permissions:

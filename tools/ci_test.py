@@ -1,6 +1,6 @@
 """Tests of `tools/ci.sh --matrix` (tools/scripts_test.sh): a push runs every check but the
-benchmarks, a tag the benchmarks alone, each on x86-64, and the arm64 checks on arm64 too
-(decision 44 as amended on 2026-11-25)."""
+benchmarks and the long fuzz pass, a tag those alone, each on x86-64, and the arm64 checks on arm64
+too (decision 44 as amended on 2026-11-25, and decision 54)."""
 
 import json
 import os
@@ -25,6 +25,7 @@ benchmarks = {
     "fullstack-compression-cleartext",
     "validate-compare",
 }
+tag_checks = benchmarks | {"fuzz-long"}
 
 
 def matrix(event):
@@ -41,7 +42,7 @@ class MatrixTest(unittest.TestCase):
     def test_push_and_tag_split_the_checks(self):
         push = {check for check, _ in matrix("push")}
         tag = {check for check, _ in matrix("tag")}
-        self.assertEqual(tag, benchmarks)
+        self.assertEqual(tag, tag_checks)
         self.assertEqual(push | tag, set(every_check()))
         self.assertFalse(push & tag)
 

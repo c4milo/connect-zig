@@ -2,11 +2,18 @@
 
 Each check below is a script or a build step that CI runs as a job of its own, on each push and
 pull request. The benchmarks run on each tag instead (decision 44), and
-[performance.md](performance.md) describes them. `tools/ci.sh` runs them all, as CI does, and writes a report.
+[performance.md](performance.md) describes them. A long pass of the fuzzer runs on each tag too
+(decision 54). `tools/ci.sh` runs them all, as CI does, and writes a report.
 
 - `zig build test` runs the lint, every module's tests, and the examples. Each check in the
   library was broken on purpose to prove a test catches it. The examples run a client against
   the server in memory over h11, h2, and h3.
+- `tools/fuzz_check.sh` runs Zig's fuzzer over each module's fuzz properties
+  ([decision 54](decisions.md)): 50K runs of each property on each push, and 500K on each tag.
+  A property holds a parser of network input to a reference written from its rule, or holds what
+  a writer writes to what the reader reads back. The script fails a module when a property fails,
+  and prints the input that failed in hex. Each job starts from the inputs that the last job of
+  its check kept.
 - `tools/line_coverage_check.sh` runs each module's tests under kcov ([decision 43](decisions.md)). On CI's
   [run 160](https://github.com/c4milo/connect-zig/actions/runs/44007655863) they ran 97.7% of
   the library's 8604 lines. That run came before the `protovalidate` module.

@@ -2481,7 +2481,8 @@ ran on Linux x86-64 with Zig 0.16.0.
     9,006,713, `oidc` 300,299, and `protobuf` 8,013,497 in its last pass. None failed but on
     the bugs above, and on two buffers of the properties' own, which were too small.
   - The record of step 41 says Zig 0.16.0's runner fuzzed one property of a module. It fuzzes
-    each in turn, and its report names the first alone.
+    each in turn, `<runs>` times each, and its report names the first alone, with the runs of
+    all of them.
   - Mutations, 16, each `CAUGHT`. Against `zig build test-connect`, 8: each escape read by
     `std.fmt.parseInt` again, in `grpc-message` and in a GET query; `grpc-status` read so; a
     frame's lines left unchecked; a qvalue's dot left unchecked; any parameter read as the
@@ -2493,6 +2494,17 @@ ran on Linux x86-64 with Zig 0.16.0.
     capitals. Against `zig build test-oidc`, 2: a failed signature ignored, and a refusal that
     keeps the claims it wrote.
   - `zig build test` passed.
+
+- **CI fuzzes each push and each tag** (decision 54). No public name changes.
+  `tools/fuzz_check.sh` fuzzes each module that holds a property, and `tools/ci.sh` runs it as
+  `fuzz`, 50K runs of each property, and on a tag as `fuzz-long`, 500K.
+  - Mutations, 13, each `CAUGHT` by `tools/scripts_test.sh tools/fuzz_check_test.py
+    tools/ci_test.py`: an `error: ` line ignored; the exit status ignored; `error: ` read anywhere
+    on a line; the list of modules left unchecked; a folder's `_` kept in its step's name; an
+    input of 4,096 octets cut; the cut keeping one octet more; the build out of ReleaseSafe; a
+    failure that stops the modules after it; the report left empty; a named module left
+    unchecked; a failure that prints no input; and `fuzz-long` run on each push.
+  - `tools/scripts_check.sh` passed: ruff, ShellCheck, and the 149 tests of the scripts.
 
 ### Work not done yet
 

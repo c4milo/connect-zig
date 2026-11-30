@@ -295,6 +295,7 @@ call, validation, and the receivers with protovalidate and with compression.
 - Fuzz properties at each parser of network input: the binary and JSON codecs, the three
   protocols' headers, envelopes, and bodies, bearer tokens, and CEL's conversions. Each holds a
   parser to a reference written from its rule, or what a writer writes to what a reader reads.
+  CI fuzzes each one on every push, and for longer on each tag.
 - Mutation tests: each check was broken on purpose, and a test failed each time.
 
 [docs/testing.md](docs/testing.md) lists every check and how to run it.

@@ -1702,3 +1702,31 @@ first. Cite an entry by number in code and commits ("decision 6").
       other tools score 17 and 18 in their languages, and which needs each crate built with its
       descriptor sets and protoc. Ruff's rule C901, which counts paths and not nesting. The clients
       and servers of `interop/` stay outside the check: they test interoperability, not speed.
+
+54. **CI runs Zig's fuzzer on each push, and a longer pass on each tag.** Asked for by the owner
+    on 2026-11-30.
+    - `tools/fuzz_check.sh <runs>` runs `zig build test-<module> -Drelease --fuzz=<runs>` for each
+      module that holds a fuzz property: `protobuf`, `connect`, `protovalidate`, and `oidc`. It
+      refuses to run when that list differs from the modules whose sources call
+      `std.testing.fuzz`, so no property goes without a run.
+    - `<runs>` counts the runs of each property. The fuzzer runs a module's properties in turn,
+      and its report names the first alone, with the runs of all of them. On an x86-64 Linux
+      machine of 4 cores, 8M runs of each of `connect`'s seven properties took 1,466 seconds, and
+      2M runs of `oidc`'s one took 312.
+    - Zig 0.16.0's `zig build --fuzz` exits 0 when a property fails. The script fails a module
+      whose output holds a line that begins `error: `, as stdx's `tools/fuzz.sh` does. It prints
+      the input that failed in hex, since a runner's files go when its job ends.
+      `tools/fuzz_check_test.py` holds that verdict to a stand-in `zig`, which prints what Zig
+      printed when a property of `protobuf` failed in this tree.
+    - The check `fuzz` runs 50K runs of each property on each push and pull request. The check
+      `fuzz-long` runs 500K on each tag, beside the benchmarks, in the 60 minutes of a job. Most
+      of each check's time is `protobuf`'s eight properties, which ran about 6,500 runs a second.
+    - The workflow keeps `.zig-cache` under a key that names the check, so each job starts from
+      the inputs that the last job of its check kept. GitHub deletes a cache that no run reads for
+      7 days, and the inputs then start again from the tests' corpora.
+    - The job `charts` waits for every job of a tag, so a `fuzz-long` that fails holds back the
+      tag's charts, as a benchmark that fails does.
+    - Beaten: a nightly pass, as stdx runs, which needs a schedule and a third matrix in the
+      workflow, where a tag needs neither. The long pass on each push, which a job's 60 minutes
+      do not hold. A pass that a `timeout` ends, which loses the report that `zig build` prints
+      last.
