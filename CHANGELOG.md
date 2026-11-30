@@ -37,6 +37,18 @@ colibri pins, and Rotor at af06860.
 
 - A decoded message whose closed enum list held an empty packed record failed to encode, with
   `error.Truncated`. It now encodes, and the empty record goes back out as nothing.
+- A `grpc-message` escape and a GET query's escape took a sign, as in `%+1`, and `grpc-status`
+  took a sign or an underscore, as in `+5` and `1_0`. An escape now takes two hex digits, and
+  `grpc-status` digits alone, as the gRPC and WHATWG URL documents write them.
+- A gRPC-Web trailers frame took a line whose name is no token, or whose value holds a line
+  feed. The reader refuses it as malformed, as the writer refuses to write it.
+- An `Accept-Encoding` weight took `inf`, `1e0`, and `0x1p0`, and a `q=` inside another
+  parameter. A weight is now RFC 9110's qvalue alone, and anything else refuses its coding.
+- A JSON Duration took `1_0s` as ten seconds. Its seconds now take digits alone.
+- protovalidate's `ip` and `ip_prefix` rules, and CEL's `isIp` and `isIpPrefix`, took a sign or
+  an underscore in an IPv6 group or a prefix length, as in `::+1` and `::1/+8`. They refuse it.
+- CEL's `int` of `"1_0"` gave 10, and `uint` of `"+5"` or `"-0"` gave a number, where cel-go
+  refuses each. They now fail as cel-go's do, so a rule gives protovalidate-go's verdict.
 
 ## v0.7.0 (2026-11-26)
 

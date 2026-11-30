@@ -2450,6 +2450,50 @@ ran on Linux x86-64 with Zig 0.16.0.
     Against `zig build test-protobuf`, 6: a binary and a JSON decode that ignore `.storage`, and
     that ignore `.storage_usage`, and a JSON decode and a JSON encode that ignore `.any_types`.
 
+- **Fuzz properties at each parser of network input.** No public name changes. Each property
+  holds a parser to a reference written in its test from the rule it follows, or holds what a
+  writer writes to what the reader reads back. `zig build test` runs each over its corpus.
+  - `connect`: `grpc-message` escapes, `grpc-status`, and the gRPC-Web trailers frame
+    (`trailers.zig`); a GET query's escapes, and any message through `write_query` and
+    `read_query` (`get.zig`); `Accept-Encoding` weights (`compression.zig`); envelopes
+    (`envelope.zig`); `Connect-Timeout-Ms` and `grpc-timeout` (`timeout.zig`); the error body
+    (`error_json.zig`); and the end-stream message (`end_stream.zig`).
+  - `protobuf`: a Duration's and a Timestamp's text (`time_text.zig`), and a JSON round trip of a
+    message of every kind and every well-known type, through binary too
+    (`protobuf_json_round_trip_test.zig`).
+  - `protovalidate`: CEL's `int` and `uint` of a string, against Go's `strconv`, which cel-go
+    calls (`cel_function.zig`); and IP addresses and prefixes (`format_ip.zig`).
+  - `oidc`: a token no key signed is refused, and so is a signed one cut short or changed
+    anywhere but its last letter, and a refusal leaves the claims empty
+    (`verifier_fuzz_test.zig`).
+  - What the properties found, each now fixed and named in CHANGELOG.md:
+    - `std.fmt.parseInt` takes a sign and an underscore. A percent escape read "%+1" as 0x01,
+      in `grpc-message` and in a GET query; `grpc-status` read "+5", "-0", and "1_0"; an IPv6
+      group read "+1" and "1_0", and a prefix length "+8"; a Duration read "1_0s" as 10
+      seconds; and CEL's `int` read "1_0" as 10, and `uint` read "+5" and "-0", which cel-go
+      v0.33.2 refuses, run here.
+    - An `Accept-Encoding` weight went through `std.fmt.parseFloat`, which reads "inf", "1e0",
+      and "0x1p0", and was found by "q=" anywhere in the parameters, so ";x-aq=0" refused gzip.
+      It is now RFC 9110 §12.4.2's qvalue, in thousandths, with no float.
+    - The gRPC-Web trailers frame took a line whose name is no token, or whose value holds a
+      line feed, which its writer refuses (RFC 9112 §5, RFC 9110 §5.5).
+  - The fuzzer ran each module with `-Drelease`: `connect` 21,008,355 runs, `protovalidate`
+    9,006,713, `oidc` 300,299, and `protobuf` 8,013,497 in its last pass. None failed but on
+    the bugs above, and on two buffers of the properties' own, which were too small.
+  - The record of step 41 says Zig 0.16.0's runner fuzzed one property of a module. It fuzzes
+    each in turn, and its report names the first alone.
+  - Mutations, 16, each `CAUGHT`. Against `zig build test-connect`, 8: each escape read by
+    `std.fmt.parseInt` again, in `grpc-message` and in a GET query; `grpc-status` read so; a
+    frame's lines left unchecked; a qvalue's dot left unchecked; any parameter read as the
+    weight; an envelope's reserved flags left unchecked; and a `grpc-timeout` of a unit alone
+    read as zero. The last two were `NOT CAUGHT` at first, so ";x=1" and "S" joined the tests
+    and the corpora. Against `zig build test-protovalidate`, 4: a group, and a prefix length,
+    read by `std.fmt.parseInt`; `int` taking "_"; and `uint` taking a sign. Against `zig build
+    test-protobuf`, 2: a Duration's digit check taken out, and a FieldMask path read with its
+    capitals. Against `zig build test-oidc`, 2: a failed signature ignored, and a refusal that
+    keeps the claims it wrote.
+  - `zig build test` passed.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

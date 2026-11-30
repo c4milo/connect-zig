@@ -271,7 +271,10 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   python3.
 - Fuzzer: `zig build test-<module> -Drelease --fuzz=<runs>` runs a module's fuzz properties
   under Zig's fuzzer; Zig 0.16.0's test runner compiles in fuzz mode in ReleaseSafe alone.
-  `zig build test` runs each property over its corpus. `tools/ci.sh` does not run the fuzzer.
+  The fuzzer runs every property of the module in turn, and its report names the first alone.
+  A property that fails prints `error: test '<name>' ...; input saved to '.zig-cache/f/crash'`,
+  and `zig build` still exits 0, so read the output. `zig build test` runs each property over
+  its corpus. `tools/ci.sh` does not run the fuzzer.
 - Interop across languages: `tools/interop_languages_check.sh [client...]` runs the clients of
   `interop/` (Go, TypeScript, Python, and Rust's tonic and connect-rust) against the interop
   server of `tools/interop_server/`, which `zig build run-interop-server -- [port]` starts;
