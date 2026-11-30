@@ -47,6 +47,10 @@ the module takes cel-go's answer, and the code says so where it does:
   grammar. cel-go reads the text with Go's `time.ParseDuration` (`cel_time.zig`).
 - The words `bool(string)` takes. The definition's examples are "true" and "FALSE". cel-go
   takes the words of Go's `strconv.ParseBool` (`cel_function.zig`).
+- The text `int(string)` and `uint(string)` take. "Types and Conversions" lists the signatures
+  and gives the text no grammar. cel-go reads it with Go's `strconv.ParseInt` and
+  `strconv.ParseUint` in base 10: an int takes a sign, a uint none, and neither takes "_"
+  (`cel_function.zig`).
 - The text of a timestamp. "timestamp" says "according to RFC3339". cel-go reads it with Go's
   `time.Parse(time.RFC3339, ...)`, which takes a fraction of any length and counts its first
   nine digits, and refuses a lower-case `t` or `z` (`cel_timestamp.zig`).

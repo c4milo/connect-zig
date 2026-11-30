@@ -142,7 +142,7 @@ fn to_int(value: anytype) Error!i64 {
         u64 => std.math.cast(i64, value) orelse error.Unevaluable,
         f64 => whole(i64, value),
         Timestamp => value.seconds,
-        else => std.fmt.parseInt(i64, value, constants.decimal_base) catch error.Unevaluable,
+        else => int_of_text(value),
     };
 }
 
@@ -151,8 +151,33 @@ fn to_uint(value: anytype) Error!u64 {
         u64 => value,
         i64 => std.math.cast(u64, value) orelse error.Unevaluable,
         f64 => whole(u64, value),
-        else => std.fmt.parseInt(u64, value, constants.decimal_base) catch error.Unevaluable,
+        else => uint_of_text(value),
     };
+}
+
+/// "int(string)": the text as Go's `strconv.ParseInt(text, 10, 64)` reads it, which cel-go
+/// calls: an optional sign, then decimal digits. The definition gives the text no grammar
+/// ("Types and Conversions"). `std.fmt.parseInt` would also read "1_0".
+fn int_of_text(value: []const u8) Error!i64 {
+    const unsigned = if (value.len > 0 and (value[0] == '+' or value[0] == '-')) value[1..] else value;
+    if (!all_digits(unsigned)) return error.Unevaluable;
+    return std.fmt.parseInt(i64, value, constants.decimal_base) catch error.Unevaluable;
+}
+
+/// "uint(string)": the text as Go's `strconv.ParseUint(text, 10, 64)` reads it, which cel-go
+/// calls: decimal digits with no sign. `std.fmt.parseInt` would also read "+5", "-0" and "1_0".
+fn uint_of_text(value: []const u8) Error!u64 {
+    if (!all_digits(value)) return error.Unevaluable;
+    return std.fmt.parseInt(u64, value, constants.decimal_base) catch error.Unevaluable;
+}
+
+/// Whether `value` is one decimal digit or more, and nothing else.
+fn all_digits(value: []const u8) bool {
+    if (value.len == 0) return false;
+    for (value) |octet| {
+        if (!std.ascii.isDigit(octet)) return false;
+    }
+    return true;
 }
 
 /// The whole part of a double as an `I`: "rounds toward zero, errors if out of range" (CEL
@@ -275,4 +300,49 @@ test "a string starts with, ends with and contains another" {
     try testing.expect(comptime Result(.startsWith, &.{ i64, []const u8 }) == null);
     try testing.expect(comptime Result(.contains, &.{[]const u8}) == null);
     try testing.expect(comptime Result(.unknown, &.{[]const u8}) == null);
+}
+
+test "int and uint of a string read it as cel-go does" {
+    const five = 5;
+    // cel-go v0.33.2 reads each of these with Go's strconv: int takes a sign, uint none, and
+    // neither takes "_", which std.fmt.parseInt reads.
+    try testing.expectEqual(@as(i64, five), try call(.int, .{str("+5")}));
+    try testing.expectEqual(@as(i64, 0), try call(.int, .{str("-0")}));
+    try testing.expectEqual(@as(i64, five), try call(.int, .{str("05")}));
+    try testing.expectError(error.Unevaluable, call(.int, .{str("1_0")}));
+    try testing.expectError(error.Unevaluable, call(.int, .{str("+")}));
+    try testing.expectEqual(@as(u64, five), try call(.uint, .{str("05")}));
+    inline for (.{ "+5", "-0", "1_0", "" }) |literal| {
+        try testing.expectError(error.Unevaluable, call(.uint, .{str(literal)}));
+    }
+}
+
+/// What a fuzz input of the conversions' property holds at most: more digits than a u64 holds.
+const fuzz_input_len_max = 32;
+
+/// Go's `strconv.ParseInt(text, 10, 64)` and `strconv.ParseUint(text, 10, 64)`, written from
+/// their documentation apart from the code: a sign for an int alone, then one digit or more,
+/// and a value the type holds.
+fn reference_integer(comptime I: type, value: []const u8) ?I {
+    const signed = I == i64 and value.len > 0 and (value[0] == '+' or value[0] == '-');
+    const digits = if (signed) value[1..] else value;
+    if (digits.len == 0) return null;
+    var magnitude: i128 = 0;
+    for (digits) |octet| {
+        if (octet < '0' or octet > '9') return null;
+        magnitude = magnitude * constants.decimal_base + (octet - '0');
+        if (magnitude > std.math.maxInt(u64)) return null;
+    }
+    return std.math.cast(I, if (signed and value[0] == '-') -magnitude else magnitude);
+}
+
+fn fuzz_conversions(_: void, smith: *testing.Smith) anyerror!void {
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    const value: []const u8 = input[0..smith.slice(&input)];
+    if (reference_integer(i64, value)) |want| try testing.expectEqual(want, try call(.int, .{value})) else try testing.expectError(error.Unevaluable, call(.int, .{value}));
+    if (reference_integer(u64, value)) |want| try testing.expectEqual(want, try call(.uint, .{value})) else try testing.expectError(error.Unevaluable, call(.uint, .{value}));
+}
+
+test "fuzz: int and uint of any string read it as Go's strconv does" {
+    try testing.fuzz({}, fuzz_conversions, .{ .corpus = &.{ "+5", "-0", "1_0", "-9223372036854775808", "18446744073709551616", "05" } });
 }

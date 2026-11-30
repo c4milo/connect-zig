@@ -110,10 +110,16 @@ fn next_group(groups: *Groups, text: []const u8) ?[]const u8 {
     return text[end + 1 ..];
 }
 
-/// RFC 3986 §3.2.2, h16: one to four hexadecimal digits.
+/// RFC 3986 §3.2.2, h16: one to four hexadecimal digits. `std.fmt.parseInt` would also read a
+/// sign or an underscore, as in "+1" and "1_0".
 fn parse_h16(text: []const u8) ?u16 {
     if (text.len == 0 or text.len > constants.h16_digits_max) return null;
-    return std.fmt.parseInt(u16, text, constants.hexadecimal_base) catch null;
+    var value: u16 = 0;
+    for (text) |digit| {
+        const nibble = std.fmt.charToDigit(digit, constants.hexadecimal_base) catch return null;
+        value = value * constants.hexadecimal_base + nibble;
+    }
+    return value;
 }
 
 /// Whether `text` is an IP address of `version`. An IPv6 address may end with a zone
@@ -144,13 +150,17 @@ pub fn is_ip_prefix(text: []const u8, version: Version, strict: bool) bool {
     return !strict or host_bits(u128, ipv6, length) == 0;
 }
 
-/// A prefix length: decimal digits with no leading zero, at most 128.
+/// A prefix length: decimal digits with no leading zero, at most 128 (RFC 4632 §3.1 and RFC 4291
+/// §2.3: "a decimal value"). `std.fmt.parseInt` would also read "+8" and "1_6".
 fn parse_prefix_len(text: []const u8) ?u8 {
-    // An empty length is no number, which the parse refuses.
-    if (text.len > constants.prefix_len_digits_max) return null;
+    if (text.len == 0 or text.len > constants.prefix_len_digits_max) return null;
     if (text.len > 1 and text[0] == '0') return null;
-    const length = std.fmt.parseInt(u8, text, constants.decimal_base) catch return null;
-    return if (length <= @bitSizeOf(u128)) length else null;
+    var length: u16 = 0;
+    for (text) |digit| {
+        if (!std.ascii.isDigit(digit)) return null;
+        length = length * constants.decimal_base + (digit - '0');
+    }
+    return if (length <= @bitSizeOf(u128)) @intCast(length) else null;
 }
 
 /// The bits of `address` after its first `prefix_len`.
@@ -200,4 +210,118 @@ test "a prefix is an address, a slash and a length, with no bit after it when st
     try testing.expect(!is_ip_prefix("1.2.3.4/64", .any, false));
     for ([_][]const u8{ "192.168.0.0/16", "0.0.0.0/0", "128.0.0.0/1", "255.255.255.254/31", "255.255.255.255/32", "2001:0DB8:ABCD:0012::0/64", "8000::/1", "::/0", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/127", "::ffff:192.1.0.0/112" }) |text| try testing.expect(is_ip_prefix(text, .any, true));
     for ([_][]const u8{ "255.255.128.0/16", "1.0.0.0/0", "129.0.0.0/1", "255.255.255.255/31", "2001:0DB8:ABCD:0012:FFFF:FFFF:FFFF:FFFF/64", "c000::/1", "1::/0", "::ffff:192.1.128.0/112" }) |text| try testing.expect(!is_ip_prefix(text, .any, true));
+}
+
+test "a group takes hexadecimal digits alone, and a prefix length decimal digits alone" {
+    // std.fmt.parseInt reads "+1" as 1, "1_0" as 0x10, "+8" as 8 and "1_6" as 16.
+    for ([_][]const u8{ "::+1", "::1_0", "+1::", "1:2:3:4:5:6:7:-0" }) |text| try testing.expect(parse_ipv6(text) == null);
+    for ([_][]const u8{ "::1/+8", "::1/1_6", "1.2.3.4/+8", "1.2.3.4/-0" }) |text| try testing.expect(!is_ip_prefix(text, .any, false));
+}
+
+/// What a fuzz input of the addresses' property holds at most.
+const fuzz_input_len_max = 64;
+/// Room for an IPv6 address in its longest text: six groups of four digits, six colons and an
+/// IPv4 address of fifteen characters.
+const address_text_len_max = 45;
+/// RFC 5952 §4.2.2: "::" does not stand for one group of zeros alone.
+const elided_groups_min = 2;
+
+/// The address's groups, most significant first.
+fn groups_of(address: u128) [constants.ipv6_groups]u16 {
+    var groups: [constants.ipv6_groups]u16 = @splat(0);
+    for (&groups, 0..) |*group, index| {
+        group.* = @truncate(address >> @intCast((constants.ipv6_groups - 1 - index) * @bitSizeOf(u16)));
+    }
+    return groups;
+}
+
+fn write_groups(groups: []const u16, buffer: []u8) []const u8 {
+    var len: usize = 0;
+    for (groups, 0..) |group, index| {
+        const separator = if (index == 0) "" else ":";
+        len += (std.fmt.bufPrint(buffer[len..], "{s}{x}", .{ separator, group }) catch unreachable).len;
+    }
+    return buffer[0..len];
+}
+
+/// The first longest run of zero groups.
+fn longest_zero_run(groups: []const u16) struct { start: usize, len: usize } {
+    var best: struct { start: usize, len: usize } = .{ .start = 0, .len = 0 };
+    var start: usize = 0;
+    var len: usize = 0;
+    for (groups, 0..) |group, index| {
+        if (group != 0) {
+            len = 0;
+            continue;
+        }
+        if (len == 0) start = index;
+        len += 1;
+        if (len > best.len) best = .{ .start = start, .len = len };
+    }
+    return .{ .start = best.start, .len = best.len };
+}
+
+/// The address with its longest run of zero groups as "::" (RFC 5952 §4.2.2 and §4.2.3).
+fn write_short(address: u128, buffer: []u8) []const u8 {
+    const groups = groups_of(address);
+    const run = longest_zero_run(&groups);
+    if (run.len < elided_groups_min) return write_groups(&groups, buffer);
+    const head = write_groups(groups[0..run.start], buffer);
+    @memcpy(buffer[head.len..][0..elision.len], elision);
+    const tail = write_groups(groups[run.start + run.len ..], buffer[head.len + elision.len ..]);
+    return buffer[0 .. head.len + elision.len + tail.len];
+}
+
+fn write_ipv4(address: u32, buffer: []u8) []const u8 {
+    var len: usize = 0;
+    for (0..constants.ipv4_len) |index| {
+        const octet: u8 = @truncate(address >> @intCast((constants.ipv4_len - 1 - index) * @bitSizeOf(u8)));
+        const separator = if (index == 0) "" else ".";
+        len += (std.fmt.bufPrint(buffer[len..], "{s}{d}", .{ separator, octet }) catch unreachable).len;
+    }
+    return buffer[0..len];
+}
+
+/// The address with its last two groups as an IPv4 address (RFC 3986 §3.2.2, ls32).
+fn write_ipv4_tail(address: u128, buffer: []u8) []const u8 {
+    const groups = groups_of(address);
+    const ipv4_groups = @bitSizeOf(u32) / @bitSizeOf(u16);
+    const head = write_groups(groups[0 .. constants.ipv6_groups - ipv4_groups], buffer);
+    buffer[head.len] = ':';
+    const tail = write_ipv4(@truncate(address), buffer[head.len + 1 ..]);
+    return buffer[0 .. head.len + 1 + tail.len];
+}
+
+fn check_written(address: u128, ipv4: u32) !void {
+    var buffer: [address_text_len_max]u8 = @splat(0);
+    try testing.expectEqual(@as(?u128, address), parse_ipv6(write_groups(&groups_of(address), &buffer)));
+    try testing.expectEqual(@as(?u128, address), parse_ipv6(write_short(address, &buffer)));
+    try testing.expectEqual(@as(?u128, address), parse_ipv6(write_ipv4_tail(address, &buffer)));
+    try testing.expectEqual(@as(?u32, ipv4), parse_ipv4(write_ipv4(ipv4, &buffer)));
+}
+
+/// What any text the parsers take holds: an IPv6 address hexadecimal digits, ":" and "." alone,
+/// an IPv4 address the text its value writes, and a prefix length decimal digits alone.
+fn check_taken(text: []const u8) !void {
+    if (parse_ipv6(text) != null) {
+        for (text) |octet| try testing.expect(std.ascii.isHex(octet) or octet == ':' or octet == '.');
+    }
+    if (parse_ipv4(text)) |address| {
+        var buffer: [address_text_len_max]u8 = @splat(0);
+        try testing.expectEqualStrings(text, write_ipv4(address, &buffer));
+    }
+    if (is_ip_prefix(text, .any, false)) {
+        const length = text[(std.mem.indexOfScalar(u8, text, '/') orelse unreachable) + 1 ..];
+        for (length) |octet| try testing.expect(std.ascii.isDigit(octet));
+    }
+}
+
+fn fuzz_addresses(_: void, smith: *testing.Smith) anyerror!void {
+    try check_written(smith.value(u128), smith.value(u32));
+    var input: [fuzz_input_len_max]u8 = @splat(0);
+    try check_taken(input[0..smith.slice(&input)]);
+}
+
+test "fuzz: any address written reads back, and any text taken is in the grammar's alphabet" {
+    try testing.fuzz({}, fuzz_addresses, .{ .corpus = &.{ "::1", "::+1", "1:2:3:4:5:6:7:8", "::ffff:192.1.56.10", "192.168.5.21/16", "::1/+8", "1.2.3.4" } });
 }
