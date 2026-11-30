@@ -401,7 +401,8 @@ Each step names the check that proves it. A step is done when its check passes i
 42. **One decode and one encode.** `Decoder.decode(T, input, options)` decodes binary and JSON,
     and `Encoder.encode(T, message, output, options)` encodes both. The options are a struct
     literal written at each call, which `call_options` checks at compile time (decision 53).
-    New public name: `protobuf.Format`. Names that leave: `protobuf.encode`, the `Decoder` calls
+    New public names: `protobuf.Format`, and `protobuf.StorageUsage`, which takes the place of
+    `protobuf.StorageUse`. Names that leave: `protobuf.encode`, the `Decoder` calls
     `decode_into`, `decode_into_use`, `merge`, `decode_json`, `decode_json_with`,
     `decode_json_into`, and `decode_json_into_use`, and the `Encoder` calls `encode_json` and
     `encode_json_with`. `Decoder.decode` and `Encoder.encode` take options. Every program that
@@ -2443,11 +2444,11 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Mutations, 16, each `CAUGHT`. Against `zig build options-check`, 10: each refusal of
     `call_options` taken out in turn, for options that are no struct, no `.format`, a format
     known at run time, a format that names no `Format`, a missing option, an unknown option,
-    `.storage_use` without `.storage`, a `.json` of other buffers, and `.any_types` known at run
+    `.storage_usage` without `.storage`, a `.json` of other buffers, and `.any_types` known at run
     time; and `.any_types` taken off a JSON encode's options, which the case `accepted` then
     refuses.
     Against `zig build test-protobuf`, 6: a binary and a JSON decode that ignore `.storage`, and
-    that ignore `.storage_use`, and a JSON decode and a JSON encode that ignore `.any_types`.
+    that ignore `.storage_usage`, and a JSON decode and a JSON encode that ignore `.any_types`.
 
 ### Work not done yet
 

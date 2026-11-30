@@ -45,30 +45,30 @@ pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, c
 pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     return switch (codec) {
-        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .binary, .storage = null, .storage_use = null }) else decode_stored(T, &decoder, octets, scratch),
-        .json => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = null, .storage_use = null, .any_types = &.{} }) else decode_json_stored(T, &decoder, octets, scratch),
+        .proto => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .binary, .storage = null, .storage_usage = null }) else decode_stored(T, &decoder, octets, scratch),
+        .json => if (scratch.storage.len == 0) decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = null, .storage_usage = null, .any_types = &.{} }) else decode_json_stored(T, &decoder, octets, scratch),
     };
 }
 
 /// Decodes a binary message into `scratch.storage`, and counts it in `scratch.storage_short` when
 /// a field found no room there.
 fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.Error!T {
-    var use: proto.StorageUse = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .storage_use = &use });
-    count_short(use, scratch);
+    var usage: proto.StorageUsage = .{};
+    const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .storage_usage = &usage });
+    count_short(usage, scratch);
     return message;
 }
 
 /// Decodes a JSON message as `decode_stored` decodes a binary one (decision 37 as amended).
 fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.JsonDecodeError!T {
-    var use: proto.StorageUse = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = scratch.storage, .storage_use = &use, .any_types = &.{} });
-    count_short(use, scratch);
+    var usage: proto.StorageUsage = .{};
+    const message = try decoder.decode(T, octets, .{ .format = .json, .json = .{ .binary = scratch.work, .tokens = scratch.tokens }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
+    count_short(usage, scratch);
     return message;
 }
 
-fn count_short(use: proto.StorageUse, scratch: Scratch) void {
-    if (!use.short) return;
+fn count_short(usage: proto.StorageUsage, scratch: Scratch) void {
+    if (!usage.short) return;
     if (scratch.storage_short) |count| count.* += 1;
 }
 

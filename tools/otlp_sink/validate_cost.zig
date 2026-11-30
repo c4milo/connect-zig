@@ -57,7 +57,7 @@ fn count_spans(request: *const otlp.ExportTraceServiceRequest) !u64 {
 }
 
 fn once(state: *State, bytes: []const u8, storage_len: usize, validate: bool, cpu_features: platform.CpuFeatures) !u64 {
-    const message = try protobuf_decoder.decode(otlp.ExportTraceServiceRequest, bytes, .{ .format = .binary, .storage = state.storage[0..storage_len], .storage_use = null });
+    const message = try protobuf_decoder.decode(otlp.ExportTraceServiceRequest, bytes, .{ .format = .binary, .storage = state.storage[0..storage_len], .storage_usage = null });
     if (validate) {
         var report: protovalidate.Report = .init(&state.report);
         try protovalidate.validate(otlp.ExportTraceServiceRequest, &message, .{ .cpu_features = cpu_features }, &report);

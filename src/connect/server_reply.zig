@@ -379,7 +379,7 @@ test "a long message is gzipped in its envelope, and a unary gzip reply is not w
     var decoder: compression.GzipDecoder = undefined;
     var inflated: [message_codec.compress_len_min * 2]u8 = undefined;
     const octets = try compression.decompress(.gzip, .{ .gzip = &decoder }, written[constants.protocol.envelope_prefix_len..], &inflated, test_cpu_features);
-    try testing.expectEqualStrings(&text, (try @import("codec_test_support.zig").protobuf_decoder.decode(Greeting, octets, .{ .format = .binary, .storage = null, .storage_use = null })).text);
+    try testing.expectEqualStrings(&text, (try @import("codec_test_support.zig").protobuf_decoder.decode(Greeting, octets, .{ .format = .binary, .storage = null, .storage_usage = null })).text);
     reply.accepted.speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
     try testing.expect(!reply.writes_direct());
 }

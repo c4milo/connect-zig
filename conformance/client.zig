@@ -84,7 +84,7 @@ pub fn main(init: std.process.Init) !void {
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &state.stdout_buffer);
     for (0..constants.client_cases_max) |_| {
         const bytes = try read_request(state, &stdin.interface) orelse return;
-        const request = try protobuf_decoder.decode(Request, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
+        const request = try protobuf_decoder.decode(Request, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
         const response = try run_case(state, &request);
         try write_response(&stdout.interface, response);
     }

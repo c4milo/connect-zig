@@ -63,7 +63,7 @@ const Shirt = struct {
 const input = @embedFile("testdata/closed_enums.binpb");
 
 test "a number a closed enum does not name leaves the field as it was" {
-    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_use = null });
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(Size.large, shirt.size.?);
     // The oneof's member was never set, so the oneof stays empty.
     try testing.expect(shirt.pick == null);
@@ -72,7 +72,7 @@ test "a number a closed enum does not name leaves the field as it was" {
 }
 
 test "a repeated closed enum and a map skip what the enum does not name" {
-    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_use = null });
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_usage = null });
     var sizes = shirt.sizes.iterator();
     try testing.expectEqual(Size.small, (try sizes.next()).?);
     try testing.expectEqual(Size.large, (try sizes.next()).?);
@@ -84,7 +84,7 @@ test "a repeated closed enum and a map skip what the enum does not name" {
 }
 
 test "what a closed enum did not take is written back" {
-    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_use = null });
+    const shirt = try support.decoder.decode(Shirt, input, .{ .format = .binary, .storage = null, .storage_usage = null });
     var buffer: [128]u8 = undefined;
     const again = try support.encoder.encode(Shirt, &shirt, &buffer, .{ .format = .binary });
     try testing.expectEqual(again.len, try proto.encoded_len(Shirt, &shirt));
@@ -103,7 +103,7 @@ test "what a closed enum did not take is written back" {
 test "an empty packed record of a closed enum's list decodes, and goes back out as nothing" {
     // Field 2 packed with no number ("Packed Repeated Fields"), then field 6 = 5.
     const bytes = [_]u8{ 0x12, 0x00, 0x30, 0x05 };
-    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .storage_use = null });
+    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     var buffer: [16]u8 = undefined;
     const again = try support.encoder.encode(Shirt, &shirt, &buffer, .{ .format = .binary });
     try testing.expectEqualSlices(u8, &.{ 0x30, 0x05 }, again);
@@ -113,14 +113,14 @@ test "an empty packed record of a closed enum's list decodes, and goes back out 
 test "JSON takes no number a closed enum does not name" {
     var work: [256]u8 = undefined;
     var tokens: [64]u8 = undefined;
-    try testing.expectError(error.InvalidEnum, support.decoder.decode(Shirt, "{\"size\":7}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} }));
-    const shirt = try support.decoder.decode(Shirt, "{\"size\":2,\"open\":5}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
+    try testing.expectError(error.InvalidEnum, support.decoder.decode(Shirt, "{\"size\":7}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} }));
+    const shirt = try support.decoder.decode(Shirt, "{\"size\":2,\"open\":5}", .{ .format = .json, .json = .{ .binary = &work, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqual(Size.large, shirt.size.?);
 }
 
 test "a string whose utf8_validation is NONE is read unchecked, and JSON refuses it" {
     const bytes = [_]u8{ 0x3a, 0x02, 0xff, 0xfe };
-    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .storage_use = null });
+    const shirt = try support.decoder.decode(Shirt, &bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqualSlices(u8, &.{ 0xff, 0xfe }, shirt.raw);
     var text: [64]u8 = undefined;
     try testing.expectError(error.InvalidUtf8, support.encoder.encode(Shirt, &shirt, &text, .{ .format = .json, .any_types = &.{} }));

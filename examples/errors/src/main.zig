@@ -103,7 +103,7 @@ fn expect_detail(state: *State, by_zero: *const DivideCall, protocol: connect.Pr
     const detail = failure.details[0];
     // A detail names its message type, so a client decodes only the details it knows.
     if (!std.mem.eql(u8, detail.type_name, errors.DivisionByZero.protobuf.full_name)) return error.CallWrong;
-    const decoded = try state.protobuf_decoder.decode(errors.DivisionByZero, detail.value, .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded = try state.protobuf_decoder.decode(errors.DivisionByZero, detail.value, .{ .format = .binary, .storage = null, .storage_usage = null });
     if (decoded.dividend != constants.dividend) return error.CallWrong;
     std.debug.print("errors: over {s}: {s}: {s}, detail {s}{{ dividend: {d} }}\n", .{
         @tagName(protocol), failure.code.name(), failure.message, detail.type_name, decoded.dividend,

@@ -134,9 +134,9 @@ fn outcome(comptime T: type, text: []const u8, storage: ?[]u8, out: []u8) Outcom
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     const decoded = if (storage) |room|
-        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = room, .storage_use = null, .any_types = &.{} })
+        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = room, .storage_usage = null, .any_types = &.{} })
     else
-        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
+        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
     const message = decoded catch |failure| return .{ .refusal = failure };
     return .{ .message = support.encoder.encode(T, &message, out, .{ .format = .binary }) catch |failure| return .{ .refusal = failure } };
 }
@@ -193,7 +193,7 @@ test "a JSON decode reads each list into storage, and takes what a binary decode
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const node = try support.decoder.decode(Node, full_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_use = null, .any_types = &.{} });
+    const node = try support.decoder.decode(Node, full_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqual(numbers.len, node.numbers.items.len);
     try testing.expectEqual(fixed.len, node.fixed.items.len);
     try testing.expectEqual(names.len, node.names.items.len);
@@ -207,15 +207,15 @@ test "a JSON decode reads each list into storage, and takes what a binary decode
     var encoded_buffer: [binary_len_max]u8 = @splat(0);
     const encoded = try support.encoder.encode(Node, &listed, &encoded_buffer, .{ .format = .binary });
     var binary_storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    var roomy: proto.StorageUse = .{};
-    _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = &binary_storage, .storage_use = &roomy });
+    var roomy: proto.StorageUsage = .{};
+    _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = &binary_storage, .storage_usage = &roomy });
     // One length past what the message takes, and the one after it.
     const past = 2;
     for (0..roomy.octets + past) |len| {
-        var want: proto.StorageUse = .{};
-        _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = binary_storage[0..len], .storage_use = &want });
-        var got: proto.StorageUse = .{};
-        _ = try support.decoder.decode(Node, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = storage[0..len], .storage_use = &got, .any_types = &.{} });
+        var want: proto.StorageUsage = .{};
+        _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = binary_storage[0..len], .storage_usage = &want });
+        var got: proto.StorageUsage = .{};
+        _ = try support.decoder.decode(Node, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = storage[0..len], .storage_usage = &got, .any_types = &.{} });
         try testing.expectEqual(want, got);
     }
 }
@@ -246,13 +246,13 @@ test "a message the stored decode refuses below its top is decoded as with no st
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
-    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_use = null, .any_types = &.{} });
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_usage = null, .any_types = &.{} });
     // Encoding either message reads the element, which refuses its second `next` alike.
     try check(Node, twice);
-    var use: proto.StorageUse = .{ .octets = 1, .short = true };
-    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_use = &use, .any_types = &.{} });
-    try testing.expectEqual(proto.StorageUse{}, use);
+    var usage: proto.StorageUsage = .{ .octets = 1, .short = true };
+    _ = try support.decoder.decode(Node, twice, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_usage = &usage, .any_types = &.{} });
+    try testing.expectEqual(proto.StorageUsage{}, usage);
 }
 
 test "a Struct deeper than the binary decode follows keeps its values as with no storage" {
@@ -265,10 +265,10 @@ test "a Struct deeper than the binary decode follows keeps its values as with no
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    var use: proto.StorageUse = .{};
-    _ = try support.decoder.decode(proto.wkt.Struct, deep, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_use = &use, .any_types = &.{} });
+    var usage: proto.StorageUsage = .{};
+    _ = try support.decoder.decode(proto.wkt.Struct, deep, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_usage = &usage, .any_types = &.{} });
     // The top level's entry is in storage, and the value below it keeps its payload.
-    try testing.expect(use.octets > 0 and !use.short);
+    try testing.expect(usage.octets > 0 and !usage.short);
 }
 
 fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {

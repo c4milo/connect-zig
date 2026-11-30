@@ -15,7 +15,7 @@ const call_options = @import("call_options.zig");
 /// repeated field or a `Lazy` field found no room. Such a field points into the input, and each
 /// read of it parses it again, so a program that sees `short` gives the decode more storage
 /// (decision 37).
-pub const StorageUse = struct {
+pub const StorageUsage = struct {
     octets: usize = 0,
     short: bool = false,
 };
@@ -44,7 +44,7 @@ pub const Decoder = struct {
     ///   field's message too (decision 37). A program that reads every field passes one. A field
     ///   that finds no room stays a view of the input. The message points into the storage, which
     ///   must outlive it.
-    /// - `.storage_use`: what the decode took of `.storage`, and whether a field found no room.
+    /// - `.storage_usage`: what the decode took of `.storage`, and whether a field found no room.
     /// - `.any_types`: the types a JSON Any may name besides the well-known types (decision 21).
     ///
     /// A JSON decode with storage takes what the decode with none takes, and refuses what it
@@ -61,11 +61,11 @@ pub const Decoder = struct {
             const registry = comptime registry_of(plan.any_types);
             if (comptime !plan.stores) return json_views(decoder, T, input, options.json.binary, options.json.tokens, registry);
             if (comptime !plan.reports) return json_stored(decoder, T, input, options.json.binary, options.json.tokens, options.storage, registry);
-            return json_stored_use(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.storage_use, registry);
+            return json_stored_usage(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.storage_usage, registry);
         }
         if (comptime !plan.stores) return binary_views(decoder, T, input);
         if (comptime !plan.reports) return binary_stored(decoder, T, input, options.storage);
-        return binary_stored_use(decoder, T, input, options.storage, options.storage_use);
+        return binary_stored_usage(decoder, T, input, options.storage, options.storage_usage);
     }
 };
 
@@ -90,18 +90,18 @@ fn binary_views(decoder: *const Decoder, comptime T: type, bytes: []const u8) de
 }
 
 fn binary_stored(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8) decode_file.Error!T {
-    // Its own body, not a call of `binary_stored_use`: through that call, the compiler laid out
+    // Its own body, not a call of `binary_stored_usage`: through that call, the compiler laid out
     // the benchmark's decode and walk of `varints` in 2,225 instructions where this takes 2,022.
     if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
     var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
     return decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
 }
 
-fn binary_stored_use(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8, use: *StorageUse) decode_file.Error!T {
+fn binary_stored_usage(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8, usage: *StorageUsage) decode_file.Error!T {
     if (bytes.len > constants.limits.message_len_max) return error.LengthTooLarge;
     var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
     const message = try decode_file.decode_depth(T, bytes, constants.limits.depth_max, .stored, &store);
-    use.* = .{ .octets = store.len, .short = store.short };
+    usage.* = .{ .octets = store.len, .short = store.short };
     return message;
 }
 
@@ -118,14 +118,14 @@ fn json_stored(decoder: *const Decoder, comptime T: type, text: []const u8, bina
 }
 
 /// A message decoded with nothing in storage took nothing, and no field of it found no room.
-fn json_stored_use(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, use: *StorageUse, comptime registry: []const type) json_scalar.DecodeError!T {
+fn json_stored_usage(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, usage: *StorageUsage, comptime registry: []const type) json_scalar.DecodeError!T {
     const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, registry);
     var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
     const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch {
-        use.* = .{};
+        usage.* = .{};
         return decode_transcoded(T, bytes);
     };
-    use.* = .{ .octets = store.len, .short = store.short };
+    usage.* = .{ .octets = store.len, .short = store.short };
     return message;
 }
 

@@ -103,7 +103,7 @@ test "two maps are equal when they hold the same keys with equal values" {
     try expect_true("this.counts == {'a': 1, 'b': 2} && {'b': 2, 'a': 1} == this.counts && this.counts != {'a': 1, 'b': 4}", &sample);
     try expect_true("this.counts == this.counts && this.counts != {'a': 1}", &sample);
     var octets: [encoded_len_max]u8 = undefined;
-    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expect(viewed.counts.items.len == 0 and viewed.counts.view.bytes.len != 0);
     try expect_true("this.counts == {'a': 1, 'b': 2} && this.counts != {'a': 1, 'b': 4}", &viewed);
     // Behind `dyn` the keys and the values are compared as they run.

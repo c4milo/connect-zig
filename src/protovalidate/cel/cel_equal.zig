@@ -157,7 +157,7 @@ test "two lists are equal when the elements at each place are" {
     var counted: Env = .{ .cpu_features = &testing_cpu_features, .steps = 0 };
     try testing.expect(try program.run("this.numbers != [2, 4, 6] && [1] != [1, 2]", scope, .{&sample}, &counted));
     var octets: [encoded_len_max]u8 = undefined;
-    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expect(viewed.numbers.items.len == 0 and viewed.numbers.view.bytes.len != 0);
     try expect_true("this.numbers == [2, 4] && this.numbers != [2] && this.names == ['ann', 'bob']", &viewed);
     // Behind `dyn` the elements are compared as they run: numbers of two types may be equal.

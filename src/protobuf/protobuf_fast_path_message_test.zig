@@ -280,7 +280,7 @@ fn decode_name(name: []const u8) !Names {
     const json_text = try std.fmt.bufPrint(&text, "{{\"{s}\":{d}}}", .{ name, member_value });
     var binary: [name_text_len_max]u8 = @splat(0);
     var tokens: [name_text_len_max]u8 = @splat(0);
-    return support.decoder.decode(Names, json_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} });
+    return support.decoder.decode(Names, json_text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
 }
 
 /// The name decodes into its field alone; with any octet changed, one cut or one added, it

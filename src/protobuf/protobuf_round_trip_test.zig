@@ -89,14 +89,14 @@ const unknown_records = unknown_size ++ unknown_varint ++ unknown_group ++ unkno
 /// Requires a decode of `input` to round-trip, as the file's header says.
 fn check(input: []const u8) !void {
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    const views = support.decoder.decode(Every, input, .{ .format = .binary, .storage = null, .storage_use = null });
-    const stored = support.decoder.decode(Every, input, .{ .format = .binary, .storage = &storage, .storage_use = null });
+    const views = support.decoder.decode(Every, input, .{ .format = .binary, .storage = null, .storage_usage = null });
+    const stored = support.decoder.decode(Every, input, .{ .format = .binary, .storage = &storage, .storage_usage = null });
     const message = views catch |refusal| return testing.expectError(refusal, stored);
     _ = try stored;
     var first: [output_len_max]u8 = @splat(0);
     const encoded = try support.encoder.encode(Every, &message, &first, .{ .format = .binary });
     try testing.expectEqual(encoded.len, try proto.encoded_len(Every, &message));
-    const again = try support.decoder.decode(Every, encoded, .{ .format = .binary, .storage = null, .storage_use = null });
+    const again = try support.decoder.decode(Every, encoded, .{ .format = .binary, .storage = null, .storage_usage = null });
     var second: [output_len_max]u8 = @splat(0);
     try testing.expectEqualSlices(u8, encoded, try support.encoder.encode(Every, &again, &second, .{ .format = .binary }));
 }
@@ -161,7 +161,7 @@ test "a message of every kind round-trips, whole, cut at each length, and with e
 }
 
 test "the unknown records go back out, and the closed enum's unknown numbers with them" {
-    const message = try support.decoder.decode(Every, unknown_records, .{ .format = .binary, .storage = null, .storage_use = null });
+    const message = try support.decoder.decode(Every, unknown_records, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(?Size, null), message.size);
     var sizes = message.sizes.iterator();
     try testing.expectEqual(Size.small, (try sizes.next()).?);

@@ -44,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
     var stdin = std.Io.File.stdin().reader(init.io, &state.in_buffer);
     const len = try stdin.interface.readSliceShort(&state.request_bytes);
     if (len == state.request_bytes.len) return error.RequestTooLarge;
-    const request = try protobuf_decoder.decode(harness.TestConformanceRequest, state.request_bytes[0..len], .{ .format = .binary, .storage = null, .storage_use = null });
+    const request = try protobuf_decoder.decode(harness.TestConformanceRequest, state.request_bytes[0..len], .{ .format = .binary, .storage = null, .storage_usage = null });
     const now = time_of(std.Io.Timestamp.now(init.io, .real));
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &state.out_buffer);
     var each = request.cases.iterator();
@@ -114,7 +114,7 @@ fn check(comptime T: type, state: *State, value: []const u8, now: proto.wkt.Time
     // to answer with a compilation error, so the program reads the problem and never calls
     // `validate` for the type.
     if (comptime protovalidate.rules_error(T)) |problem| return .{ .compilation_error = problem };
-    const message = protobuf_decoder.decode(T, value, .{ .format = .binary, .storage = null, .storage_use = null }) catch |failure| return .{ .unexpected_error = @errorName(failure) };
+    const message = protobuf_decoder.decode(T, value, .{ .format = .binary, .storage = null, .storage_usage = null }) catch |failure| return .{ .unexpected_error = @errorName(failure) };
     var report: protovalidate.Report = .init(&state.report_storage);
     protovalidate.validate(T, &message, .{ .cpu_features = state.cpu_features, .now = now }, &report) catch |failure| switch (failure) {
         error.Invalid => return .{ .validation_error = .{ .violations = .of(report.violations()) } },

@@ -79,7 +79,7 @@ pub fn encode_status(failure: RpcError, buffer: []u8, type_urls: []u8) (proto.En
 /// `bytes`. The decode checks `bytes` with the program's CPU features, `cpu_features`.
 pub fn decode_status(bytes: []const u8, details: []Detail, cpu_features: platform.CpuFeatures) (proto.Error || error{TooManyDetails})!RpcError {
     const decoder: proto.Decoder = .init(cpu_features);
-    const status = try decoder.decode(Status, bytes, .{ .format = .binary, .storage = null, .storage_use = null });
+    const status = try decoder.decode(Status, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     var anys = status.details.iterator();
     var count: usize = 0;
     for (0..constants.limits.details_max + 1) |_| {

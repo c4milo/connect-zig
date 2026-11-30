@@ -12,7 +12,7 @@
 //!   reads one token at a time into `tokens` (decision 9).
 //! - `.storage`: `null`, or the buffer each repeated field's elements are read into, and a binary
 //!   decode's `Lazy` messages too (decision 37). With `null`, they stay views of the input.
-//! - `.storage_use`: `null`, or a `*StorageUse` that the decode writes what it took of `.storage` into.
+//! - `.storage_usage`: `null`, or a `*StorageUsage` that the decode writes what it took of `.storage` into.
 //! - `.any_types`, of a JSON decode alone: `&.{}`, or the types an Any may name besides the
 //!   well-known types (decision 21), known at compile time.
 //!
@@ -42,8 +42,8 @@ const encode_call = "Encoder.encode";
 /// The options each format of a decode takes, all of them, in the order the docs give them.
 fn decode_options(comptime format: Format) []const []const u8 {
     return switch (format) {
-        .binary => &.{ "format", "storage", "storage_use" },
-        .json => &.{ "format", "json", "storage", "storage_use", "any_types" },
+        .binary => &.{ "format", "storage", "storage_usage" },
+        .json => &.{ "format", "json", "storage", "storage_usage", "any_types" },
     };
 }
 
@@ -61,9 +61,9 @@ pub fn decode_plan(comptime O: type) DecodePlan {
     expect_options(O, decode_call, format, decode_options(format));
     if (format == .json) expect_json_buffers(O);
     const stores = !is_null(O, "storage");
-    const reports = !is_null(O, "storage_use");
+    const reports = !is_null(O, "storage_usage");
     if (reports and !stores) {
-        @compileError("protobuf: " ++ decode_call ++ ": `.storage_use` reports what `.storage` took, so `.storage = null` takes `.storage_use = null`");
+        @compileError("protobuf: " ++ decode_call ++ ": `.storage_usage` reports what `.storage` took, so `.storage = null` takes `.storage_usage = null`");
     }
     return .{
         .format = format,
@@ -171,17 +171,17 @@ test "each set of options gives its plan" {
     var storage: [8]u8 = @splat(0);
     var binary: [8]u8 = @splat(0);
     var tokens: [8]u8 = @splat(0);
-    var use: struct { octets: usize } = .{ .octets = 0 };
+    var usage: struct { octets: usize } = .{ .octets = 0 };
     const A = struct {};
-    const views = comptime decode_plan(@TypeOf(.{ .format = .binary, .storage = null, .storage_use = null }));
+    const views = comptime decode_plan(@TypeOf(.{ .format = .binary, .storage = null, .storage_usage = null }));
     try testing.expect(views.format == .binary and !views.stores and !views.reports);
-    const stored = comptime decode_plan(@TypeOf(.{ .format = .binary, .storage = &storage, .storage_use = &use }));
+    const stored = comptime decode_plan(@TypeOf(.{ .format = .binary, .storage = &storage, .storage_usage = &usage }));
     try testing.expect(stored.stores and stored.reports);
-    const json = comptime decode_plan(@TypeOf(.{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_use = null, .any_types = &.{A} }));
+    const json = comptime decode_plan(@TypeOf(.{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = &storage, .storage_usage = null, .any_types = &.{A} }));
     try testing.expect(json.format == .json and json.stores and !json.reports);
     try testing.expectEqual(@as(usize, 1), json.any_types.len);
     try testing.expect(json.any_types[0] == A);
-    const named = comptime decode_plan(@TypeOf(.{ .format = Format.json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_use = null, .any_types = &.{} }));
+    const named = comptime decode_plan(@TypeOf(.{ .format = Format.json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} }));
     try testing.expectEqual(@as(usize, 0), named.any_types.len);
     try testing.expect(comptime encode_plan(@TypeOf(.{ .format = .binary })).format == .binary);
     try testing.expectEqual(@as(usize, 0), comptime encode_plan(@TypeOf(.{ .format = .json, .any_types = &.{} })).any_types.len);

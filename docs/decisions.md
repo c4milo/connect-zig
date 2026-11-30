@@ -282,12 +282,14 @@ first. Cite an entry by number in code and commits ("decision 6").
       `protobuf.encode`, `encode_json`, and `encode_json_with`. `merge` leaves: no program or
       check called it. `encoded_len` stays a call of its own, since it writes nothing.
     - The options are a struct literal. A decode names `.format`, `.storage`, and
-      `.storage_use`, the `StorageUse` it writes or `null`. A JSON decode also names `.json`, the
-      transcoder's `.binary` and `.tokens` (decision 9), and `.any_types` (decision 21). An
+      `.storage_usage`, the `StorageUsage` it writes or `null`. A JSON decode also names `.json`,
+      the transcoder's `.binary` and `.tokens` (decision 9), and `.any_types` (decision 21). An
       encode names `.format`, and a JSON encode `.any_types`. `protobuf.Format` names the two
-      formats. `.storage_use` beat `.use`, which names nothing alone, and `.storage_used`,
-      which reads as a count of octets: it is its type's name, and the value also says whether
-      the storage ran short.
+      formats.
+    - The owner chose `.storage_usage` on 2026-11-30, and the type takes the same name:
+      `StorageUse` became `StorageUsage`. It beat `.use`, which names nothing alone;
+      `.storage_use`, whose noun reads as a verb beside `.storage`; and `.storage_used`, which
+      reads as a count of octets, where the value also says whether the storage ran short.
     - Each option is written at each call, with no default, as pepegrillo's API guide asks
       (section 3.6). A reader sees whether a decode stores, and what it reports.
     - Zig makes a field of a literal whose value is known at compile time a comptime field of the
@@ -296,7 +298,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       body is the old call's. So a call compiles to what the old call compiled to, and tests no
       option as it runs.
     - `call_options` refuses, at compile time, options that are not a struct, a missing or an
-      unknown option, a format or a list of types not known at compile time, `.storage_use`
+      unknown option, a format or a list of types not known at compile time, `.storage_usage`
       without `.storage`, and a `.json` that is not the two buffers. Each refusal names its
       option.
       `zig build options-check` compiles each and requires its message.
@@ -318,7 +320,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       length as it ran, and the empty path took 4% to 39% more instructions. Here `null` is known
       at compile time, and that decode holds no code of storage.
     - A named options type with defaults. A default hides from the reader what a call does.
-    - A `comptime options` parameter. `.storage`, `.storage_use`, and the JSON buffers are known
+    - A `comptime options` parameter. `.storage`, `.storage_usage`, and the JSON buffers are known
       only as the call runs, and a comptime parameter cannot hold them.
     - Two calls each, one for binary and one for JSON. The owner asked for one.
     - `Format` as a run-time argument with a switch. Every call would carry both formats' code.
@@ -330,7 +332,7 @@ first. Cite an entry by number in code and commits ("decision 6").
 
     Cost: an options error reads as a compile error from `call_options`, not from the call's
     signature. A call site is longer: a binary decode with no storage writes
-    `.{ .format = .binary, .storage = null, .storage_use = null }`.
+    `.{ .format = .binary, .storage = null, .storage_usage = null }`.
 
 ## Connect
 
@@ -944,7 +946,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       below its top level is decoded twice.
 
     Amended on 2026-11-30 by decision 53: one `Decoder.decode` takes the place of the four calls.
-    Its `.storage` is `null` or the storage, and its `.storage_use` is `null` or the `StorageUse`.
+    Its `.storage` is `null` or the storage, and its `.storage_usage` is `null` or the
+    `StorageUsage`, as `StorageUse` is now named.
     Both are written at each call, and `null` is known at compile time, so a decode with no
     storage holds no code of storage, which is what the two calls bought.
 

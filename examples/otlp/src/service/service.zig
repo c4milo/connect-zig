@@ -68,7 +68,7 @@ fn export_in(room: *Room, encoder: *const proto.Encoder, request: *const rpc.Req
 /// Answers with every request `Export` kept, as one request.
 fn received_in(room: *Room, decoder: *const proto.Decoder, response: *rpc.Response(otlp.ExportTraceServiceRequest)) ?connect.RpcError {
     std.debug.assert(room.kept_len <= constants.kept_len_max);
-    response.message = decoder.decode(otlp.ExportTraceServiceRequest, room.kept[0..room.kept_len], .{ .format = .binary, .storage = null, .storage_use = null }) catch {
+    response.message = decoder.decode(otlp.ExportTraceServiceRequest, room.kept[0..room.kept_len], .{ .format = .binary, .storage = null, .storage_usage = null }) catch {
         return .{ .code = .internal, .message = "the kept requests do not decode" };
     };
     return null;

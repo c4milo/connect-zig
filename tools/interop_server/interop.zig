@@ -63,7 +63,7 @@ const Collect = struct {
     }
 
     pub fn on_end(_: *App, _: *rpc.Context, state: *State, _: *const rpc.AnyRequest, response: *rpc.Response(interop.CollectResponse)) ?connect.RpcError {
-        const last = protobuf_decoder.decode(coverage.Everything, state.last[0..state.last_len], .{ .format = .binary, .storage = null, .storage_use = null }) catch return .{ .code = .internal };
+        const last = protobuf_decoder.decode(coverage.Everything, state.last[0..state.last_len], .{ .format = .binary, .storage = null, .storage_usage = null }) catch return .{ .code = .internal };
         response.message = .{ .count = state.count, .last = if (state.count == 0) null else last };
         return null;
     }

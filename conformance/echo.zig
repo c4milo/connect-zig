@@ -257,7 +257,7 @@ test "an error carries its details, then the request info last" {
     try testing.expectEqual(@as(usize, 2), failure.details.len);
     try testing.expectEqualStrings("x.Y", failure.details[0].type_name);
     try testing.expectEqualStrings(RequestInfo.protobuf.full_name, failure.details[1].type_name);
-    const decoded = try protobuf_decoder.decode(RequestInfo, failure.details[1].value, .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded = try protobuf_decoder.decode(RequestInfo, failure.details[1].value, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(?i64, 5), decoded.timeout_ms);
     try testing.expectEqual(@as(usize, 1), echo.failure(&wanted, null).details.len);
 }

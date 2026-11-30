@@ -101,7 +101,7 @@ test "a list read from the message's octets has the size and the elements of a s
     var octets: [encoded_len_max]u8 = undefined;
     const encoded = try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary });
     // `decode` leaves each repeated field a view of the octets, where `.of` stores its elements.
-    const viewed = try protobuf_decoder.decode(Message, encoded, .{ .format = .binary, .storage = null, .storage_use = null });
+    const viewed = try protobuf_decoder.decode(Message, encoded, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expect(viewed.numbers.items.len == 0 and viewed.numbers.view.bytes.len != 0);
     try expect_true("this.numbers.size() == 3 && size(this.names) == 2 && this.items.size() == 2", &viewed);
     try expect_true("this.numbers[0] == 2 && this.numbers[2] == 6 && this.names[1] == 'bob' && this.items[1].a == 2", &viewed);

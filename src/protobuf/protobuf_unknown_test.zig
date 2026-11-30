@@ -42,7 +42,7 @@ const Dropping = struct {
 test "an older schema keeps a newer field and writes it back" {
     var newer_bytes: [64]u8 = undefined;
     const newer = try support.encoder.encode(Newer, &.{ .a = 1, .b = "kept", .c = .of(&.{ 2, 3 }) }, &newer_bytes, .{ .format = .binary });
-    const older = try support.decoder.decode(Older, newer, .{ .format = .binary, .storage = null, .storage_use = null });
+    const older = try support.decoder.decode(Older, newer, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(i32, 1), older.a);
     var again_bytes: [64]u8 = undefined;
     const again = try support.encoder.encode(Older, &older, &again_bytes, .{ .format = .binary });
@@ -50,7 +50,7 @@ test "an older schema keeps a newer field and writes it back" {
     try testing.expectEqual(newer.len, try proto.encoded_len(Older, &older));
     // Read back with the newer schema, every field is there. The unknown field now follows the
     // known ones, as Go writes it.
-    const back = try support.decoder.decode(Newer, again, .{ .format = .binary, .storage = null, .storage_use = null });
+    const back = try support.decoder.decode(Newer, again, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqualStrings("kept", back.b);
     var numbers = back.c.iterator();
     try testing.expectEqual(@as(i32, 2), (try numbers.next()).?);
@@ -69,7 +69,7 @@ test "a known field inside the kept span is written once" {
         try writer.varint(text.len);
         try writer.bytes(text);
     }
-    const older = try support.decoder.decode(Older, writer.written(), .{ .format = .binary, .storage = null, .storage_use = null });
+    const older = try support.decoder.decode(Older, writer.written(), .{ .format = .binary, .storage = null, .storage_usage = null });
     var out: [64]u8 = undefined;
     const encoded = try support.encoder.encode(Older, &older, &out, .{ .format = .binary });
     // a (2 octets, the last value 1) and the two b records (3 octets each).
@@ -79,7 +79,7 @@ test "a known field inside the kept span is written once" {
 test "a message with no room for unknown fields drops them" {
     var newer_bytes: [64]u8 = undefined;
     const newer = try support.encoder.encode(Newer, &.{ .a = 1, .b = "dropped" }, &newer_bytes, .{ .format = .binary });
-    const dropping = try support.decoder.decode(Dropping, newer, .{ .format = .binary, .storage = null, .storage_use = null });
+    const dropping = try support.decoder.decode(Dropping, newer, .{ .format = .binary, .storage = null, .storage_usage = null });
     var out: [64]u8 = undefined;
     try testing.expectEqual(@as(usize, 2), (try support.encoder.encode(Dropping, &dropping, &out, .{ .format = .binary })).len);
 }

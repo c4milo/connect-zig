@@ -19,15 +19,17 @@ colibri pins, and Rotor at af06860.
   for binary and JSON ([decision 53](docs/decisions.md)). Each takes its options at the call
   site, in a struct literal that names every option of its format, and the compiler checks them:
   - `decode(T, bytes)` is
-    `decode(T, bytes, .{ .format = .binary, .storage = null, .storage_use = null })`.
+    `decode(T, bytes, .{ .format = .binary, .storage = null, .storage_usage = null })`.
   - `decode_into(T, bytes, storage)` is `.storage = storage`, and `decode_into_use` also sets
-    `.storage_use = &use`, a `protobuf.StorageUse`.
+    `.storage_usage = &usage`, a `protobuf.StorageUsage`.
   - `decode_json(T, text, binary, tokens)` is `decode(T, text, .{ .format = .json, .json = .{
-    .binary = binary, .tokens = tokens }, .storage = null, .storage_use = null, .any_types =
+    .binary = binary, .tokens = tokens }, .storage = null, .storage_usage = null, .any_types =
     &.{} })`, and `decode_json_with(..., Types)` sets `.any_types = Types`.
   - `protobuf.encode(T, &message, buffer)` is `encoder.encode(T, &message, buffer, .{ .format =
     .binary })`, and `encode_json` is `.{ .format = .json, .any_types = &.{} }`.
   - `merge` is gone.
+- **Breaking.** `protobuf.StorageUse` is now `protobuf.StorageUsage`, the name of the option that
+  takes it.
 - A JSON decode with `.storage` reads the message's lists into it, as a binary decode does, and
   connect's codec does so for a JSON request when the route holds storage.
 

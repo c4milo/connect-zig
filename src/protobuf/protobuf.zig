@@ -66,7 +66,7 @@ pub const Decoder = files.decoder.Decoder;
 /// Encodes either format with the program's CPU features, which it takes once, at `init`.
 pub const Encoder = files.encoder.Encoder;
 /// What a decode took of its `.storage` (decision 37).
-pub const StorageUse = files.decoder.StorageUse;
+pub const StorageUsage = files.decoder.StorageUsage;
 
 /// The bytes a binary `Encoder.encode` writes for `message`.
 pub fn encoded_len(comptime T: type, message: *const T) EncodeError!usize {
@@ -105,10 +105,10 @@ pub const map_get = files.repeated.map_get;
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",       "Kind",            "Field",      "Descriptor",   "EnumValue", "EnumDescriptor",
-        "View",            "Unknown",         "Repeated",   "Lazy",         "Error",     "EncodeError",
-        "Decoder",         "Encoder",         "StorageUse", "encoded_len",  "Format",    "map_get",
-        "JsonEncodeError", "JsonDecodeError", "wkt",        "FieldOptions", "field_of",  "WireType",
+        "constants",       "Kind",            "Field",        "Descriptor",   "EnumValue", "EnumDescriptor",
+        "View",            "Unknown",         "Repeated",     "Lazy",         "Error",     "EncodeError",
+        "Decoder",         "Encoder",         "StorageUsage", "encoded_len",  "Format",    "map_get",
+        "JsonEncodeError", "JsonDecodeError", "wkt",          "FieldOptions", "field_of",  "WireType",
     });
 }
 

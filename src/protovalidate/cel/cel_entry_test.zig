@@ -93,7 +93,7 @@ const encoded_len_max = 128;
 
 test "a macro over a map that lies in the message's octets reads each entry's value" {
     var octets: [encoded_len_max]u8 = undefined;
-    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const viewed = try protobuf_decoder.decode(Message, try protobuf_encoder.encode(Message, &sample, &octets, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expect(viewed.counts.items.len == 0 and viewed.counts.view.bytes.len != 0);
     try expect("this.counts.all(k, this.counts[k] <= 2) && !this.counts.exists(k, this.counts[k] == 4)", &viewed, &second, true);
     try expect("this.items.all(k, this.items[k].a != 1) && this.items.exists_one(k, this.items[k].a == 4)", &viewed, &second, true);

@@ -53,7 +53,7 @@ test "a decoded map that holds a key twice writes it once, with the last value" 
         .{ .key = "k", .value = 9 },
     }) };
     var binary: [text_len]u8 = undefined;
-    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded = try support.decoder.decode(All, try support.encoder.encode(All, &all, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     var text: [text_len]u8 = undefined;
     try testing.expectEqualStrings("{\"counts\":{\"j\":2,\"k\":9}}", try support.encoder.encode(All, &decoded, &text, .{ .format = .json, .any_types = &.{} }));
 }
@@ -68,7 +68,7 @@ test "a map of integer keys that holds a key twice writes it once, with the last
     var text: [text_len]u8 = undefined;
     try testing.expectEqualStrings("{\"counts\":{\"1\":2,\"3\":7}}", try support.encoder.encode(Tally, &tally, &text, .{ .format = .json, .any_types = &.{} }));
     var binary: [text_len]u8 = undefined;
-    const decoded = try support.decoder.decode(Tally, try support.encoder.encode(Tally, &tally, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded = try support.decoder.decode(Tally, try support.encoder.encode(Tally, &tally, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqualStrings("{\"counts\":{\"1\":2,\"3\":7}}", try support.encoder.encode(Tally, &decoded, &text, .{ .format = .json, .any_types = &.{} }));
 }
 
@@ -104,10 +104,10 @@ test "a decoded map at the check's bound writes a key once, and a larger one as 
     var binary: [large_text_len]u8 = undefined;
     var text: [large_text_len]u8 = undefined;
     const at_bound: All = .{ .counts = .of(entries[0..entries_checked_max]) };
-    const decoded_at_bound = try support.decoder.decode(All, try support.encoder.encode(All, &at_bound, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded_at_bound = try support.decoder.decode(All, try support.encoder.encode(All, &at_bound, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(1, std.mem.count(u8, try support.encoder.encode(All, &decoded_at_bound, &text, .{ .format = .json, .any_types = &.{} }), "\"k\":"));
     const past_bound: All = .{ .counts = .of(&entries) };
-    const decoded_past_bound = try support.decoder.decode(All, try support.encoder.encode(All, &past_bound, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_use = null });
+    const decoded_past_bound = try support.decoder.decode(All, try support.encoder.encode(All, &past_bound, &binary, .{ .format = .binary }), .{ .format = .binary, .storage = null, .storage_usage = null });
     const each = try support.encoder.encode(All, &decoded_past_bound, &text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqual(entries.len, std.mem.count(u8, each, "\"k\":"));
 }
