@@ -3,10 +3,10 @@
 //! The program builds a `kitchen.v1.Tree` from the code that `buf generate` wrote into gen/. A
 //! `Tree` has a nested message, a map, a oneof, a recursive field and well-known types. The
 //! program encodes it to binary and decodes it back, then writes it as JSON and reads that back.
-//! `decode` copies no string: each string of a decoded message points into the bytes that the
-//! program decoded, which the program keeps. a decode with `.storage` reads the elements of each repeated
-//! field into storage that the program passes, so a read of them parses nothing again (decision
-//! 37).
+//! A decode copies no string: each string of a decoded message points into the bytes that the
+//! program decoded, which the program keeps. A decode with `.storage` reads the elements of each
+//! repeated field into storage that the program passes, so a read of them parses nothing again
+//! (decision 37).
 //!
 //! Every buffer is the program's, in one `State` that `main` allocates (decision 42). The library
 //! allocates nothing. So a buffer that is too small is an error the program sees, not an
@@ -23,8 +23,8 @@ pub const Error = error{ExampleWrong};
 
 /// All the program holds, which `main` allocates once (decision 42). `binary` holds the encoded
 /// message and `text` its JSON text. A JSON read writes the binary form into `from_json`, and
-/// reads one token at a time into `tokens`. a decode with `.storage` reads the elements of repeated fields
-/// into `storage`.
+/// reads one token at a time into `tokens`. A decode with `.storage` reads the elements of
+/// repeated fields into `storage`.
 const State = struct {
     binary: [constants.message_len]u8,
     text: [constants.message_len]u8,

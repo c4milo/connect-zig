@@ -191,6 +191,43 @@ const answer = try response.next(eliza.SayResponse);
 
 [examples/](examples) holds twelve projects to copy.
 
+## Encode and decode messages
+
+A `protobuf.Decoder` and a `protobuf.Encoder` each hold one call, for the binary encoding and for
+proto3 JSON. You write every option at the call, and the compiler refuses one that is missing or
+unknown ([decision 53](docs/decisions.md)). From
+[examples/protobuf_messages](examples/protobuf_messages):
+
+```zig
+const decoder: proto.Decoder = .init(.detect());
+const encoder: proto.Encoder = .init(decoder.cpu_features);
+
+const bytes = try encoder.encode(kitchen.Tree, &tree, &state.binary, .{ .format = .binary });
+const decoded = try decoder.decode(kitchen.Tree, bytes, .{ .format = .binary, .storage = &state.storage, .storage_usage = null });
+
+const json = try encoder.encode(kitchen.Tree, &decoded, &state.text, .{ .format = .json, .any_types = &.{} });
+const read = try decoder.decode(kitchen.Tree, json, .{
+    .format = .json,
+    .json = .{ .binary = &state.from_json, .tokens = &state.tokens },
+    .storage = null,
+    .storage_usage = null,
+    .any_types = &.{},
+});
+```
+
+- `.format`: `.binary` or `.json`.
+- `.storage`: `null`, or a buffer that each repeated field's elements are read into once, for a
+  program that reads every field. With `null`, a list stays in the input, and each read of it
+  parses it again.
+- `.storage_usage`: `null`, or a `protobuf.StorageUsage` that the decode fills: the octets it took
+  of `.storage`, and whether a list found no room.
+- `.json`, for a JSON decode: the buffer the text's binary encoding goes into, and room for one
+  token.
+- `.any_types`, for JSON: the types an `Any` may name besides the well-known types.
+
+A decode copies no string. Strings and bytes point into the input, or into `.json.binary`, which
+must outlive the message.
+
 ## Validate requests
 
 The `protovalidate` module checks each request against its schema's
