@@ -132,4 +132,5 @@ test {
     _ = @import("protobuf_storage_test.zig");
     _ = @import("protobuf_json_storage_test.zig");
     _ = @import("protobuf_fast_path_number_test.zig");
+    _ = @import("protobuf_round_trip_test.zig");
 }
