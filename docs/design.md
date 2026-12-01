@@ -2517,6 +2517,29 @@ ran on Linux x86-64 with Zig 0.16.0.
     failure: `connect` 56,004,121 runs in 1,466 seconds, `protovalidate` 24,001,147 in 1,629, and
     `oidc` 2,000,742 in 312.
 
+- **colibri v0.24.0, at 012a59c3** (decision 34 as amended; colibri decisions 163 as amended,
+  176, and 179). No public name of connect-zig changes. colibri v0.23.0 renamed the router's
+  three sizes, so each program, example, and test that sets them takes `response_buffer_bytes`,
+  `request_body_bytes`, and `request_header_bytes`, as the README and the guide now show. colibri
+  v0.24.0's router opens an h2 stream's receive window once a route accepts a request with a
+  body, through the engine's `expect_body`. A connect-zig route names no `.request_body_max`, so
+  the window opens to every byte the client sends. The stand-in engines of connect-colibri's
+  tests and of the benchmark's routed calls take the call. stdx v0.4.0, chapulin, and Rotor stay
+  at the commits colibri pins, and colibri asks stdx for the same options as before.
+  - Mutations, 3, each `CAUGHT` by the new test of `pull_test.zig`, against `zig build
+    test-connect-colibri`: the routes given a body limit of 1 MiB, and one of 1 KiB, below h2's
+    first window; and a stand-in that records no window. The third first failed to compile,
+    which proves nothing, and was written again.
+  - `zig build test` passed on x86-64 Linux, with Zig 0.16.0: 141 steps and 699 tests.
+  - `tools/perf_check.sh` passed. The routed calls count 0.4% to 0.6% more instructions, from the
+    router's check of each request's body, and no operation passed 2%. It first failed to build
+    `bench-call`, whose stand-in engine had no `expect_body`; `zig build test` does not compile it.
+  - `tools/conformance_check.sh` passed: the server's 3,714 cases and the client's 10,711, with
+    none listed as known to fail.
+  - The package hash came from `zig fetch` on a local copy of v0.24.0's tree, since Zig's HTTP
+    client could not reach GitHub through this machine's proxy. It equals the hash in colibri's
+    release notes.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
