@@ -8,7 +8,7 @@ const assert = std.debug.assert;
 const wire = @import("wire.zig");
 const descriptor = @import("descriptor.zig");
 const constants = @import("constants.zig");
-const json = @import("stdx").encoding.json;
+const utf8 = @import("stdx").unicode.utf8;
 const platform = @import("stdx").platform;
 const Kind = descriptor.Kind;
 
@@ -37,41 +37,8 @@ fn read_string(reader: *wire.Reader, string_check: ?*const platform.CpuFeatures)
     const octets = try reader.length_delimited();
     const cpu_features = string_check orelse return octets;
     // Language guide, "Scalar Value Types": a string must always contain UTF-8.
-    if (!is_utf8(octets, cpu_features.*)) return error.InvalidUtf8;
+    if (!utf8.is_valid(octets, cpu_features.*)) return error.InvalidUtf8;
     return octets;
-}
-
-/// Whether `octets` is UTF-8 (RFC 3629 §4): stdx's vector check for a long string. A short one,
-/// where the vector path costs more than it saves, is checked for ASCII a word at a time, and
-/// only text that is not ASCII goes to the standard library's check. The vector check runs with
-/// the program's CPU features, `cpu_features`.
-pub fn is_utf8(octets: []const u8, cpu_features: platform.CpuFeatures) bool {
-    if (octets.len < constants.limits.utf8_vector_len_min) {
-        if (is_ascii_short(octets)) return true;
-        return std.unicode.utf8ValidateSlice(octets);
-    }
-    return json.is_utf8(octets, cpu_features);
-}
-
-/// The bit no ASCII octet sets: an octet below 0x80 is a character alone (RFC 3629 §3).
-const ascii_high_bit: u8 = 0x80;
-/// That bit in each octet of a word.
-const ascii_high_bits: u64 = std.mem.readInt(u64, &@as([@sizeOf(u64)]u8, @splat(ascii_high_bit)), .little);
-
-/// Whether a string shorter than the vector cutoff is ASCII, which is UTF-8 (RFC 3629 §3). It ORs
-/// the string's words, the last one overlapping the one before it, or its octets when it is
-/// shorter than a word, and tests the high bit of each octet once.
-fn is_ascii_short(octets: []const u8) bool {
-    assert(octets.len < constants.limits.utf8_vector_len_min);
-    const word_len = @sizeOf(u64);
-    if (octets.len < word_len) {
-        var high: u8 = 0;
-        for (octets) |octet| high |= octet;
-        return high & ascii_high_bit == 0;
-    }
-    var high: u64 = std.mem.readInt(u64, octets[octets.len - word_len ..][0..word_len], .little);
-    for (0..octets.len / word_len) |index| high |= std.mem.readInt(u64, octets[index * word_len ..][0..word_len], .little);
-    return high & ascii_high_bits == 0;
 }
 
 /// The integer a varint kind writes for `value`.
@@ -190,22 +157,36 @@ test "a string a decode already checked is read with no check" {
     try testing.expectEqualSlices(u8, &.{0xff}, try read(.string, []const u8, &checked, null));
 }
 
-test "a string is checked as UTF-8 on both paths, short and long" {
-    const long_len = constants.limits.utf8_vector_len_min * 4;
+/// The longest length one varint octet holds.
+const one_octet_len_max = constants.protocol.varint_payload_mask;
+
+/// A string's verdict through `read`: its octets after a length of one octet, which every test
+/// string below fits.
+fn read_utf8(octets: []const u8) wire.Error![]const u8 {
+    var buffer: [one_octet_len_max + 1]u8 = undefined;
+    assert(octets.len <= one_octet_len_max);
+    buffer[0] = @intCast(octets.len);
+    @memcpy(buffer[1..][0..octets.len], octets);
+    var reader: wire.Reader = .{ .bytes = buffer[0 .. octets.len + 1] };
+    return read(.string, []const u8, &reader, &support.cpu_features);
+}
+
+test "a string is checked as UTF-8 below stdx's short cutoff and past it" {
+    const long_len = utf8.constants.short_len_max * 3;
     var text: [long_len]u8 = @splat('a');
     // "ñ" in the middle of a long string, and in a short one.
     text[long_len / 2] = 0xc3;
     text[long_len / 2 + 1] = 0xb1;
-    try testing.expect(is_utf8(&text, support.cpu_features));
-    try testing.expect(is_utf8(text[long_len / 2 - 1 ..][0..4], support.cpu_features));
+    _ = try read_utf8(&text);
+    _ = try read_utf8(text[long_len / 2 - 1 ..][0..4]);
     // A lone continuation octet fails both.
     text[long_len / 2] = 0xb1;
-    try testing.expect(!is_utf8(&text, support.cpu_features));
-    try testing.expect(!is_utf8(text[long_len / 2 - 1 ..][0..4], support.cpu_features));
+    try testing.expectError(error.InvalidUtf8, read_utf8(&text));
+    try testing.expectError(error.InvalidUtf8, read_utf8(text[long_len / 2 - 1 ..][0..4]));
     // An overlong form, which UTF-8 forbids (RFC 3629 §3), fails the long path too.
     text[long_len - 2] = 0xc0;
     text[long_len - 1] = 0x80;
-    try testing.expect(!is_utf8(text[long_len - constants.limits.utf8_vector_len_min ..], support.cpu_features));
+    try testing.expectError(error.InvalidUtf8, read_utf8(text[long_len - utf8.constants.short_len_max ..]));
 }
 
 test "defaults: +0.0 is default and -0.0 is not" {
@@ -213,18 +194,4 @@ test "defaults: +0.0 is default and -0.0 is not" {
     try testing.expect(!is_default(f64, -0.0));
     try testing.expect(is_default([]const u8, ""));
     try testing.expect(!is_default(i32, -1));
-}
-
-test "a short string is ASCII exactly when no octet sets the high bit, wherever that octet is" {
-    var text: [constants.limits.utf8_vector_len_min - 1]u8 = @splat(0x7f);
-    for (0..text.len + 1) |text_len| {
-        try testing.expect(is_ascii_short(text[0..text_len]));
-        for (0..text_len) |place| {
-            text[place] = 0x80;
-            try testing.expect(!is_ascii_short(text[0..text_len]));
-            text[place] = 0xff;
-            try testing.expect(!is_ascii_short(text[0..text_len]));
-            text[place] = 0x7f;
-        }
-    }
 }

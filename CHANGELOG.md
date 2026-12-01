@@ -20,6 +20,18 @@ change the public API, and the entry marks each change that does.
   nothing for the next request. A client call reads any response as its messages and one
   outcome, whole or in pieces ([decision 54](docs/decisions.md) as amended).
 
+### Changed
+
+- connect-zig checks UTF-8 with stdx's `utf8` module, and not with `std.unicode`: a protobuf
+  string, CEL's `size()` and `string(bytes)`, `bytes.pattern`, `format`'s `%s`, and a URI's
+  decoded octets.
+- **Breaking:** `protobuf.constants.limits.utf8_vector_len_min` and
+  `protovalidate.constants.utf8_sequence_len_max` are removed. stdx's
+  `utf8.constants.short_len_max` holds the length below which a string is checked without
+  vectors.
+- It builds on colibri at 2862eb2c, which pins stdx at 5403c9c2 with chapulin v0.11.0's TLS
+  sessions, and on Rotor at 02004e53.
+
 ### Fixed
 
 - protovalidate's CEL reads `[,]` and `{,}` as an empty list and an empty map, as the language

@@ -276,7 +276,7 @@ Three checks hold the cost:
 | --- | --- | --- |
 | callgrind stops at an illegal instruction. | valgrind runs no AVX-512, and a native build uses it. | The judge builds for x86-64-v3 (`-Dcpu=x86_64_v3`). |
 | The same tree timed 2x apart on two CI runs. | Shared runners share cores and caches. | Gate on instructions; compare times only within one job (decision 30). |
-| A short string decoded slower with stdx's vector UTF-8 check. | The vector loop's setup costs more than a short scalar walk. | The vector check starts at `constants.limits.utf8_vector_len_min`, 32 octets. |
+| A short string decoded slower with stdx's vector UTF-8 check. | The vector loop's setup costs more than a short scalar walk. | stdx's `utf8.is_valid` checks a string shorter than `utf8.constants.short_len_max`, 32 octets, by words and octets (stdx design §8 step 37). |
 | A long JSON string failed to decode in the benchmark. | The JSON token buffer was shorter than the string. | The benchmark's token buffer holds 16 KB; size it from the longest token a caller expects. |
 | Large binary decode took 5.4% more instructions when the benchmark gained four messages. | More instances of the generic decoder made LLVM call `decode.read_repeated` instead of inlining it. | A new benchmark message writes a new baseline in its own commit, before any change it measures. |
 | Small binary encode took 21% more instructions once `Writer.varint` was inlined whole. | The inlined loop made its callers too large for LLVM to inline in turn. | A fast path inlines its common case alone; the rest is a `noinline` function. |

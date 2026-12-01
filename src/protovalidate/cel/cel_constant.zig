@@ -8,6 +8,7 @@ const proto = @import("protobuf");
 const node_file = @import("cel_node.zig");
 const type_file = @import("cel_type.zig");
 const function = @import("cel_function.zig");
+const platform = @import("stdx").platform;
 const time_literal = @import("cel_time_literal.zig");
 const Node = node_file.Node;
 const Function = node_file.Function;
@@ -69,7 +70,8 @@ pub fn convert(comptime converter: Function, comptime operand: Constant) ?Consta
             if (comptime converter == .string and @TypeOf(value) != Bytes and @TypeOf(value) != []const u8) {
                 return .{ .string = time_literal.Text(value).value };
             }
-            const result = function.run(converter, R, .{value}) catch return null;
+            // The fold runs as the compiler runs, which detects no CPU: the check's 16 lanes.
+            const result = function.run(converter, R, .{value}, &comptime platform.CpuFeatures.none()) catch return null;
             return of_value(result);
         },
     }
@@ -109,4 +111,15 @@ test "a conversion of a constant is computed from the inside out" {
     try testing.expectEqual(@as(i64, 3), (try expect_constant("dyn(int(3.5))")).int);
     try testing.expectEqual(@as(i64, 2), (try expect_constant("dyn(2)")).int);
     try testing.expect(comptime value_of(parsed("int(this.a)")) == null);
+}
+
+/// A bytes literal's octets past stdx's short cutoff, twice its length, where its check takes its
+/// vector path as a rule runs.
+const long_octets = "ab" ** @import("stdx").unicode.utf8.constants.short_len_max;
+
+test "string() of a bytes literal folds only when its octets are UTF-8" {
+    try testing.expectEqualStrings("caf\u{e9}", (try expect_constant("string(b'caf\\xc3\\xa9')")).string);
+    try testing.expect(comptime value_of(parsed("string(b'caf\\xc3')")) == null);
+    try testing.expectEqualStrings(long_octets, (try expect_constant("string(b'" ++ long_octets ++ "')")).string);
+    try testing.expect(comptime value_of(parsed("string(b'" ++ long_octets ++ "\\xed\\xa0\\x80')")) == null);
 }

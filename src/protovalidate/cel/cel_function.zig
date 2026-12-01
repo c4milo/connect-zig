@@ -4,6 +4,8 @@
 //! the target as its first operand.
 const std = @import("std");
 const proto = @import("protobuf");
+const utf8 = @import("stdx").unicode.utf8;
+const platform = @import("stdx").platform;
 const constants = @import("../constants.zig");
 const type_file = @import("cel_type.zig");
 const library = @import("cel_library.zig");
@@ -77,15 +79,17 @@ fn same_types(comptime left: []const type, comptime right: []const type) bool {
     return true;
 }
 
-/// The result of `function` for `operands`, a tuple of the types `Result` took.
-pub fn run(comptime function: Function, comptime R: type, operands: anytype) Error!R {
+/// The result of `function` for `operands`, a tuple of the types `Result` took. `size` and
+/// `string` check UTF-8 at the widest vector `cpu_features` allow. A pointer, so a function that
+/// reads no features copies none.
+pub fn run(comptime function: Function, comptime R: type, operands: anytype, cpu_features: *const platform.CpuFeatures) Error!R {
     const first = operands[0];
     return switch (function) {
-        .size => size(first),
+        .size => size(first, cpu_features),
         .int => to_int(first),
         .uint => to_uint(first),
         .double => to_double(first),
-        .string => to_string(first),
+        .string => to_string(first, cpu_features),
         .bytes => .{ .octets = octets_of(first) },
         .bool => to_bool(first),
         .startsWith => std.mem.startsWith(u8, first, operands[1]),
@@ -121,16 +125,16 @@ fn octets_of(value: anytype) []const u8 {
 
 /// "size(string) -> int: string length" in code points, and "size(bytes)" in octets. A string
 /// that is not UTF-8 has no count of code points.
-fn size(value: anytype) Error!i64 {
+fn size(value: anytype, cpu_features: *const platform.CpuFeatures) Error!i64 {
     if (comptime @TypeOf(value) == Bytes) return @intCast(value.octets.len);
-    // An ASCII string has a code point for each octet. std's count reads a word at a time, and
-    // a string shorter than a word octet by octet through its decoder.
+    // An ASCII string has a code point for each octet. One shorter than a word is counted here,
+    // before the call into stdx, which checks the string and then counts its characters.
     if (value.len < @sizeOf(usize)) {
         for (value) |octet| {
             if (!std.ascii.isAscii(octet)) break;
         } else return @intCast(value.len);
     }
-    const count = std.unicode.utf8CountCodepoints(value) catch return error.Unevaluable;
+    const count = utf8.character_count(value, cpu_features.*) orelse return error.Unevaluable;
     return @intCast(count);
 }
 
@@ -204,11 +208,22 @@ fn to_double(value: anytype) Error!f64 {
     };
 }
 
-/// "string(bytes)": the octets, when they are UTF-8.
-fn to_string(value: anytype) Error![]const u8 {
+/// "string(bytes)": the octets, when they are UTF-8 (RFC 3629 §4).
+fn to_string(value: anytype, cpu_features: *const platform.CpuFeatures) Error![]const u8 {
     if (comptime @TypeOf(value) != Bytes) return value;
-    if (!std.unicode.utf8ValidateSlice(value.octets)) return error.Unevaluable;
+    if (!is_utf8(value.octets, cpu_features)) return error.Unevaluable;
     return value.octets;
+}
+
+/// Whether `octets` is UTF-8: stdx's check as a rule runs, and `utf8.Validator` an octet at a
+/// time as the compiler folds a literal, where the check's vector code cannot run.
+fn is_utf8(octets: []const u8, cpu_features: *const platform.CpuFeatures) bool {
+    if (!@inComptime()) return utf8.is_valid(octets, cpu_features.*);
+    var validator: utf8.Validator = .{};
+    for (octets) |octet| {
+        if (!validator.accept(octet)) return false;
+    }
+    return validator.between_characters();
 }
 
 /// "bool(string)": the words Go's strconv.ParseBool reads, as cel-go does.
@@ -226,8 +241,10 @@ fn to_bool(value: anytype) Error!bool {
 const testing = std.testing;
 const fuzz_input = @import("fuzz_input");
 
+const testing_cpu_features = platform.CpuFeatures.target();
+
 fn call(comptime function: Function, operands: anytype) Error!Result(function, &types_of(@TypeOf(operands))).? {
-    return run(function, comptime Result(function, &types_of(@TypeOf(operands))).?, operands);
+    return run(function, comptime Result(function, &types_of(@TypeOf(operands))).?, operands, &testing_cpu_features);
 }
 
 fn str(comptime literal: []const u8) []const u8 {

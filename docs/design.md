@@ -2649,6 +2649,35 @@ ran on Linux x86-64 with Zig 0.16.0.
     taken out of `known.txt`.
   - `zig build test` passed on x86-64 Linux: 146 steps and 715 tests.
 
+- **UTF-8 through stdx's `utf8` module, on colibri 2862eb2c** (decision 34 as amended; stdx
+  decision 86 as amended on 2026-12-01). connect-zig's library calls `std.unicode` no longer.
+  protobuf checks a string with `utf8.is_valid`, so stdx makes the split of short strings from
+  long ones, at `utf8.constants.short_len_max`. protovalidate counts CEL's `size()` with
+  `utf8.character_count`, checks `string(bytes)` and `bytes.pattern` with `utf8.is_valid`, reads
+  `format`'s `%s` with `utf8.character_len`, and checks a URI's decoded octets with
+  `utf8.Validator`. CEL's `run` takes the features by pointer, so a function that reads none
+  copies none. The constant folder runs as the compiler runs, where stdx's vector code cannot,
+  so `string(bytes)` checks a literal through `utf8.Validator` there. colibri 2862eb2c pins stdx
+  5403c9c2, which carries chapulin v0.11.0's TLS sessions, and Rotor 02004e53. No name of
+  connect-zig changes for them. Removed public names: `protobuf.constants.limits.utf8_vector_len_min`
+  and `protovalidate.constants.utf8_sequence_len_max`.
+  - `zig build test` passed on x86-64 Linux: 149 steps and 715 tests. The examples ran over h11, h2, and h3
+    on the new colibri.
+  - Mutations, 8, each `CAUGHT`. Against `zig build test-protobuf`: `read` with no check of a
+    string. Against `zig build test-protovalidate`: `size()` counting octets; `string()` taking
+    any octets as a rule runs; `string()` folding a cut character as UTF-8; `format`'s `%s`
+    taking one octet a character; a URI taking a character its end cuts; a URI taking any decoded
+    octet; and `bytes.pattern` running on octets that are not UTF-8. The fourth was first `NOT
+    CAUGHT`, so a test of folds of `string(bytes)` was added.
+  - `tools/perf_check.sh` fails at this pin. The strings message's binary decode takes 16.8% more
+    instructions, and four validation rows 2% to 5% more. stdx 5403c9c2 took a short string that
+    is not ASCII an octet at a time through `Validator`, and a call of `is_valid` that the
+    compiler left out of line copied the features. stdx 6f2526ec, its design §8 step 38, takes
+    such a string a character at a time through a table and inlines the call. On a stand-in
+    colibri that differs from 2862eb2c by its stdx pin alone, no operation passed 2%: the strings
+    decode took 0.65% more, and four validation rows 5% to 15% fewer. connect-zig moves to it
+    when colibri does.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

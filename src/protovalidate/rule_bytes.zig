@@ -1,6 +1,7 @@
 //! The rules of a bytes field: `const`, its length, `prefix`, `suffix`, `contains`, `in`,
 //! `not_in`, and the lengths of an IP address and of a UUID (validate.proto, BytesRules).
 const std = @import("std");
+const utf8 = @import("stdx").unicode.utf8;
 const pb = @import("buf_validate_validate");
 const constants = @import("constants.zig");
 const text = @import("text.zig");
@@ -60,7 +61,7 @@ fn check_len(comptime rules: pb.BytesRules, comptime site: Site, len: usize, wal
 /// Conversions"), so such a value is no violation: the rule cannot judge it.
 fn check_pattern(comptime rules: pb.BytesRules, comptime site: Site, value: []const u8, walk: *Walk, path: *const Path) Fault!void {
     if (comptime rules.pattern) |pattern| {
-        if (!std.unicode.utf8ValidateSlice(value)) return error.Unevaluable;
+        if (!utf8.is_valid(value, walk.options.cpu_features)) return error.Unevaluable;
         if (!pattern_file.matches(pattern, value, walk.options.cpu_features)) try walk_file.violate(walk, path, comptime broken(site, "pattern", "pattern", "must match regex pattern `" ++ pattern ++ "`"), site.for_key);
     }
 }

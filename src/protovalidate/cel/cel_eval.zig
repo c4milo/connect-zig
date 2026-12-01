@@ -198,7 +198,7 @@ inline fn eval_call(comptime call: Node.Call, comptime R: type, comptime scope: 
     var taken: Operands(operands, scope) = undefined;
     inline for (operands, 0..) |*operand, index| taken[index] = try eval(operand, scope, values, env);
     if (comptime operands.len == 1 and collection.is_size(call, @TypeOf(taken[0]))) return list_file.count(taken[0], env);
-    return function.run(call.function, R, taken);
+    return function.run(call.function, R, taken, env.cpu_features);
 }
 
 /// `duration` or `timestamp` of one operand: a literal, which the compiler read, a `T` as it

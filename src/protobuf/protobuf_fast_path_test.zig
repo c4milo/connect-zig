@@ -32,10 +32,10 @@ const sentinel: u8 = 0xaa;
 const room_past_len = 2;
 /// Room for the longest varint, its offset and the room past it.
 const write_buffer_len = varint_len_max + write_offsets_count + room_past_len;
-/// The vector cutoffs a UTF-8 sweep crosses: its text runs past twice the cutoff.
+/// The cutoffs of stdx's short check a UTF-8 sweep crosses: its text runs past twice the cutoff.
 const utf8_cutoffs_crossed = 2;
 /// The longest ASCII text a UTF-8 sweep places a letter in.
-const utf8_text_len_max = utf8_cutoffs_crossed * constants.limits.utf8_vector_len_min + 1;
+const utf8_text_len_max = utf8_cutoffs_crossed * @import("stdx").unicode.utf8.constants.short_len_max + 1;
 /// The longest letter of the UTF-8 grammar the sweep places, in octets.
 const utf8_letter_len_max = 4;
 /// The longest base64 text whose every form over the alphabet below the sweep reads.
@@ -209,8 +209,22 @@ const utf8_letters = [_][]const u8{
     "\xf4\x90\x80\x80", "\xe2\x82", "\xc2",
 };
 
+/// Whether `scalar.read` takes a string of `octets`, after its length of one octet. Every string
+/// of the sweeps fits that length.
+fn read_takes(octets: []const u8) bool {
+    var buffer: [utf8_text_len_max + utf8_letter_len_max + 1]u8 = undefined;
+    buffer[0] = @intCast(octets.len);
+    @memcpy(buffer[1..][0..octets.len], octets);
+    var reader: wire.Reader = .{ .bytes = buffer[0 .. octets.len + 1] };
+    _ = scalar.read(.string, []const u8, &reader, &support.cpu_features) catch |failure| {
+        std.debug.assert(failure == error.InvalidUtf8);
+        return false;
+    };
+    return true;
+}
+
 fn check_utf8(octets: []const u8) !void {
-    try testing.expectEqual(std.unicode.utf8ValidateSlice(octets), scalar.is_utf8(octets, support.cpu_features));
+    try testing.expectEqual(std.unicode.utf8ValidateSlice(octets), read_takes(octets));
 }
 
 test "a string is UTF-8 as the standard library judges it, on every input of one and two octets" {

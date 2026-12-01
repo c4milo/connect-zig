@@ -4,6 +4,7 @@
 //! The text is split as RFC 3986 Appendix B splits it, at the first "#", then the first "?",
 //! and each part is then checked against the rule of §3 that names it.
 const std = @import("std");
+const utf8 = @import("stdx").unicode.utf8;
 const octet_search = @import("octet_search.zig");
 const octet_class = @import("octet_class.zig");
 const constants = @import("constants.zig");
@@ -193,40 +194,21 @@ fn is_sub_delim(octet: u8) bool {
     return octet_class.has("!$&'()*+,;=", octet);
 }
 
-/// Whether `text`, whose pct-encoded octets are well formed, is UTF-8 once they are decoded.
-/// It decodes one octet at a time into a sequence of at most four, so it keeps no copy.
+/// Whether `text`, whose pct-encoded octets are well formed, is UTF-8 once they are decoded
+/// (RFC 3629 §4). It decodes one octet at a time into `utf8.Validator`, so it keeps no copy.
 fn decodes_to_utf8(text: []const u8) bool {
-    var sequence: Sequence = .{};
+    var validator: utf8.Validator = .{};
     var rest = text;
     for (0..text.len) |_| {
         if (rest.len == 0) break;
         const encoded = rest[0] == '%';
         const octet = if (encoded) std.fmt.parseInt(u8, rest[1..][0..constants.pct_encoded_digits], constants.hexadecimal_base) catch unreachable else rest[0];
         rest = rest[if (encoded) constants.pct_encoded_digits + 1 else 1..];
-        if (!sequence.take(octet)) return false;
+        if (!validator.accept(octet)) return false;
     }
-    // A sequence the text ends inside of is not whole.
-    return sequence.held == 0;
+    // A character the text ends inside of is not whole.
+    return validator.between_characters();
 }
-
-/// The octets of one UTF-8 sequence as they arrive.
-const Sequence = struct {
-    octets: [constants.utf8_sequence_len_max]u8 = @splat(0),
-    held: usize = 0,
-    wanted: usize = 0,
-
-    /// Takes the next octet. Returns false when it starts no sequence, or ends one that is not
-    /// well formed (RFC 3629 §3).
-    fn take(sequence: *Sequence, octet: u8) bool {
-        if (sequence.held == 0) sequence.wanted = std.unicode.utf8ByteSequenceLength(octet) catch return false;
-        sequence.octets[sequence.held] = octet;
-        sequence.held += 1;
-        if (sequence.held < sequence.wanted) return true;
-        _ = std.unicode.utf8Decode(sequence.octets[0..sequence.held]) catch return false;
-        sequence.held = 0;
-        return true;
-    }
-};
 
 const testing = std.testing;
 

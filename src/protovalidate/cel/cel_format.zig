@@ -3,6 +3,7 @@
 //! literal and the list a list literal, so the compiler reads the text once into pieces and
 //! types each value alone. The run writes the result into the room that `Env.text` gives.
 const std = @import("std");
+const utf8 = @import("stdx").unicode.utf8;
 const proto = @import("protobuf");
 const node_file = @import("cel_node.zig");
 const type_file = @import("cel_type.zig");
@@ -273,10 +274,7 @@ fn write_valid_utf8(octets: []const u8, env: *Env) Error!void {
 /// The octets of the UTF-8 sequence that starts `octets`, or null when none starts it (RFC
 /// 3629 §3).
 fn sequence_len(octets: []const u8) ?usize {
-    const len = std.unicode.utf8ByteSequenceLength(octets[0]) catch return null;
-    if (len > octets.len) return null;
-    _ = std.unicode.utf8Decode(octets[0..len]) catch return null;
-    return len;
+    return utf8.character_len(octets);
 }
 
 /// `x` and `X`: an int or a uint "in base 16 with no insignificant digits. If the value was

@@ -9,8 +9,8 @@
         // stdx's `crypto`, whose context the client's TLS value holds (colibri decision 175). The
         // commit and hash connect-zig pins, so Zig gives both requests one package.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#fdfbb709feeb2c558c5d21b6d6a3c7217b42bf50",
-            .hash = "stdx-0.4.0-BD60tvuUXQBuq35OosQAVuvK1bsLnFksAkqhCpMeWw9H",
+            .url = "git+https://github.com/c4milo/stdx#5403c9c2032710b2fde4d2c4426a2d3e97a89fc4",
+            .hash = "stdx-0.4.0-BD60tum0XwAjTJazkeoJYVCRcfs_GC5LZqtu7Sw13Y1o",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "buf.gen.yaml", "check.sh", "proto", "gen", "src" },

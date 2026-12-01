@@ -57,10 +57,8 @@ pub const dec_octet_digits_max = 3;
 pub const ipv6_groups = 8;
 pub const h16_digits_max = 4;
 pub const prefix_len_digits_max = 3;
-/// The hexadecimal digits of a pct-encoded octet, after its "%" (RFC 3986 §2.1), and the most
-/// octets of one UTF-8 sequence (RFC 3629 §3).
+/// The hexadecimal digits of a pct-encoded octet, after its "%" (RFC 3986 §2.1).
 pub const pct_encoded_digits = 2;
-pub const utf8_sequence_len_max = 4;
 /// CEL: the letters before a string literal's quote, at most: "r" and "b" (CEL language
 /// definition, "Syntax"), and the octets an escape takes at least: its backslash and one more.
 pub const cel_string_prefix_len_max = 2;
