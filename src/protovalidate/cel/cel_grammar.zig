@@ -256,6 +256,11 @@ const LastComma = enum { last_comma, no_last_comma };
 fn entries(comptime B: type, p: *Reader(B)) Error!B.Arguments {
     var parts = p.builder.arguments();
     if (take(B, p, .close_brace)) return parts;
+    // CEL language definition, "Syntax": "[MapInits] [',']" takes a comma with no entry before it.
+    if (take(B, p, .comma)) {
+        try expect(B, p, .close_brace);
+        return parts;
+    }
     // Each turn passes an entry, so the text's length bounds the turns.
     for (0..p.tokens.text.len) |_| {
         p.builder.add(&parts, try expression(B, p));
@@ -272,6 +277,12 @@ fn entries(comptime B: type, p: *Reader(B)) Error!B.Arguments {
 fn list(comptime B: type, p: *Reader(B), close: Mark, last: LastComma) Error!B.Arguments {
     var arguments = p.builder.arguments();
     if (take(B, p, close)) return arguments;
+    // CEL language definition, "Syntax": "[ExprList] [',']" takes a comma with no expression
+    // before it.
+    if (last == .last_comma and take(B, p, .comma)) {
+        try expect(B, p, close);
+        return arguments;
+    }
     // Each turn passes an expression, so the text's length bounds the turns.
     for (0..p.tokens.text.len) |_| {
         p.builder.add(&arguments, try expression(B, p));

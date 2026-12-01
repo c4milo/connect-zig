@@ -33,6 +33,8 @@ fn add_replay(b: *std.Build, graph: Graph) void {
         .root_source_file = b.path("src/protovalidate/cel_reader.zig"),
         .target = graph.target,
         .optimize = graph.optimize,
+        // stdx's `unicode.utf8`, which the literals' escapes read.
+        .imports = &.{.{ .name = "stdx", .module = graph.stdx }},
     });
     const exe = b.addExecutable(.{ .name = "cel-vectors-replay", .root_module = b.createModule(.{
         .root_source_file = b.path("tools/cel_vectors/replay.zig"),

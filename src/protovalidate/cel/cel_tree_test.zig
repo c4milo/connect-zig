@@ -109,7 +109,7 @@ const corpus = [_][]const u8{
     "[1, 0x1f, 2u, 1.5, .5, 2e3, 1E-3, true, false, null]",
     "['it\\'s', b'\\xff\\000', r'\\d', br'\\x', \"q'q\", '\\u00e9\\U0001f600']",
     "'''many\nlines''' + \"\"\"more\"\"\"",
-    // A surrogate is no character, and reads as U+FFFD.
+    // A surrogate is no character, and the grammar refuses it.
     "'\\ud800' == '\\x41\\101\\u0041'",
     "duration('10s') >= this",
     "this.matches('^[a-z]+$') // a comment",

@@ -59,10 +59,14 @@ def hexValue (b : UInt8) : Nat :=
 def numberOf (base : Nat) (digits : Octets) : Nat :=
   digits.foldl (fun n b => n * base + hexValue b) 0
 
-/-- The UTF-8 octets of a code point. A code point that is no Unicode scalar value, a
-surrogate or one past U+10FFFF, is written as U+FFFD. -/
+/-- Whether a code point is a Unicode scalar value: no surrogate, and not past U+10FFFF. The
+definition makes an escape of any other code point "syntactically invalid" ("String and Bytes
+Values"). -/
+def isScalar (c : Nat) : Bool :=
+  c < 0xd800 || (0xdfff < c && c ≤ 0x10ffff)
+
+/-- The UTF-8 octets of a Unicode scalar value. -/
 def utf8 (c : Nat) : Octets :=
-  let c := if (0xd800 ≤ c && c ≤ 0xdfff) || c > 0x10ffff then 0xfffd else c
   let tail (n : Nat) : UInt8 := UInt8.ofNat (0x80 + n % 64)
   if c < 0x80 then [UInt8.ofNat c]
   else if c < 0x800 then [UInt8.ofNat (0xc0 + c / 64), tail c]
@@ -91,12 +95,13 @@ def escape (ofBytes : Bool) : Octets → Option (Octets × Octets)
     else if x == 0x75 then
       match b :: r with
       | b :: c :: d :: r' =>
-        if !ofBytes && isHex a && isHex b && isHex c && isHex d then some (utf8 (numberOf 16 [a, b, c, d]), r')
+        let n := numberOf 16 [a, b, c, d]
+        if !ofBytes && isHex a && isHex b && isHex c && isHex d && isScalar n then some (utf8 n, r')
         else none
       | _ => none
     else if x == 0x55 then
       let digits := (a :: b :: r).take 8
-      if !ofBytes && digits.length == 8 && digits.all isHex then
+      if !ofBytes && digits.length == 8 && digits.all isHex && isScalar (numberOf 16 digits) then
         some (utf8 (numberOf 16 digits), (a :: b :: r).drop 8)
       else none
     else if 0x30 ≤ x && x ≤ 0x33 && 0x30 ≤ a && a ≤ 0x37 && 0x30 ≤ b && b ≤ 0x37 then

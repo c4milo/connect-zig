@@ -203,9 +203,10 @@ test "a member is a selection, a call with its arguments, or an index" {
     try testing.expectEqualStrings("(this in [1, 2u, 3.5e0])", comptime shown("this in [1, 2u, 3.5]"));
     try testing.expectEqualStrings("[]", comptime shown("[]"));
     // "Primary = ... | '[' [ExprList] [','] ']'": a list literal takes a comma after its last
-    // element, and a call's arguments take none.
+    // element, or a comma alone, and a call's arguments take none.
     try testing.expectEqualStrings("[1, 2]", comptime shown("[1, 2,]"));
-    try testing.expectEqualStrings("problem: unexpected `,`", comptime shown("[,]"));
+    try testing.expectEqualStrings("[]", comptime shown("[,]"));
+    try testing.expectEqualStrings("problem: expected `]` before `,`", comptime shown("[,,]"));
     try testing.expectEqualStrings("problem: unexpected `,`", comptime shown("[1,,]"));
     try testing.expectEqualStrings("problem: unexpected `)`", comptime shown("f(1,)"));
     // A reserved word names a function called on a target and a field, and no other thing.
@@ -242,7 +243,8 @@ test "a wrong expression gives its problem" {
     try testing.expectEqualStrings("problem: expected a name after `.`, before `1`", comptime shown("a. 1"));
     try testing.expectEqualStrings("problem: expected `:` before `}`", comptime shown("{a}"));
     try testing.expectEqualStrings("problem: expected `,` before `c`", comptime shown("{a: b c: d}"));
-    try testing.expectEqualStrings("problem: unexpected `,`", comptime shown("{,}"));
+    try testing.expectEqualStrings("{}", comptime shown("{,}"));
+    try testing.expectEqualStrings("problem: expected `}` before `,`", comptime shown("{,,}"));
     try testing.expectEqualStrings("problem: unexpected `{`", comptime shown("a{b: c}"));
     try testing.expectEqualStrings("problem: unexpected `in`", comptime shown("in"));
     // "IDENT ::= SELECTOR - RESERVED" and "SELECTOR ::= ... - KEYWORD".

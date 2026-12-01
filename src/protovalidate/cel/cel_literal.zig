@@ -2,6 +2,8 @@
 //! each escape sequence read (CEL language definition, "Syntax" and "String and Bytes Values").
 const std = @import("std");
 const constants = @import("../constants.zig");
+// RFC 3629's UTF-8: the bounds of a Unicode scalar value, and its encoding.
+const utf8 = @import("stdx").unicode.utf8;
 const token_file = @import("cel_token.zig");
 
 pub const Error = error{Literal};
@@ -72,17 +74,29 @@ fn read_escape(rest: []const u8, octets: bool) Error!Escape {
     return switch (rest[1]) {
         'x', 'X' => numbered(rest, constants.cel_escape_len_min, constants.pct_encoded_digits, constants.hexadecimal_base),
         // "\u" and "\U" state a code point, which a bytes literal does not hold.
-        'u' => if (octets) error.Literal else numbered(rest, constants.cel_escape_len_min, constants.cel_escape_u_digits, constants.hexadecimal_base),
-        'U' => if (octets) error.Literal else numbered(rest, constants.cel_escape_len_min, constants.cel_escape_long_u_digits, constants.hexadecimal_base),
+        'u' => if (octets) error.Literal else scalar(try numbered(rest, constants.cel_escape_len_min, constants.cel_escape_u_digits, constants.hexadecimal_base)),
+        'U' => if (octets) error.Literal else scalar(try numbered(rest, constants.cel_escape_len_min, constants.cel_escape_long_u_digits, constants.hexadecimal_base)),
         '0'...'3' => numbered(rest, 1, constants.cel_escape_octal_digits, constants.octal_base),
         else => error.Literal,
     };
 }
 
+/// `escape`, when it states a Unicode scalar value. CEL language definition, "String and Bytes
+/// Values": an invalid code point, and a UTF-16 surrogate, are syntactically invalid.
+fn scalar(escape: Escape) Error!Escape {
+    const surrogate = escape.value >= utf8.constants.surrogate_min and escape.value <= utf8.constants.surrogate_max;
+    if (surrogate or escape.value > utf8.constants.code_point_max) return error.Literal;
+    return escape;
+}
+
 /// An escape of `digits` digits in `base`, which start `skip` octets into `rest`.
 fn numbered(rest: []const u8, skip: usize, digits: usize, base: u8) Error!Escape {
     if (rest.len < skip + digits) return error.Literal;
-    const value = std.fmt.parseInt(u21, rest[skip..][0..digits], base) catch return error.Literal;
+    const text = rest[skip..][0..digits];
+    // CEL language definition, "String and Bytes Values": an escape's digits are digits alone.
+    // `parseInt` would take a sign and a "_" between two of them too.
+    for (text) |digit| _ = std.fmt.charToDigit(digit, base) catch return error.Literal;
+    const value = std.fmt.parseInt(u21, text, base) catch return error.Literal;
     return .{ .len = skip + digits, .value = value, .numbered = true };
 }
 
@@ -91,9 +105,11 @@ fn write_escape(escape: Escape, octets: bool, out: []u8) usize {
         out[0] = @truncate(escape.value);
         return 1;
     }
-    if (std.unicode.utf8Encode(escape.value, out)) |len| return len else |_| {}
-    // A code point no UTF-8 holds, such as a surrogate, reads as U+FFFD.
-    return std.unicode.utf8Encode(std.unicode.replacement_character, out) catch unreachable;
+    // `scalar` refused each code point that UTF-8 holds no encoding of, and "\x" and an octal
+    // escape state one below U+0100.
+    const len = utf8.encoded_len(escape.value);
+    utf8.encode(escape.value, out[0..len]);
+    return len;
 }
 
 const testing = std.testing;
@@ -142,4 +158,18 @@ test "a bytes literal's numbered escape is one octet, and a raw literal keeps it
     for ([_][]const u8{ "'\\q'", "'\\x4'", "'\\u12'", "b'\\u0041'", "'\\'", "'\\8'", "'\\xzz'" }) |text| {
         try testing.expectError(error.Literal, unescape(text, &buffer));
     }
+}
+
+test "an escape's digits are digits alone, and a code point is a Unicode scalar value" {
+    var buffer: [constants.refusal_message_len_max]u8 = undefined;
+    // `parseInt` takes a sign and a "_" between two digits, which no escape holds.
+    for ([_][]const u8{ "'\\x+1'", "'\\u+041'", "'\\u0_41'", "'\\3_7'", "b'\\x-1'", "'\\U+0001f60'" }) |text| {
+        try testing.expectError(error.Literal, unescape(text, &buffer));
+    }
+    // The surrogates and the code points past U+10FFFF are syntactically invalid; the scalar
+    // values beside them are not.
+    for ([_][]const u8{ "'\\ud800'", "'\\uDFFF'", "'\\U0000d800'", "'\\U00110000'", "'\\Uffffffff'" }) |text| {
+        try testing.expectError(error.Literal, unescape(text, &buffer));
+    }
+    try expect_octets("\u{d7ff}\u{e000}\u{10ffff}", "'\\ud7ff\\ue000\\U0010ffff'");
 }

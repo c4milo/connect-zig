@@ -365,11 +365,13 @@ def primary : Nat → List Token → Read
     | _ => none
 
 /-- `[ExprList]` and the bracket `close` after it. A list literal takes a comma after its last
-element ("'[' [ExprList] [','] ']'"), and a call's arguments take none. -/
+element, or a comma alone ("'[' [ExprList] [','] ']'"), and a call's arguments take none. -/
 def exprList : Nat → Bool → String → List Token → Option (List Expr × List Token)
   | 0, _, _, _ => none
   | fuel + 1, lastComma, close, ts =>
     match ts with
+    | .mark "," :: .mark m :: ts' =>
+      if lastComma && m == close then some ([], ts') else exprListRest fuel lastComma close [] ts
     | .mark m :: ts' => if m == close then some ([], ts') else exprListRest fuel lastComma close [] ts
     | _ => exprListRest fuel lastComma close [] ts
 
@@ -386,12 +388,13 @@ def exprListRest : Nat → Bool → String → List Expr → List Token → Opti
     | .mark m :: ts => if m == close then pure ((element :: done).reverse, ts) else none
     | _ => none
 
-/-- `[MapInits]` and the "}" after it. A map literal takes a comma after its last entry
-("'{' [MapInits] [','] '}'"). -/
+/-- `[MapInits]` and the "}" after it. A map literal takes a comma after its last entry, or a
+comma alone ("'{' [MapInits] [','] '}'"). -/
 def mapInits : Nat → List Token → Option (List (Expr × Expr) × List Token)
   | 0, _ => none
   | fuel + 1, ts =>
     match ts with
+    | .mark "," :: .mark "}" :: ts' => some ([], ts')
     | .mark "}" :: ts' => some ([], ts')
     | _ => mapInitsRest fuel [] ts
 
