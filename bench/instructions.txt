@@ -1,10 +1,10 @@
 # Instructions of one run of each benchmark operation, x86-64-v3, from tools/perf_check.sh.
-decode and validate medium invalid|6263
-decode and validate medium valid|6941
-decode and validate rules invalid|2291
-decode and validate rules valid|2329
-decode and validate small invalid|796
-decode and validate small valid|706
+decode and validate medium invalid|6273
+decode and validate medium valid|6596
+decode and validate rules invalid|2173
+decode and validate rules valid|2332
+decode and validate small invalid|797
+decode and validate small valid|708
 deep JSON decode+walk|61992
 deep JSON decode|48513
 deep JSON encode|23876
@@ -17,37 +17,37 @@ large JSON encode|3171391
 large binary decode+walk|1126450
 large binary decode|798471
 large binary encode|706570
-medium Connect unary call|28278
-medium JSON decode+walk|51437
-medium JSON decode|48102
+medium Connect unary call|28285
+medium JSON decode+walk|51447
+medium JSON decode|48112
 medium JSON encode|34230
 medium binary decode+walk|15365
-medium binary decode|16948
+medium binary decode|16953
 medium binary encode|9194
-medium gRPC unary call|28757
+medium gRPC unary call|28764
 packed JSON decode+walk|69388
 packed JSON decode|68244
 packed JSON encode|57598
 packed binary decode+walk|7988
 packed binary decode|6819
 packed binary encode|8186
-small Connect unary call, 16 routes|4249
-small Connect unary call, 256 routes|4452
-small Connect unary call|4202
+small Connect unary call, 16 routes|4261
+small Connect unary call, 256 routes|4464
+small Connect unary call|4214
 small JSON decode+walk|2676
 small JSON decode|2685
 small JSON encode|1320
 small binary decode+walk|537
 small binary decode|532
 small binary encode|218
-small gRPC unary call, 16 routes|4757
-small gRPC unary call, 256 routes|4958
-small gRPC unary call|4710
+small gRPC unary call, 16 routes|4769
+small gRPC unary call, 256 routes|4970
+small gRPC unary call|4722
 strings JSON decode+walk|5817
 strings JSON decode|5848
 strings JSON encode|3432
-strings binary decode+walk|2161
-strings binary decode|2152
+strings binary decode+walk|2175
+strings binary decode|2166
 strings binary encode|652
 tree JSON decode+walk|166108
 tree JSON decode|90662
@@ -55,10 +55,10 @@ tree JSON encode|47880
 tree binary decode+walk|75825
 tree binary decode|41575
 tree binary encode|43336
-validate medium invalid|3509
-validate medium valid|3516
-validate rules invalid|813
-validate rules valid|560
+validate medium invalid|3507
+validate medium valid|3152
+validate rules invalid|691
+validate rules valid|557
 validate small invalid|546
 validate small valid|354
 varints JSON decode+walk|9373

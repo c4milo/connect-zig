@@ -31,12 +31,24 @@ const flood_notes = 40;
 /// end exactly at the end of the memory, whatever octets the head took.
 const flood_first_len_max = 8;
 
-test "colibri decision 179: a route opens its h2 stream's window to the whole body at the head" {
-    // connect-zig's routes name no `.request_body_max`, so colibri widens the window to all the
-    // bytes the client sends, and a client stream does not wait for credit every 64 KiB.
+test "colibri decision 184: a stream's h2 window opens to the whole body once its route reads" {
+    // connect-zig's routes name no `.request_body_max`. A client stream's route reads each note
+    // as it arrives, so once its `on_data` reads a byte colibri widens the window to all the bytes
+    // the client sends, and the stream does not wait for credit every 64 KiB. At the head it has
+    // no more than a route that keeps its body (colibri decision 184, amending decision 179).
     var fixture: Fixture = .{ .engine = .{} };
     fixture.open("/test.Svc/Chat", "application/grpc+proto");
+    try testing.expectEqual(@as(?u64, null), fixture.engine.expected_body_len);
+    fixture.send("0", false);
     try testing.expectEqual(@as(?u64, std.math.maxInt(u64)), fixture.engine.expected_body_len);
+}
+
+test "colibri decision 184: a request the route keeps whole never opens the h2 window wide" {
+    // A server stream's request is one message, which the route keeps until the body ends, so
+    // a client cannot send past what the router holds before its answer.
+    var fixture: Fixture = .{ .engine = .{} };
+    fixture.call("/test.Svc/Count", "application/grpc+proto", notes_long, true);
+    try testing.expect(fixture.engine.expected_body_len != std.math.maxInt(u64));
 }
 
 test "decision 33: a gRPC server stream many times response_bytes goes out whole and in order" {

@@ -29,7 +29,12 @@ change the public API, and the entry marks each change that does.
   `protovalidate.constants.utf8_sequence_len_max` are removed. stdx's
   `utf8.constants.short_len_max` holds the length below which a string is checked without
   vectors.
-- It builds on colibri at 2862eb2c, which pins stdx at 5403c9c2 with chapulin v0.11.0's TLS
+- A unary method and a server stream open no wide h2 window for their request, which the route
+  keeps whole: a client can send no more than the router's `request_body_bytes` before its
+  answer. A client stream's window still opens to every byte, once the route reads a note
+  (colibri decision 184).
+- Validating a message with CEL rules over strings takes up to 15% fewer instructions.
+- It builds on colibri at ba9652bb, which pins stdx at 6f2526ec with chapulin v0.11.0's TLS
   sessions, and on Rotor at 02004e53.
 
 ### Fixed

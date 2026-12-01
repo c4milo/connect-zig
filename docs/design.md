@@ -2678,6 +2678,25 @@ ran on Linux x86-64 with Zig 0.16.0.
     decode took 0.65% more, and four validation rows 5% to 15% fewer. connect-zig moves to it
     when colibri does.
 
+- **colibri ba9652bb, stdx 6f2526ec, and colibri decision 184** (decision 34 as amended). colibri
+  ba9652bb pins stdx 6f2526ec, which checks a short UTF-8 slice through a table of first octets
+  (stdx design §8 step 38). It also carries colibri's decision 184, which amends decision 179: a
+  stream route with `on_data` gets, at its head, the window that a function route gets, and its
+  whole bound once `on_data` reads a byte. A client stream's route reads each note as it arrives,
+  so its window still opens to every byte the client sends. A unary method's route and a server
+  stream's keep the request whole, so a client can send no more than the router's
+  `request_body_bytes` before its answer. No public name changes.
+  - `zig build test` passed on x86-64 Linux: 149 steps and 716 tests. The test of decision 179's window at
+    the head became two: a chat's window opens once its route reads a note, and a server
+    stream's request never opens it wide.
+  - Mutations, 2, each `CAUGHT` against `zig build test-connect-colibri`: the stand-in engine
+    records no window, and each route bounds its body at 1 KiB. The second first failed to
+    compile, which proves nothing, and was written again with its return type.
+  - `tools/perf_check.sh` passed, and `--write` recorded its counts as the baseline. The strings
+    message's binary decode takes 0.65% more instructions than before the step above, the routed
+    calls 0.25% to 0.29% more, from colibri's router, and four validation rows 5% to 15% fewer.
+  - `tools/conformance_check.sh` passed: the server's 3,714 cases and the client's 10,711.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
