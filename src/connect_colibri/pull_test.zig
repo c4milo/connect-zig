@@ -31,6 +31,14 @@ const flood_notes = 40;
 /// end exactly at the end of the memory, whatever octets the head took.
 const flood_first_len_max = 8;
 
+test "colibri decision 179: a route opens its h2 stream's window to the whole body at the head" {
+    // connect-zig's routes name no `.request_body_max`, so colibri widens the window to all the
+    // bytes the client sends, and a client stream does not wait for credit every 64 KiB.
+    var fixture: Fixture = .{ .engine = .{} };
+    fixture.open("/test.Svc/Chat", "application/grpc+proto");
+    try testing.expectEqual(@as(?u64, std.math.maxInt(u64)), fixture.engine.expected_body_len);
+}
+
 test "decision 33: a gRPC server stream many times response_bytes goes out whole and in order" {
     var fixture: Fixture = .{ .engine = .{} };
     fixture.call("/test.Svc/Count", "application/grpc+proto", notes_long, true);

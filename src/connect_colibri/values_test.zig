@@ -130,6 +130,9 @@ const Engine = struct {
         engine.ended[slot_of(id)] = true;
     }
 
+    /// The router opens an h2 stream's window here (colibri decision 179). This engine has none.
+    pub fn expect_body(_: *Engine, _: server.RequestId, _: u64) void {}
+
     pub fn set_user_data(engine: *Engine, id: server.RequestId, user_data: usize) error{RequestUnknown}!void {
         engine.user_data[slot_of(id)] = user_data;
     }

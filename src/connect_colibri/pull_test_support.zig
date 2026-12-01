@@ -210,6 +210,8 @@ pub const Engine = struct {
     status_len: usize = 0,
     message_octets: [field_len_max]u8 = undefined,
     message_len: usize = 0,
+    /// The bytes of the request's body that the router told the engine to take, or null.
+    expected_body_len: ?u64 = null,
 
     pub fn respond(engine: *Engine, _: server.RequestId, response: server.ResponseHeader) server.SendError!void {
         engine.heads += 1;
@@ -260,6 +262,11 @@ pub const Engine = struct {
 
     pub fn cancel(engine: *Engine, _: server.RequestId) void {
         engine.cancelled += 1;
+    }
+
+    /// Records the bytes the router opens the stream's window to (colibri decision 179).
+    pub fn expect_body(engine: *Engine, _: server.RequestId, len: u64) void {
+        engine.expected_body_len = len;
     }
 
     pub fn held_len(engine: *Engine, _: server.RequestId) usize {

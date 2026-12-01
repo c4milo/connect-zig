@@ -184,6 +184,9 @@ const Engine = struct {
 
     pub fn cancel(_: *Engine, _: server.RequestId) void {}
 
+    /// The router opens an h2 stream's window here (colibri decision 179). This engine has none.
+    pub fn expect_body(_: *Engine, _: server.RequestId, _: u64) void {}
+
     pub fn held_len(_: *Engine, _: server.RequestId) usize {
         return 0;
     }
