@@ -166,30 +166,31 @@ fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, fail
 
 The routes share one context, your `App`. It holds your program's state, and the CPU features
 your program detected: each route reads and writes its messages with them. An `App` with no
-field `cpu_features` stops the build.
+field `cpu_features` stops the build. ELIZA's `App` holds the CPU features and its service's
+room:
 
 ```zig
-const CpuFeatures = @import("connect_zig").CpuFeatures;
-
-/// What every route reads: your program's state, and the CPU features it detected as it started.
-const App = struct {
+/// What the routes read: ELIZA's room.
+pub const App = struct {
+    /// The CPU features the routes read and write each message with, stdx's type. The program
+    /// detects them once, as it starts.
     cpu_features: CpuFeatures,
+    eliza: service.Room = .{},
 };
 ```
 
 Each generated service has a `Routes` function. It lists every method as a route of colibri's
 `server.Router`, with the handler of the same name. A unary method with no side effects is a GET
-too, and a method with no handler fails to compile. One route answers every protocol and codec:
+too, and a method with no handler fails to compile. One route answers every protocol and codec.
+`message_bytes` is the longest message a method reads or writes:
 
 ```zig
-/// The longest message a method reads or writes.
-const route_options: rpc.RouteOptions = .{ .message_bytes = 4096 };
+const route_options: rpc.RouteOptions = .{ .message_bytes = constants.message_bytes };
 
-pub const Router = server.Router(App, .{
+const Router = server.Router(App, .{
     .error_handler = on_error,
-    .routes = Service.Routes(rpc, App, @This(), route_options).routes ++
-        rpc.Refusals(App, Service.say).routes,
-}, .{ .requests = 8, .request_body_bytes = 8192, .response_buffer_bytes = 8192, .request_header_bytes = 0 });
+    .routes = Service.Routes(rpc, App, @This(), route_options).routes,
+}, .{ .requests = constants.requests, .request_body_bytes = constants.body_bytes, .response_buffer_bytes = constants.response_bytes, .request_header_bytes = 0 });
 ```
 
 The router holds the memory of each call it answers at once, and gives no size a default:
@@ -207,34 +208,64 @@ answered, but each read of such a list parses it again: give your context a fiel
 Each call also holds two buffers of `message_bytes` for its reply. A method whose replies are
 short sets `reply_bytes` to the longest it writes, and each call then holds that instead.
 `rpc.Refusals` answers 405 with an Allow header to a method Connect does not serve, such as
-DELETE, as connect-go does. To give methods options of their own, list each route by hand with
-`rpc.post(App, Service.say, say, options)` and `rpc.get`.
-
-`colibri.Server` serves the router on Rotor. A program allocates what it holds once, at the
-start:
+DELETE, as connect-go does. ELIZA's table adds its routes after the service's:
 
 ```zig
-const Server = colibri.Server(.{ .tcp_connections = 64, .quic_connections = 8 }, .private);
+/// ELIZA's routes. A method Connect does not serve gets 405, on every path of the table.
+pub const Router = server.Router(App, .{
+    .error_handler = on_error,
+    .routes = service.Service(App).routes ++ rpc.Refusals(App, eliza.ElizaService.say).routes,
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
+```
+
+To give methods options of their own, list each route by hand with
+`rpc.post(App, Service.say, say, options)` and `rpc.get`.
+
+`colibri.Server` serves the router on Rotor. A program declares what it holds:
+
+```zig
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+
+/// All the program holds, which `main` allocates once before the first call (decision 42).
 const State = struct {
     http_server: Server,
     router: Router,
     app: App,
-    tls_buffer: [server.Config.tls_buffer_len(64)]u8,
+    chain_pem: [constants.pem_len_max]u8,
+    key_pem: [constants.pem_len_max]u8,
+    /// The TLS session of each TCP connection: about 132 KB each (colibri decisions 167 and 176).
+    tls_buffer: [server.Config.tls_buffer_len(constants.tcp_connections)]u8,
 };
+```
 
+It allocates the `State` once, at the start, and starts the router and the `App`:
+
+```zig
+// Not `create`, which fills all of State with the undefined pattern and so makes
+// each of its pages resident at the start (decision 48).
 const state_memory = init.arena.allocator().rawAlloc(@sizeOf(State), .of(State), @returnAddress()) orelse
     return error.OutOfMemory;
 const state: *State = @ptrCast(@alignCast(state_memory));
 state.router.init();
-// The routes read and write each message with the CPU features the program detects here, once.
+// The program detects the CPU's features once, as it starts.
 state.app = .{ .cpu_features = .detect() };
+```
+
+Then it reads its certificate chain and key into `chain_pem` and `key_pem`, and serves:
+
+```zig
+// The Unix time when the server starts, which its TLS session tickets carry.
+const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
 try state.http_server.init(&.{
-    .port = 8443,
-    .identity = .{ .chain = chain_pem, .key = key_pem },
+    .port = port,
+    .identity = .{ .chain = chain, .key = key },
+    // No `crypto`: the server makes its `stdx.crypto` context of `engine.cpu_features` and the
+    // system's entropy (colibri decision 175).
     .unix_seconds = unix_seconds,
     .engine = .{ .tls_buffer = &state.tls_buffer, .cpu_features = state.app.cpu_features },
 }, &state.router, &state.app);
 defer state.http_server.deinit();
+std.debug.print("listening on port {d}\n", .{state.http_server.port()});
 try state.http_server.run();
 ```
 
@@ -247,10 +278,10 @@ the program first writes it, and the sink starts in 6 MiB ([decision 48](decisio
 default value, which the program's image then holds: in the OTLP sink of the benchmarks, 155 MB.
 
 It serves h11 and h2 over TLS on a TCP socket, and h3 on the UDP socket of the same port.
-`chain_pem` and `key_pem` are your certificate chain and its key, as PEM text. The server makes
-its TLS sessions' `stdx.crypto` context of the engine's CPU features and the system's entropy;
-`.crypto` gives it one of your own (colibri decision 175). `tls_buffer` holds the TLS session of each TCP connection over
-TLS, about 83 KB each, for as many connections as it serves at once. With no `identity`, it serves
+`chain` and `key` are your certificate chain and its key, as PEM text. The server makes its TLS
+sessions' `stdx.crypto` context of the engine's CPU features and the system's entropy; `.crypto`
+gives it one of your own (colibri decision 175). `tls_buffer` holds the TLS session of each TCP
+connection over TLS, about 132 KB each, for as many connections as it serves at once. With no `identity`, it serves
 h11 and h2 in cleartext and no h3, and needs no `tls_buffer`.
 
 `.engine` states the CPU features a second time, and has no default for them: colibri's engine
@@ -270,34 +301,73 @@ its `App`:
 state.client = .{ .cpu_features = state.app.cpu_features };
 ```
 
-A client call is a `connect_colibri.ClientCall(method, .{})`. It takes the client first, writes
-a request for colibri's `client.ConnectionPool`, and reads the response the pool fills in:
+A client call is a `connect_colibri.ClientCall(method, .{})`:
 
 ```zig
-try say.init(&state.client, {}, &.{ .protocol = .grpc }, &.{.{ .sentence = "I feel tired" }}, &buffers);
-_ = try pool.request(&say.request, &say.response);
-// Once the pool reports the call finished:
-var response = say.read(storage);
-const answer = try response.next(eliza.SayResponse);
-if (response.failure) |failure| std.debug.print("{s}\n", .{failure.message});
+const GreetCall = rpc.ClientCall(Service.greet, .{});
 ```
 
-`.protocol` picks Connect (the default), gRPC, or gRPC-Web, and the rest of the call stays the same.
-On Rotor, `colibri.Client(.{}, .private)` holds the pool. Over TLS, the pool's configuration
+Its `init` takes the client first, then a context, the call's options, the request messages, and
+the buffers of your program. It writes a request for colibri's `client.ConnectionPool`:
+
+```zig
+try self.call.init(shared, {}, options, &.{.{ .name = name }}, &buffers);
+```
+
+The options' `.protocol` picks Connect (the default), gRPC, or gRPC-Web, and the rest of the call
+stays the same. On Rotor, `colibri.Client(.{}, .private)` holds the pool. The quickstart's
+`running` is one, and it sends a call in Connect and a call in gRPC:
+
+```zig
+try state.greet_connect.init(&state.client, &.{});
+try state.greet_grpc.init(&state.client, &.{ .protocol = .grpc });
+_ = try running.request(&state.greet_connect.call.request, &state.greet_connect.call.response);
+_ = try running.request(&state.greet_grpc.call.request, &state.greet_grpc.call.response);
+try running.run();
+```
+
+Once the pool reports a call finished, the call reads the response the pool filled in. A failed
+call holds its error in `response.failure`:
+
+```zig
+var response = greet.call.read(state.reading.storage());
+const answer = try response.next(greet_v1.GreetResponse) orelse return error.CallWrong;
+if (response.failure != null) return error.CallWrong;
+```
+ Over TLS, the pool's configuration
 names what it trusts, and holds the program's one `stdx.crypto` context: the CPU features it
 detected, and a source of secure randomness, which each TLS session draws its secrets from
 (colibri decision 175). [examples/quickstart](../examples/quickstart) makes its source of
-`io.randomSecure`:
+`io.randomSecure`, and trusts the CA of a PEM file:
 
 ```zig
-const crypto = @import("stdx").crypto.init(state.client.cpu_features, secure.random());
-const anchors = try tls.pem.anchors(ca_pem, &anchor_der, &anchor_room);
-const trust: tls.Trust = .{ .web_pki = .{ .anchors = anchors, .server_name = "api.example.com" } };
-const config: client.Config = .{
-    .tls = .{ .trust = trust, .crypto = crypto },
-    .authority = "api.example.com",
-    .cpu_features = state.client.cpu_features,
-};
+// One `stdx.crypto` context of the features the program detected and the system's entropy,
+// which each TLS value holds (colibri decision 175). On arm64 the thread sets PSTATE.DIT where
+// the core has FEAT_DIT, and stdx then states its timing; on x86-64 stdx states it for every
+// core. Under that statement the sessions may run AES-GCM.
+var secure: SecureRandom = .{ .io = init.io };
+_ = stdx.platform.set_data_independent_timing(state.client.cpu_features, true);
+const crypto = stdx.crypto.init(state.client.cpu_features, secure.random());
+const ca = try std.Io.Dir.cwd().readFile(init.io, ca_path, &state.ca_pem);
+// The client judges the server's chain at this instant (RFC 5280 §4.1.2.5).
+const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
+const anchors = try tls.pem.anchors(ca, &state.anchor_der, &state.anchor_room);
+const trust: tls.Trust = .{ .web_pki = .{ .anchors = anchors, .server_name = server_name } };
+```
+
+The pool's configuration takes `tls_client`, which is `.{ .trust = trust, .crypto = crypto }`:
+
+```zig
+try running.init(&.{
+    .destination = .{ .addresses = &addresses, .port = port },
+    .pool = .{
+        .tls = tls_client,
+        .authority = server_name,
+        .protocols = round.protocols,
+        .cpu_features = state.client.cpu_features,
+    },
+    .unix_seconds = unix_seconds,
+}, &state.handler);
 ```
 
 The pool's configuration states the CPU features too, with no default: colibri decodes HTTP
@@ -316,34 +386,82 @@ lets an interceptor count what it sees. A call with no context passes `{}`.
 
 The `oidc` module checks a JWT that an OpenID Connect provider signed with RS256, ES256, or
 EdDSA. It does no I/O and reads no clock: your program fetches the provider's JWK Set and passes
-its text and the time. It is a field of the module, as the others are:
+its text and the time. It is a field of the module, as the others are. Each block below is from
+[examples/oidc](../examples/oidc). Your `App` holds the verifier, in a field `oidc`:
 
 ```zig
-const oidc = @import("connect_zig").oidc;
+/// What the routes read: the verifier of the account service's bearer tokens, which
+/// `service.start` starts before the first call (decision 34). `oidc.Interceptor` reads it by
+/// this name.
+pub const App = struct {
+    /// The CPU features the routes read and write each message with, stdx's type. The program
+    /// detects them once, as it starts.
+    cpu_features: CpuFeatures,
+    oidc: oidc.Verifier = undefined,
+};
+```
 
-// The context of your routes holds the verifier, as `app.oidc`. Its JSON readers take the CPU
-// features your program detected once, the context's own.
-try app.oidc.init(&.{ .issuer = "https://accounts.example.com", .audience = "my-service", .cpu_features = app.cpu_features });
-try app.oidc.set_keys(jwks_text); // again when app.oidc.keys_stale()
-app.oidc.set_time(unix_seconds); // when your clock moves
+The program starts the verifier before the server takes a call:
 
-// Each call keeps its own claims in its values.
-const Values = struct { oidc: ?oidc.Claims = null };
+```zig
+pub fn start(verifier: *oidc.Verifier, keys_text: []const u8, unix_seconds: i64, cpu_features: CpuFeatures) !void {
+    try verifier.init(&.{ .issuer = issuer.name, .audience = audience, .leeway_s = constants.leeway_s, .cpu_features = cpu_features });
+    errdefer verifier.deinit();
+    try verifier.set_keys(keys_text);
+    verifier.set_time(unix_seconds);
+}
+```
 
-// Each method of the service needs a valid token, except those you exclude.
-const Auth = oidc.Interceptor(Values, .{ .exclude = &.{ "/grpc.health.v1.Health/", "/auth.v1.Auth/Login" } });
-const options: rpc.RouteOptions = .{ .interceptors = &.{Auth} };
+It calls `set_keys` again when `keys_stale()` says a token named a key the verifier does not hold,
+and `set_time` when its clock moves. Each call keeps its own claims in its values, and the
+interceptor refuses a call with no valid token, but on the paths you exclude:
+
+```zig
+/// What each call keeps for itself (decision 35): the claims of its token, or null on a path
+/// the interceptor excludes.
+pub const Values = struct {
+    oidc: ?oidc.Claims = null,
+};
+
+/// Refuses a call with no valid bearer token as `unauthenticated`. A generated `Routes` gives
+/// one interceptor list to each method of the service, so the one public method is excluded
+/// here, by its path.
+const Auth = oidc.Interceptor(Values, .{ .exclude = &.{AccountService.status.path()} });
+
+/// The route options of each method: room for a message and a JSON token of the longest text,
+/// and `Auth` around the handler.
+pub const route_options: rpc.RouteOptions = .{
+    .message_bytes = constants.message_len_max,
+    .token_bytes = constants.message_len_max,
+    .interceptors = &.{Auth},
+};
+```
+
+The route table names the type of each call's values:
+
+```zig
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
-    .Values = Values, // the type of each call's values
-    .routes = Service.Routes(rpc, App, @This(), options).routes,
-}, router_options);
+    // What each call keeps for itself: the claims `Auth` reads (decision 35).
+    .Values = service.Values,
+    .routes = service.Service(App).routes ++ rpc.Refusals(App, account.AccountService.status).routes,
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
+```
 
-// In any callback of a call behind the interceptor:
-if (ctx.values(Values).oidc) |*claims| {
-    std.debug.print("{s}\n", .{claims.subject()});
-    const email = claims.string("email") catch null; // ?[]const u8
-    const admin = claims.holds("roles", "admin") catch false; // in an array, or equal
+A callback of a call behind the interceptor reads the claims. `holds` finds a value in an array,
+or one equal to it:
+
+```zig
+/// Whoami answers with what the caller's token states.
+fn whoami_in(ctx: *rpc.Context, response: *rpc.Response(account.WhoamiResponse)) ?connect.RpcError {
+    // `Auth` let the call through, so its values hold the token's claims. They last as long as
+    // the call, so the response may point into them.
+    const claims = if (ctx.values(Values).oidc) |*claims| claims else return .{ .code = .internal, .message = "no claims" };
+    response.message.subject = claims.subject();
+    response.message.admin = claims.holds("roles", "admin") catch false;
+    // A lookup's string stays valid until the next lookup on the same claims, so it comes last.
+    response.message.email = (claims.string("email") catch null) orelse "";
+    return null;
 }
 ```
 

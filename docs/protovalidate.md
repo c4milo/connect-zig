@@ -25,25 +25,32 @@ message User {
 
 The plugin writes the rules beside each message, as a table that `validate` reads when your
 program compiles ([decision 47](decisions.md)). No rule is read or parsed at run time, and the module allocates
-nothing: your program passes the report's storage.
+nothing: your program passes the report's storage. [examples/validate](../examples/validate)
+holds it in its state:
 
 ```zig
-const protovalidate = @import("connect_zig").protovalidate;
-const CpuFeatures = @import("connect_zig").CpuFeatures;
+/// Room for the violations of one message, which `check_before_sending` reports.
+report_storage: [protovalidate.constants.report_bytes_default]u8 align(@alignOf(protovalidate.Violation)),
+```
 
-// Once, as the program starts: the CPU features a rule's regular expression may use.
-const cpu_features: CpuFeatures = .detect();
+It checks a message before it sends it, with the CPU features it detected once, as it started:
 
-var storage: [protovalidate.constants.report_bytes_default]u8 align(@alignOf(protovalidate.Violation)) = undefined;
-var report: protovalidate.Report = .init(&storage);
-protovalidate.validate(User, &user, .{ .cpu_features = cpu_features }, &report) catch |failure| switch (failure) {
-    // Each violation is a `buf.validate.Violation`: the field's path, the rule's path, the
-    // rule's id, such as "string.email", and a message.
-    error.Invalid => for (report.violations()) |violation| {
-        std.debug.print("{s}: {s}\n", .{ violation.rule_id.?, violation.message.? });
-    },
-    else => return failure,
-};
+```zig
+/// Checks `wrong_email` in the program, with no call. The rules the server checks are the
+/// program's too, so a client may refuse a message before it sends it.
+fn check_before_sending(state: *State) !void {
+    var report: protovalidate.Report = .init(&state.report_storage);
+    protovalidate.validate(signup.RegisterRequest, &wrong_email, .{ .cpu_features = state.app.cpu_features }, &report) catch |failure| switch (failure) {
+        // Each violation is a `buf.validate.Violation`: the field's path, the rule's path, the
+        // rule's id, such as "string.email", and a message.
+        error.Invalid => for (report.violations()) |violation| {
+            std.debug.print("validate: before sending: {s}: {s}\n", .{ violation.rule_id.?, violation.message.? });
+        },
+        else => return failure,
+    };
+    const violations = report.violations();
+    if (violations.len != 1 or !std.mem.eql(u8, violations[0].rule_id.?, "string.email")) return error.CallWrong;
+}
 ```
 
 It is a field of the module `connect_zig` ([decision 52](decisions.md)), which a generated file
@@ -64,19 +71,29 @@ a detail.
 
 A server checks each request with `protovalidate.Interceptor`. A route calls an interceptor's
 `on_message` with each request message once it is decoded, before the handler takes it: a unary
-call's one message, and each message of a stream.
+call's one message, and each message of a stream. From [examples/validate](../examples/validate):
 
 ```zig
+/// The interceptor's sizes: room for about 16 violations of a message.
 const validation: protovalidate.InterceptorOptions = .{};
 
-// What each call keeps for itself: what the error of a refused message points to.
+/// What each call keeps for itself (decision 35): what the error of a refused message points
+/// to, until the reply is written. `protovalidate.Interceptor` reads it by this name.
 pub const Values = struct {
     protovalidate: protovalidate.InterceptorRoom(connect, validation) = .{},
 };
 
+/// Checks each request message of the service. It takes the `connect` module the program builds
+/// with, since `protovalidate` imports none.
 const Validate = protovalidate.Interceptor(connect, Values, validation);
 
-pub const route_options: rpc.RouteOptions = .{ .interceptors = &.{Validate} };
+/// The route options of each method: room for a message and a JSON token of the longest text,
+/// and `Validate` around the handler.
+pub const route_options: rpc.RouteOptions = .{
+    .message_bytes = constants.message_len_max,
+    .token_bytes = constants.message_len_max,
+    .interceptors = &.{Validate},
+};
 ```
 
 The route table names `Values` as its `.Values`. A message that breaks a rule ends its call with

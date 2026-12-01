@@ -73,10 +73,37 @@ The package exports `eliza`, the generated code, and `eliza_service`, the handle
 services, as [socket_server](../socket_server) does:
 
 ```zig
-const App = struct {
-    /// The CPU features your program detected, which every route reads.
-    cpu_features: platform.CpuFeatures,
+pub const App = struct {
+    /// The CPU features the routes read and write each message with, stdx's type. The program
+    /// detects them once, as it starts.
+    cpu_features: CpuFeatures,
+    codings: rpc.Codings = .{},
     eliza: eliza_service.Room = .{},
+    streaming: streaming_service.Room = .{},
+    whoami: interceptors_service.Room = .{},
+    calculator: errors_service.Room = .{},
+    github: github_service.Room = .{},
+    oidc: oidc.Verifier = undefined,
+    otlp: otlp_service.Room = .{},
 };
-const routes = eliza_service.Service(App).routes;
+```
+
+Its route table joins the routes of each service:
+
+```zig
+/// Every service's routes. A method Connect does not serve gets 405, on every path of the table.
+pub const Router = server.Router(App, .{
+    .error_handler = on_error,
+    // What each call keeps for itself: the claims the account service's interceptor reads
+    // (decision 35). colibri gives a table one type of values, for every route.
+    .Values = account_service.Values,
+    .routes = eliza_service.Service(App).routes ++
+        streaming_service.Service(App).routes ++
+        interceptors_service.Service(App).routes ++
+        errors_service.Service(App).routes ++
+        github_service.Service(App).routes ++
+        account_service.Service(App).routes ++
+        otlp_service.Service(App).routes ++
+        rpc.Refusals(App, eliza.ElizaService.say).routes,
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 ```

@@ -13,14 +13,34 @@ path: `.harness = .{ .path = "../harness" }`.
 | [src/link.zig](src/link.zig), [src/link_datagram.zig](src/link_datagram.zig) | colibri's in-memory links for octet streams and for datagrams, copied unchanged |
 | `test_identity`, [tls/](tls) | The test-only TLS identity: a CA, and a leaf for `localhost` and 127.0.0.1 (decision 25) |
 
-A program allocates its `Rounds` once, with the rest of its state (decision 42):
+A program allocates its `Rounds` once, with the rest of its state (decision 42). From
+[eliza](../eliza), a field of its `State`:
 
 ```zig
-const Rounds = harness.Rounds(App, Router);
+rounds: harness.Rounds(App, Router),
+```
+
+It starts them once:
+
+```zig
 try state.rounds.init(&state.app);
-try state.rounds.begin(.{ .h11 = false, .h3 = false });
-try state.rounds.request(&call.call.request, &call.call.response);
-try state.rounds.finish(.h2);
+defer state.rounds.deinit();
+```
+
+Each round names its protocols, sends each call, and runs until every call finished over the
+protocol it expects:
+
+```zig
+const rounds = &state.rounds;
+try rounds.begin(protocols);
+```
+
+```zig
+inline for (.{ "say_proto", "say_get", "introduce", "converse", "say_empty", "say_grpc", "introduce_grpc" }) |field| {
+    const call = &@field(state, field).call;
+    try rounds.request(&call.request, &call.response);
+}
+try rounds.finish(expected);
 ```
 
 A round over h2 or h11 runs TCP in cleartext over the stream link, h2 with prior knowledge. A
