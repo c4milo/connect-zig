@@ -63,4 +63,6 @@ test {
     _ = @import("context_test.zig");
     _ = @import("message_hook_test.zig");
     _ = @import("route_app_test.zig");
+    _ = @import("client_fuzz_test.zig");
+    _ = @import("route_fuzz_test.zig");
 }

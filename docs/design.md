@@ -2588,6 +2588,29 @@ ran on Linux x86-64 with Zig 0.16.0.
     refuses a corpus line naming `fuzz_input`; and the plain timeout seeds put back.
   - `zig build test` passed on x86-64 Linux: 146 steps and 707 tests.
 
+- **A route and a client call are fuzzed** (decision 54 as amended). No public name changes.
+  `zig build test-connect-colibri` holds two properties, and `tools/fuzz_check.sh` fuzzes them as
+  the module `connect-colibri`.
+  - `route_fuzz_test.zig` sends a route any request: its route, content type, version, codings,
+    accept list, timeout, query, and body, in up to eight pieces, to an engine that takes from 0
+    to 4,096 octets at a time, and resets some requests early. The router takes each event, and
+    the response ends or the router cancels its stream. connect-zig's client reads the response
+    in the request's protocol with no error, in the outcome the interceptor saw. The next request
+    on the same router gets the response of a new router.
+  - `client_fuzz_test.zig` gives a client call any response: status, headers, trailers, body, and
+    how its exchange ended. Each read ends with one outcome. A unary or client-stream success
+    holds one message. A client or bidirectional stream read in pieces gives the first messages
+    of the whole read, and every one when the whole read succeeds.
+  - `tools/fuzz_check.sh 20K connect-colibri` ran 42,518 runs in 173 seconds, its build
+    included, and found no failure.
+  - Mutations, 8, each `CAUGHT`, against `zig build test-connect-colibri`. On the client: the
+    unread octets kept from the end of the last feed, which loses a message when the program
+    reads after the last piece alone; a second message of a client stream taken; and gRPC's status
+    read from the headers. On the route: a chat's trailers kept for the next request; a cut
+    envelope dropped; a gathered body not kept; a held message not counted as sent; and each error
+    body naming `internal`, which a seed caught, the truncated chat request.
+  - `zig build test` passed on x86-64 Linux: 146 steps and 714 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

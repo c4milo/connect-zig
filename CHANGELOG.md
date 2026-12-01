@@ -15,6 +15,10 @@ change the public API, and the entry marks each change that does.
 - CI fuzzes the code the plugin generates. A message of every shape keeps its values through a
   binary and a JSON round trip, and a message with protovalidate rules gets the same verdict
   before and after a binary round trip ([decision 54](docs/decisions.md) as amended).
+- CI fuzzes `connect_colibri`. A route answers any request, in any protocol and in any pieces,
+  in a response that connect-zig's client reads with the outcome its handler gave, and keeps
+  nothing for the next request. A client call reads any response as its messages and one
+  outcome, whole or in pieces ([decision 54](docs/decisions.md) as amended).
 
 ### Fixed
 

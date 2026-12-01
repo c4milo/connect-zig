@@ -1747,6 +1747,14 @@ first. Cite an entry by number in code and commits ("decision 6").
       of plain text. Each property holds on each of its seeds.
     - Beaten: a property that reads `smith.in` in place of a slice, which is null under the
       fuzzer; and seeds written in octets by hand, whose lengths a reader cannot check.
+    - Amended on 2026-12-01, on the owner's choice: `connect_colibri` is fuzzed too, the module
+      `connect-colibri`. A route gets any request in pieces, and connect-zig's own client reads
+      its answer with no error, in the outcome the interceptor saw. The next request on the same
+      router gets what a new router gives it. A client call reads any response as messages and
+      one outcome, and in pieces it gives the messages of the whole read, or the first of them.
+    - Beaten: a property over colibri's server engine, which would fuzz colibri's h2 and h3 as
+      well, where colibri holds its own fuzz properties; the routes get their events from a
+      stand-in engine, as their unit tests do.
 
 55. **Each Zig block of a document a reader follows is an excerpt of code that runs.** Asked for
     by the owner on 2026-12-01, after the README's server example kept the router's old option

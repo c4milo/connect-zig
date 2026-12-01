@@ -22,7 +22,7 @@ set -eu
 # modules of `src/`, and `generated-fuzz`, the test of the code the plugin writes, in
 # `tools/generated_fuzz`. A module joins the list in the commit that adds its first fuzz property,
 # and the script refuses a list that differs from the sources.
-fuzzed_modules="protobuf connect protovalidate oidc generated-fuzz"
+fuzzed_modules="protobuf connect connect-colibri protovalidate oidc generated-fuzz"
 # The most octets of a saved input that a verdict prints in hex.
 saved_input_len_max=4096
 

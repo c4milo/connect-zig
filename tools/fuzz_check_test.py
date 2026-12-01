@@ -131,7 +131,7 @@ class FuzzCheckTest(unittest.TestCase):
         status, output = run(self.work, "pass", "500K")
         self.assertEqual(status, 0, output)
         calls = pathlib.Path(f"{self.work}/calls").read_text().splitlines()
-        modules = ("protobuf", "connect", "protovalidate", "oidc", "generated-fuzz")
+        modules = ("protobuf", "connect", "connect-colibri", "protovalidate", "oidc", "generated-fuzz")
         self.assertEqual(calls, [f"build test-{module} -Drelease --fuzz=500K" for module in modules])
 
     def test_a_failure_fails_the_run_but_each_module_still_runs(self):
@@ -152,7 +152,7 @@ class FuzzCheckTest(unittest.TestCase):
         self.assertEqual(report, f"# checks\n```text\n{verdicts}```\n\n")
 
     def test_a_module_with_no_property_is_refused(self):
-        status, output = run(self.work, "pass", "1", "connect-colibri")
+        status, output = run(self.work, "pass", "1", "connect-zig")
         self.assertEqual(status, 2, output)
         self.assertFalse(os.path.exists(f"{self.work}/calls"))
 
@@ -182,7 +182,7 @@ class ModuleListTest(unittest.TestCase):
     def test_a_list_that_misses_a_module_is_refused(self):
         status, output = sourced(script.parent.parent, 'list_matches "connect oidc protobuf "')
         self.assertEqual(status, 1)
-        self.assertIn("but the list names [connect generated-fuzz oidc protobuf protovalidate ]", output)
+        self.assertIn("but the list names [connect connect-colibri generated-fuzz oidc protobuf protovalidate ]", output)
 
 
 if __name__ == "__main__":
