@@ -8,7 +8,10 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.9.0 (2026-12-01)
+
+It builds on colibri v0.25.0, at 627c527d, and on stdx at 6f2526ec, the commit that colibri pins,
+with chapulin v0.11.0's TLS sessions, and Rotor at 02004e53.
 
 ### Added
 
@@ -34,8 +37,6 @@ change the public API, and the entry marks each change that does.
   answer. A client stream's window still opens to every byte, once the route reads a note
   (colibri decision 184).
 - Validating a message with CEL rules over strings takes up to 15% fewer instructions.
-- It builds on colibri v0.25.0, which pins stdx at 6f2526ec with chapulin v0.11.0's TLS
-  sessions, and on Rotor at 02004e53.
 
 ### Fixed
 
