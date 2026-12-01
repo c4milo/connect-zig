@@ -2,10 +2,10 @@
   {
     "command": "zig build run",
     "output": [
+      "validate: before sending: string.email: must be a valid email address",
       "validate: register took Ada",
       "validate: refused: invalid_argument: email: must be a valid email address",
       "validate:   email: must be a valid email address [string.email]",
-      "validate: refused: invalid_argument: name: must be at least 1 characters (and 2 more)",
       "…",
       "validate: refused: invalid_argument: name: must be at least 1 characters (and 2 more)",
       "validate:   name: must be at least 1 characters [string.min_len]",
