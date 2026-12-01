@@ -5,7 +5,9 @@
 //!
 //! `zig build cel-vectors-replay` builds the program that replays a file of the model's
 //! vectors against the Zig grammar. `tools/lean_check.sh` runs it over expressions that the
-//! model writes from a seed.
+//! model writes from a seed. `zig build cel-grammar-runner` builds the program that prints the
+//! grammar's tree of each expression of a file, which `tools/cel_grammar_check.sh` compares
+//! with cel-go's parser.
 const std = @import("std");
 
 const Graph = @import("graph.zig").Graph;
@@ -43,4 +45,12 @@ fn add_replay(b: *std.Build, graph: Graph) void {
         .imports = &.{.{ .name = "cel_reader", .module = reader }},
     }) });
     b.step("cel-vectors-replay", "Build the program that replays the Lean model's vectors against the Zig grammar").dependOn(&b.addInstallArtifact(exe, .{}).step);
+    // `tools/cel_grammar_check.sh` compares what this program prints with cel-go's parser.
+    const runner = b.addExecutable(.{ .name = "cel-grammar-runner", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/cel_grammar/runner.zig"),
+        .target = graph.target,
+        .optimize = graph.optimize,
+        .imports = &.{.{ .name = "cel_reader", .module = reader }},
+    }) });
+    b.step("cel-grammar-runner", "Build the program that prints the Zig grammar's tree of each expression, for cel-go's to compare").dependOn(&b.addInstallArtifact(runner, .{}).step);
 }

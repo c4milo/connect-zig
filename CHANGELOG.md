@@ -22,6 +22,11 @@ change the public API, and the entry marks each change that does.
 
 ### Fixed
 
+- protovalidate's CEL reads `[,]` and `{,}` as an empty list and an empty map, as the language
+  definition and cel-go do ([decision 56](docs/decisions.md)).
+- protovalidate's CEL refuses a `\u` or `\U` escape of a surrogate or of a code point past
+  U+10FFFF, and an escape whose digits hold a sign or a "_", such as `\x+1`, as the language
+  definition and cel-go do. A rule with one compiled before.
 - Each fuzz property's seeds run as written. The fuzzer read each seed of plain text as an empty
   input, so `zig build test` ran no seed's own input. A lint rule, `fuzz-seeds`, refuses such a
   seed ([decision 54](docs/decisions.md) as amended).

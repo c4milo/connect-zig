@@ -28,6 +28,12 @@ and `tools/cel_differential_check.sh` holds to protovalidate-go. One "-" before 
 number's sign, so "-2.5.f()" calls `f` on -2.5. A run of two or more is a run of negations of a
 number with no sign, so "--9223372036854775808" is no expression.
 
+The model and the Zig grammar can share a reading of the definition, and then they agree where
+both are wrong. `tools/cel_grammar_check.sh` holds the grammar to cel-go's parser too (decision
+56). Its first run found three such readings, which the model and the grammar now both fix: a
+comma alone in a list or a map literal, an escape of a surrogate or past U+10FFFF, and an
+escape's digits.
+
 ## What the model leaves out
 
 `protovalidate` reads no message literal and no name that starts with ".". The model has

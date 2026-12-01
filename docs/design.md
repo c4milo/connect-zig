@@ -2629,6 +2629,26 @@ ran on Linux x86-64 with Zig 0.16.0.
     ranged from 40.8 µs to 49.1 µs, a spread that other work on the machine gives.
   - `zig build test` passed on x86-64 Linux: 146 steps and 714 tests.
 
+- **The CEL grammar compared with cel-go's parser** (decision 56). No public name changes.
+  `tools/cel_grammar_check.sh` holds the grammar the compiler runs to cel-go's parser, text by
+  text, over the Lean model's vectors and random texts, and is the check `cel-grammar` of
+  tools/ci.sh. Its first run found three departures from the definition, which this step fixes
+  in the grammar, in the model, and in the vectors: `[,]` and `{,}` read as an empty list and an
+  empty map; a `\u` or `\U` escape of a surrogate or past U+10FFFF is refused; and an escape's
+  digits are digits alone, so `\x+1` is refused. `zig build lean -- write` rewrote five lines of
+  `cel_vectors.txt`.
+  - `tools/cel_grammar_check.sh` with seeds 1 to 45 passed: 900,000 random texts and the
+    vectors, with no difference but those `known.txt` holds. `tools/lean_check.sh 1 2 3`
+    passed: 30,000 random expressions read alike by the model and the grammar.
+  - Mutations, 14, each `CAUGHT`. Against `zig build test-protovalidate`, 6: an escape's
+    digits not checked; a surrogate taken; a code point past U+10FFFF taken; a list's lone comma
+    and a map's refused; and a call's lone comma taken. Against `tools/scripts_test.sh`, 5 of
+    `compare.py`: no pair dropped, two refusals that disagree, every text read as no UTF-8,
+    lines split at a form feed, and a pair of two operators. Against `tools/cel_grammar_check.sh
+    1`, 3: each side's chain of `&&` and `||` written as its tree, and the leading-dot entry
+    taken out of `known.txt`.
+  - `zig build test` passed on x86-64 Linux: 146 steps and 715 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
@@ -2675,9 +2695,6 @@ ran on Linux x86-64 with Zig 0.16.0.
 - For `protovalidate`, cel-go's typing behind `dyn`. cel-go gives the result of a function on
   a dynamic value a type, and refuses `dyn(x).size() == 'a'`. This module marks the result as
   dynamic and compiles the expression. The differential check writes no such rule yet.
-- For `protovalidate`, a differential check of the grammar alone against cel-go's parser, over
-  the Lean model's vectors and random texts. The check of verdicts holds the grammar only
-  through the rules it writes.
 - The Lean model states the CEL syntax and proves no theorem. A proof that the model reads the
   text of each tree back as the tree would hold the grammar and the text to each other for
   every tree, where the vectors hold 600. The format checks of step 32, a URI of RFC 3986

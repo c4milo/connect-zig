@@ -13,7 +13,7 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance compile-time validate-compare lean"
+checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
@@ -226,6 +226,9 @@ check() {
         cel-differential) tools/cel_differential_check.sh 1 2 3 ;;
         # cel-spec's conformance suite, against the code a rule's expression compiles into.
         cel-conformance) tools/cel_conformance_check.sh ;;
+        # The CEL grammar against cel-go's parser, text by text, over the Lean model's vectors and
+        # random texts (decision 56).
+        cel-grammar) tools/cel_grammar_check.sh 1 2 3 ;;
         # What a schema's CEL rules cost the compiler, against bench/compile_time.txt.
         compile-time) tools/compile_time_check.sh ;;
         # protovalidate's implementations in Zig, Go, Node.js and Rust on one schema: the times

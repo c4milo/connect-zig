@@ -264,6 +264,13 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   rule runs, or a rule that does not compile. `tools/cel_differential/known.txt` holds the
   differences that pass, each with its reason. `CEL_DIFFERENTIAL_RULES` and
   `CEL_DIFFERENTIAL_MESSAGES` set a seed's size. It needs buf, python3, and go.
+- CEL grammar: `tools/cel_grammar_check.sh [seed...]` gives the expressions of the Lean model's
+  vectors, and for each seed, 1 when none is given, the random texts of
+  `tools/cel_grammar/generate.py`, to the grammar the compiler runs (`zig build
+  cel-grammar-runner`) and to cel-go's parser, at the version protovalidate-go v1.4.1 runs
+  (`tools/cel_grammar/reference`). `tools/cel_grammar/compare.py` fails on a difference that
+  `tools/cel_grammar/known.txt` does not hold. `CEL_GRAMMAR_COUNT` sets a seed's texts, 20,000.
+  It needs python3 and go.
 - CEL conformance: `tools/cel_conformance_check.sh` runs cel-spec's conformance suite at
   v0.25.3, the commit of `docs/specs/cel`, which it clones into a cache unless `CEL_SPEC` names
   a checkout. `tools/cel_conformance/generate.py` writes a case for each test that declares no

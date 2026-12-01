@@ -1,0 +1,7 @@
+# The differences between the CEL grammar of src/protovalidate/cel and cel-go's parser that
+# tools/cel_grammar_check.sh passes: a side, `zig`, `go`, `text`, or `not-utf8`, a tab, a regular
+# expression that the side's line matches, a tab, and why the difference stands
+# (tools/cel_grammar/compare.py).
+go	n:\.|\(call \.	Not built: a name with a leading ".", which the definition's "Primary" holds and "Name Resolution" resolves from the root scope alone. protovalidate reads none, and the grammar and the model refuse it (spec/README.md, "What the model leaves out").
+go	\(struct 	Not built: a message literal. An expression of a rule builds none, and the grammar refuses it (cel_grammar.zig).
+not-utf8		CEL's source is Unicode text. cel-go reads each octet that is no UTF-8 as U+FFFD, and the grammar keeps it as it is. A rule's expression is a protobuf string, which holds UTF-8 alone.

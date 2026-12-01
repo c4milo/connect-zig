@@ -1775,3 +1775,29 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Beaten: a project of its own that compiles each document's code, as stdx's `readme-check`
       builds tools/consumer/, which would hold a second copy of code the examples already run;
       and colibri's fixed list of three documents, which a new document escapes.
+
+56. **The CEL grammar is compared with cel-go's parser, text by text.** Chosen by the owner on
+    2026-12-01, from design §8's work not done. The check of verdicts holds the grammar only
+    through the rules it writes. The Lean model shares no code with the grammar, but it can
+    share a reading of the definition with it, and then the two agree where both are wrong.
+    - `tools/cel_grammar_check.sh [seed...]` gives the 6,671 expressions of the Lean model's
+      vectors, and 20,000 random texts for each seed (`tools/cel_grammar/generate.py`), to the
+      grammar the compiler runs (`zig build cel-grammar-runner`). It gives them to cel-go's
+      parser too, at v0.33.2, the one protovalidate-go v1.4.1 runs, with no macros
+      (`tools/cel_grammar/reference`). Each side prints a text's tree in one form. A chain of
+      `&&` or `||` is one part, since cel-go builds a balanced tree of it, and a double is its
+      bits. `tools/cel_grammar/compare.py` fails on a difference that
+      `tools/cel_grammar/known.txt` does not hold. It is the check `cel-grammar` of tools/ci.sh.
+    - Its first run found three readings where the grammar departed from the definition and
+      cel-go. The grammar and the model refused `[,]` and `{,}`, which "[ExprList] [',']"
+      holds. They read a `\u` or `\U` escape of a surrogate, or of a code point past U+10FFFF,
+      as U+FFFD, where the definition calls it "syntactically invalid". The grammar alone read an
+      escape whose digits hold a sign or a "_", such as `\x+1`, since `std.fmt.parseInt` takes
+      both. The grammar, the model, and the vectors now follow the definition.
+    - It passes three differences: a name with a leading ".", and a message literal, which the
+      module does not build; and a text whose octets are no UTF-8, which cel-go reads as U+FFFD.
+      cel-go also drops each two of a run of "!" or "-", which the definition's "Unary" keeps.
+      The grammar's tree keeps no brackets, so the comparison matches the two trees part by
+      part, and lets cel-go's leave out such a pair.
+    - Beaten: the parse tests of cel-spec's conformance suite alone, a fixed set that held none
+      of the three; and random texts from the Lean model, which share its readings.
