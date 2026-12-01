@@ -226,7 +226,7 @@ var response = greet.call.read(state.reading.storage());
 const answer = try response.next(greet_v1.GreetResponse) orelse return error.CallWrong;
 ```
 
-[examples/](examples) holds twelve projects to copy.
+[examples/](examples) holds fourteen projects to copy.
 
 ## Encode and decode messages
 

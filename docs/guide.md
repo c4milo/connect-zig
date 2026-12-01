@@ -496,7 +496,7 @@ missing required field ([decision 23](decisions.md)).
 
 ## More examples
 
-[examples/](../examples) holds twelve projects, each a Zig project you can copy ([decision 41](decisions.md)). They
+[examples/](../examples) holds fourteen projects, each a Zig project you can copy ([decision 41](decisions.md)). They
 range from generated messages to streaming, interceptors, error details, bearer tokens, a
 GitHub-style API, an OpenTelemetry trace receiver, and a socket server. Each checks itself
 with `zig build test`, and serves its service with `zig build serve` for curl and `buf curl`.
