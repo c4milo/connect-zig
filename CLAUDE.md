@@ -170,6 +170,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   connect-rust, and checks each writes the same bytes as Zig. The
   Rust build needs buf, or `BUF` naming it. `tools/ci.sh` runs `zig build bench -- --quick`, and
   its `bench-compare` check runs `tools/bench_check.sh`.
+- oidc benchmark: `zig build bench-oidc -- [--quick]` times `oidc.Verifier.verify` for a token of
+  each algorithm, and the parts of a check, ReleaseFast (`bench/oidc_main.zig`). Compare it with
+  the routed calls of `zig build bench`, on the same machine.
 - Validation benchmark: `tools/validate_compare_check.sh [--quick]` times connect-zig's
   `protovalidate` (`zig build bench-validate -- <dir>`, `bench/validate_main.zig`),
   protovalidate-go (`bench/validate/go`), protovalidate-es on Node.js (`bench/validate/node`),

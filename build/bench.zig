@@ -14,7 +14,9 @@ const std = @import("std");
 
 const optimize: std.builtin.OptimizeMode = .ReleaseFast;
 
-pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.ResolvedTarget) void {
+/// `with_oidc` says whether the target has the `oidc` module, which needs chapulin's JWS calls
+/// (decision 34).
+pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.ResolvedTarget, with_oidc: bool) void {
     var copies: Copies = .empty;
     // The codec's program and the validation's are programs without colibri, which the root build
     // gives a stdx with no `crypto` (decision 52): no chapulin, so no libc and no PIC code.
@@ -74,6 +76,7 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
     // stdx, whose `regex` runs the rules and whose `platform` holds the CPU features it takes.
     install.dependOn(add_validate(b, plain.protobuf, public_names, plain.stdx, target));
     b.step("bench", "Benchmark the protobuf runtime and a routed call, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&call_run.step);
+    if (with_oidc) add_oidc(b, routed, public_names, target);
 
     // `zig build costs`: the costs table of docs/performance.md, timed on the machine that runs it.
     const costs = b.addExecutable(.{
@@ -83,6 +86,42 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
     const costs_run = b.addRunArtifact(costs);
     costs_run.has_side_effects = true;
     b.step("costs", "Time a cache hit, a memory read, a mispredict, a copy and a system call, ReleaseFast").dependOn(&costs_run.step);
+}
+
+/// `zig build bench-oidc -- [--quick]`: bench/oidc_main.zig, the time `oidc.Verifier.verify` takes
+/// for a token of each algorithm, over the routed calls' copies of `connect` and stdx, ReleaseFast
+/// (design §8, "Work not done yet").
+fn add_oidc(b: *std.Build, routed: Routed, public_names: *std.Build.Module, target: std.Build.ResolvedTarget) void {
+    // The RS256 tokens that OpenSSL signed, one module that the oidc tests and the program both read.
+    const rsa_vectors = b.createModule(.{ .root_source_file = b.path("src/oidc/rsa_vectors.zig"), .target = target, .optimize = optimize });
+    const oidc = b.createModule(.{
+        .root_source_file = b.path("src/oidc/oidc.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "connect", .module = routed.connect },
+            .{ .name = "stdx", .module = routed.stdx },
+            .{ .name = "public_names", .module = public_names },
+            .{ .name = "oidc_rsa_vectors", .module = rsa_vectors },
+        },
+    });
+    const exe = b.addExecutable(.{
+        .name = "bench-oidc",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/oidc_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "oidc", .module = oidc },
+                .{ .name = "oidc_rsa_vectors", .module = rsa_vectors },
+                .{ .name = "stdx", .module = routed.stdx },
+            },
+        }),
+    });
+    const run = b.addRunArtifact(exe);
+    if (b.args) |args| run.addArgs(args);
+    run.has_side_effects = true;
+    b.step("bench-oidc", "Time oidc's check of a token of each algorithm, ReleaseFast: zig build bench-oidc -- [--quick]").dependOn(&run.step);
 }
 
 /// `zig build bench-validate`: bench/validate_main.zig over `protovalidate` and the generated code

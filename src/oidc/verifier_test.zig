@@ -9,7 +9,8 @@ const Error = verifier_file.Error;
 const support = @import("test_support.zig");
 const Fixture = support.Fixture;
 const rfc = @import("rfc_vectors.zig");
-const rsa = @import("rsa_vectors.zig");
+// A module of its own, which bench/oidc_main.zig reads too.
+const rsa = @import("oidc_rsa_vectors");
 
 const kinds = [_]support.Kind{ .es256, .eddsa };
 

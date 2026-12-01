@@ -79,7 +79,7 @@ pub fn build(b: *std.Build) void {
     if (lint.add(b)) |lint_step| test_step.dependOn(lint_step);
     line_coverage.add(b, graph, plugin);
     lean.add(b, graph);
-    bench.add(b, graph.public_names, target);
+    bench.add(b, graph.public_names, target, graph.oidc != null);
     fullstack.add(b, graph);
     schema_programs.add(b, graph);
 }
@@ -216,6 +216,9 @@ fn connect_zig_module(b: *std.Build, exports: Exports, with_colibri: bool, targe
 /// calls for a host target alone, so another target has no `oidc` module.
 fn oidc_module(b: *std.Build, stdx: *std.Build.Dependency, connect: *std.Build.Module, public_names: *std.Build.Module, fuzz_input: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?*std.Build.Module {
     if (!host_object(target)) return null;
+    // The RS256 tokens that OpenSSL signed, which the tests and bench/oidc_main.zig read, a module of
+    // its own so that both read one file.
+    const rsa_vectors = b.createModule(.{ .root_source_file = b.path("src/oidc/rsa_vectors.zig"), .target = target, .optimize = optimize });
     return b.createModule(.{
         .root_source_file = b.path("src/oidc/oidc.zig"),
         .target = target,
@@ -225,6 +228,7 @@ fn oidc_module(b: *std.Build, stdx: *std.Build.Dependency, connect: *std.Build.M
             .{ .name = "stdx", .module = stdx.module("stdx") },
             .{ .name = "public_names", .module = public_names },
             .{ .name = "fuzz_input", .module = fuzz_input },
+            .{ .name = "oidc_rsa_vectors", .module = rsa_vectors },
         },
     });
 }

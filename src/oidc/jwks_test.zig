@@ -6,7 +6,8 @@ const constants = @import("constants.zig");
 const jwks = @import("jwks.zig");
 const token = @import("token.zig");
 const support = @import("test_support.zig");
-const rsa = @import("rsa_vectors.zig");
+// A module of its own, which bench/oidc_main.zig reads too.
+const rsa = @import("oidc_rsa_vectors");
 
 const all: token.Algorithms = .{};
 /// The tokens' worth of room for a JWK Set with a certificate chain past the reader's storage.

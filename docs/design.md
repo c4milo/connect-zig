@@ -2611,14 +2611,36 @@ ran on Linux x86-64 with Zig 0.16.0.
     body naming `internal`, which a seed caught, the truncated chat request.
   - `zig build test` passed on x86-64 Linux: 146 steps and 714 tests.
 
+- **oidc's check measured** (design §8, "Work not done yet"). No public name changes.
+  `zig build bench-oidc` runs bench/oidc_main.zig, which times `Verifier.verify` ReleaseFast for
+  a token of each algorithm, and two refusals that split a check. A verifier that holds the key
+  under another "kid" reads the header alone. A token with one letter of its signature changed
+  is read up to its signature's check. src/oidc/rsa_vectors.zig is now the module
+  `oidc_rsa_vectors`, which the tests and the benchmark both read, since a file belongs to one
+  module of a compile.
+  - The median of three rounds on an Intel Xeon at 2.10 GHz with 4 virtual CPUs, each round
+    beside `zig-out/bin/bench-call`. A whole check, then its refused signature, took 69.0 µs and
+    65.2 µs for ES256, and 111.1 µs and 110.3 µs for EdDSA. They took 41.3 µs and 46.7 µs for
+    RS256 with a key of 2048 bits, and 151.4 µs and 150.4 µs with 4096 bits. Reading a header
+    took 0.56 µs to 0.66 µs.
+  - A small Connect unary call took 0.34 µs, and a gRPC one 0.39 µs. One check costs 120 to 450
+    calls. On one core, RS256 checks of 2048 bits alone hold about 24,000 calls a second.
+  - RS256's refused signature took longer than its whole check, which costs more: its rounds
+    ranged from 40.8 µs to 49.1 µs, a spread that other work on the machine gives.
+  - `zig build test` passed on x86-64 Linux: 146 steps and 714 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
   colibri v0.16.0 left it out, as ruled on 2026-11-10. No release up to v0.17.0 holds it, and
   the issue is still open.
-- For `oidc`, a measurement before any change: a client sends one token with each call, and
-  the verifier checks its signature each time. If that cost shows in a server's profile, a
-  verifier may keep the last tokens it took.
+- For `oidc`, the tokens a verifier took already. One check costs 120 to 450 routed unary calls,
+  and the signature is almost all of it ("oidc's check measured"). A client sends one token with
+  each call for the token's life. So a verifier that keeps the tokens it took, compares each new
+  token with them octet for octet, and checks the kept token's times again, would skip almost
+  every signature. It changes what a verifier holds, so the owner rules first. Apart from it,
+  chapulin's `ch_jws_verify` takes no CPU description, so it runs portable hashes and no kernel
+  that a CPU's features choose. A call in chapulin that takes one would make each check faster.
 - For `protovalidate`, a DFA that the compiler builds whole from a pattern the build knows,
   which the owner approved for stdx on 2026-11-22 (stdx's decision 86). A kept searcher builds
   its states at its first checks; such a DFA would hold them all in the binary. The module
