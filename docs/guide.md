@@ -10,10 +10,15 @@ fetched copy of connect-zig on each push.
 zig fetch --save git+https://github.com/c4milo/connect-zig#v0.7.0
 ```
 
-Then add its one module, `connect_zig`, to your program in `build.zig` ([decision 52](decisions.md)):
+Then add its one module, `connect_zig`, to your program in `build.zig` ([decision 52](decisions.md)).
+Each Zig block of this guide is from a project of [examples/](../examples), most from the
+quickstart:
 
 ```zig
-const connect_zig = b.dependency("connect_zig", .{ .target = target, .rotor = true });
+const connect_zig = b.dependency("connect_zig", .{ .target = target, .release = optimize == .ReleaseSafe, .rotor = true });
+```
+
+```zig
 module.addImport("connect_zig", connect_zig.module("connect_zig"));
 ```
 
@@ -64,7 +69,7 @@ code it writes:
 
 ```zig
 const plugin = b.addInstallArtifact(connect_zig.artifact("protoc-gen-connect-zig"), .{});
-b.step("plugin", "Install protoc-gen-connect-zig").dependOn(&plugin.step);
+b.step("plugin", "Install connect-zig's protoc plugin to zig-out/bin").dependOn(&plugin.step);
 ```
 
 Then point `buf.gen.yaml` at it:
@@ -83,9 +88,12 @@ generated file as a module, with the modules its header names: `connect_zig`, an
 the files it imports.
 
 ```zig
-const eliza = b.createModule(.{ .root_source_file = b.path("gen/connectrpc/eliza/v1/eliza.pb.zig") });
-eliza.addImport("connect_zig", connect_zig.module("connect_zig"));
-module.addImport("eliza", eliza);
+const greet = b.createModule(.{ .root_source_file = b.path("gen/greet/v1/greet.pb.zig"), .target = target, .optimize = optimize });
+greet.addImport("connect_zig", connect_zig.module("connect_zig"));
+```
+
+```zig
+module.addImport("greet_v1", greet);
 ```
 
 > [!TIP]
@@ -94,19 +102,25 @@ module.addImport("eliza", eliza);
 
 ## 3. Write a handler
 
+Your program reads each part of the library from the module:
+
+```zig
+const connect_zig = @import("connect_zig");
+const CpuFeatures = connect_zig.CpuFeatures;
+const connect = connect_zig.connect;
+const rpc = connect_zig.connect_colibri;
+```
+
 A handler takes the call's context, its request, and its response, as connect-go splits them. It
 fills its response and returns `null`, or returns the error the client reads:
 
 ```zig
-const connect_zig = @import("connect_zig");
-const connect = connect_zig.connect;
-const rpc = connect_zig.connect_colibri;
-
-pub fn say(app: *App, ctx: *rpc.Context, request: *const rpc.Request(eliza.SayRequest), response: *rpc.Response(eliza.SayResponse)) ?connect.RpcError {
-    if (request.message.sentence.len == 0) return .{ .code = .invalid_argument, .message = "say something" };
-    response.message.sentence = reply(app, "You said \"{s}\". How does that make you feel?", .{request.message.sentence});
-    response.add_header("x-mood", "calm") catch {};
-    _ = ctx.timeout_ns();
+/// Greet answers a name with a greeting. The handler of each method has the method's name.
+pub fn greet(app: *App, _: *rpc.Context, request: *const rpc.Request(greet_v1.GreetRequest), response: *rpc.Response(greet_v1.GreetResponse)) ?connect.RpcError {
+    if (request.message.name.len == 0) return .{ .code = .invalid_argument, .message = "name someone" };
+    response.message.greeting = std.fmt.bufPrint(&app.text, "Hello, {s}", .{request.message.name}) catch {
+        return .{ .code = .resource_exhausted, .message = "name too long" };
+    };
     return null;
 }
 ```
@@ -131,7 +145,22 @@ handler as a type with `on_message` and `on_end`: over h2 the stream is then ful
 An interceptor is a type that a route lists in its options. Its `on_call(app, ctx, request,
 response)` runs before the handler and may refuse the call, and `on_finish(app, ctx, response,
 failure)` sees the outcome. Its request and response, `rpc.AnyRequest` and `rpc.AnyResponse`,
-hold the headers, the query, and the trailers, with no message.
+hold the headers, the query, and the trailers, with no message. The interceptor of
+[examples/errors](../examples/errors) writes the counts of messages each call read and wrote as
+trailers, from its `on_finish`:
+
+```zig
+/// Writes the counts of messages the call read and wrote as trailers. The trailers go out as
+/// soon as `on_finish` returns, so one room serves every call.
+fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
+    // A u32 has at most `count_len_max` digits, so each count fits.
+    const received = std.fmt.bufPrint(&room.received_digits, "{d}", .{ctx.received()}) catch unreachable;
+    const sent = std.fmt.bufPrint(&room.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
+    response.add_trailer(received_trailer, received) catch {};
+    response.add_trailer(sent_trailer, sent) catch {};
+    return failure;
+}
+```
 
 ## 4. Route it
 

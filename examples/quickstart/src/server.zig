@@ -62,7 +62,7 @@ const State = struct {
     app: App,
     chain_pem: [constants.pem_len_max]u8,
     key_pem: [constants.pem_len_max]u8,
-    /// The TLS session of each TCP connection: about 83 KB each (colibri decision 167).
+    /// The TLS session of each TCP connection: about 132 KB each (colibri decisions 167 and 176).
     tls_buffer: [server.Config.tls_buffer_len(constants.tcp_connections)]u8,
 };
 
