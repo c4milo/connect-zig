@@ -1,7 +1,8 @@
 //! fuzz-seeds: each entry of a fuzz property's corpus is written with `fuzz_input`, in the form
-//! that `std.testing.Smith` reads (decision 54 as amended). A Smith reads plain text such as
-//! "1500" as an empty slice. So a corpus of plain text gives its property no seed of its own, in
-//! `zig build test` or as the fuzzer's start, and no test fails.
+//! that `std.testing.Smith` reads (decision 54 as amended). A Smith reads the first four octets of
+//! plain text as a slice's length, so it gives "Wikipedia" as "pedia", and "1500" as an empty
+//! slice. A corpus of plain text gives its property none of its seeds as written, in `zig build
+//! test` or as the fuzzer's start, and no test fails.
 //!
 //! The rule reads the text. A line that sets `.corpus` passes when it names `fuzz_input`. A line
 //! that opens a list, `.corpus = &.{`, passes when each entry of the list is a call, which writes
@@ -41,8 +42,8 @@ pub fn Rule(comptime scope: lint.Scope) type {
                 const at = refused_at(code, &in_list) orelse continue;
                 const indent_len = line.text.len - std.mem.trimStart(u8, line.text, " \t").len;
                 try context.findings.add(file.path, line.number, indent_len + at + 1, name, "{s}{s}", .{
-                    "a fuzz corpus entry is written with fuzz_input: std.testing.Smith reads plain text ",
-                    "as an empty slice (decision 54 as amended)",
+                    "a fuzz corpus entry is written with fuzz_input: std.testing.Smith reads the first ",
+                    "four octets of plain text as a length (decision 54 as amended)",
                 });
             }
         }

@@ -45,9 +45,10 @@ with chapulin v0.11.0's TLS sessions, and Rotor at 02004e53.
 - protovalidate's CEL refuses a `\u` or `\U` escape of a surrogate or of a code point past
   U+10FFFF, and an escape whose digits hold a sign or a "_", such as `\x+1`, as the language
   definition and cel-go do. A rule with one compiled before.
-- Each fuzz property's seeds run as written. The fuzzer read each seed of plain text as an empty
-  input, so `zig build test` ran no seed's own input. A lint rule, `fuzz-seeds`, refuses such a
-  seed ([decision 54](docs/decisions.md) as amended).
+- Each fuzz property's seeds run as written. The fuzzer read the first four octets of each seed
+  of plain text as a length, so a property got the seed without them, or empty when the seed held
+  four octets or fewer, and `zig build test` ran no seed as written. A lint rule, `fuzz-seeds`,
+  refuses such a seed ([decision 54](docs/decisions.md) as amended).
 
 ## v0.8.0 (2026-12-01)
 

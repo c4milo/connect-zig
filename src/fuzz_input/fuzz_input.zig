@@ -1,9 +1,10 @@
 //! fuzz_input: the entries of a fuzz property's corpus, written in the form that
 //! `std.testing.Smith` reads (decision 54 as amended). `zig build test` runs a property over each
 //! entry, and Zig's fuzzer takes each one as a seed, and both read it through a Smith. A Smith
-//! reads a slice as its length in four octets, little-endian, and then its octets. It reads a
-//! value as eight octets, little-endian. So plain text such as "1500" reads as an empty slice:
-//! its first four octets give a length longer than the octets after them. Test-only.
+//! reads a slice as its length in four octets, little-endian, and then that many octets, cut at
+//! the end of the input. It reads a value as eight octets, little-endian. So it reads the first
+//! four octets of plain text as a length, which for text passes the end: "Wikipedia" reads as
+//! "pedia", and "1500" as an empty slice. Test-only.
 const std = @import("std");
 
 /// Octets of a slice's length in a fuzz input (`std.testing.Smith.sliceWeightedWithHash`).
@@ -47,12 +48,14 @@ test "the root exports the names a test calls" {
     try @import("public_names").expect(@This(), &.{ "slice", "value", "slices" });
 }
 
-test "a Smith reads a slice's entry as its octets, and plain text as an empty slice" {
+test "a Smith reads a slice's entry as its octets, and plain text without its first four" {
     var buffer: [16]u8 = undefined;
     var prefixed: testing.Smith = .{ .in = slice("1500") };
     try testing.expectEqualStrings("1500", buffer[0..prefixed.slice(&buffer)]);
-    var plain: testing.Smith = .{ .in = "1500" };
-    try testing.expectEqual(@as(u32, 0), plain.slice(&buffer));
+    var plain: testing.Smith = .{ .in = "Wikipedia" };
+    try testing.expectEqualStrings("pedia", buffer[0..plain.slice(&buffer)]);
+    var short: testing.Smith = .{ .in = "1500" };
+    try testing.expectEqual(@as(u32, 0), short.slice(&buffer));
     // An empty text is an entry of its length alone.
     var empty: testing.Smith = .{ .in = slice("") };
     try testing.expectEqual(@as(u32, 0), empty.slice(&buffer));
