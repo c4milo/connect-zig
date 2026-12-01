@@ -182,7 +182,9 @@ class ModuleListTest(unittest.TestCase):
     def test_a_list_that_misses_a_module_is_refused(self):
         status, output = sourced(script.parent.parent, 'list_matches "connect oidc protobuf "')
         self.assertEqual(status, 1)
-        self.assertIn("but the list names [connect connect-colibri generated-fuzz oidc protobuf protovalidate ]", output)
+        self.assertIn(
+            "but the list names [connect connect-colibri generated-fuzz oidc protobuf protovalidate ]", output
+        )
 
 
 if __name__ == "__main__":
