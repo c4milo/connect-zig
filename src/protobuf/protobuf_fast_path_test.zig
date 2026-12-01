@@ -12,6 +12,7 @@
 const std = @import("std");
 const support = @import("test_support.zig");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const wire = @import("wire.zig");
 const scalar = @import("scalar.zig");
 const json_scalar = @import("json_scalar.zig");
@@ -329,7 +330,7 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: each fast path gives what its reference gives, on any input" {
-    try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_one, .{ .corpus = fuzz_input.slices(&.{
         "\x96\x01",
         "\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01",
         "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x80\x00",
@@ -337,5 +338,5 @@ test "fuzz: each fast path gives what its reference gives, on any input" {
         "_w-_+/==",
         "données, 日本語 — ünïcode",
         "abcdefghijklmnopqrstuvwxyz0123456789\xc0\x80",
-    } });
+    }) });
 }

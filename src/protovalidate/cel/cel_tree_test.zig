@@ -11,6 +11,7 @@
 //!   this grammar must give (spec/README.md).
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const constants = @import("../constants.zig");
 const token_file = @import("cel_token.zig");
 const node_file = @import("cel_node.zig");
@@ -196,7 +197,7 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a parse depends on its text alone, and a tree's text reads back as the tree" {
-    try testing.fuzz({}, fuzz_one, .{ .corpus = &corpus });
+    try testing.fuzz({}, fuzz_one, .{ .corpus = fuzz_input.slices(&corpus) });
 }
 
 test "each expression of the corpus holds the fuzz property" {

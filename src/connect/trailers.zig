@@ -211,6 +211,7 @@ pub fn read_web_frame(payload: []const u8, out: []Header) error{ MalformedTraile
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "grpc-message is percent-encoded, and malformed escapes are kept" {
@@ -392,12 +393,12 @@ fn fuzz_trailers(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: grpc-message and grpc-status read as their rules say, and a trailers frame round-trips" {
-    try testing.fuzz({}, fuzz_trailers, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_trailers, .{ .corpus = fuzz_input.slices(&.{
         "50%25 d%C3%A9j%C3%A0",
         "%+1%-0%zz%4",
         "14",
         "+5",
         "grpc-status: 0\r\ngrpc-message: no\r\n",
         "grpc status: 0\r\n",
-    } });
+    }) });
 }

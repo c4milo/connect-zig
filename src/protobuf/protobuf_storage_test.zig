@@ -16,6 +16,7 @@
 //! A fuzz property runs the same check on any input.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const Repeated = proto.Repeated;
@@ -423,10 +424,10 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a decode with storage gives what a decode with none gives, on any input" {
-    try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_one, .{ .corpus = fuzz_input.slices(&.{
         "\x12\x03\x01\xac\x02",
         "\x2a\x07\x0a\x03one\x10\x01\x2a\x00",
         "\x32\x04\x32\x02\x0a\x00",
         "\x42\x06\x42\x04\x0a\x02ab",
-    } });
+    }) });
 }

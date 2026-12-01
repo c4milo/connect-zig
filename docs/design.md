@@ -2575,6 +2575,19 @@ ran on Linux x86-64 with Zig 0.16.0.
     alone, that reads the first folder alone, and a list that leaves out `generated-fuzz`.
   - `zig build test` passed on x86-64 Linux: 144 steps and 701 tests.
 
+- **Each fuzz seed runs as written** (decision 54 as amended). The new module `fuzz_input`, which
+  the tests alone import, exports `slice`, `value`, and `slices`, which write a corpus entry in
+  the form `std.testing.Smith` reads. Each corpus of the 20 properties is written with it. Before,
+  the Smith read each entry of plain text as an empty slice, so each property ran on an empty
+  input alone. The lint rule `fuzz-seeds` refuses a corpus of plain text.
+  - Each property holds on each of its seeds, under `zig build test`, and under the fuzzer for
+    2K runs of each property of `connect`, `oidc`, and `generated-fuzz`.
+  - Mutations, 6, each `CAUGHT`. Against `zig build test-fuzz-input`, 3: a slice's length
+    written big-endian; a value written big-endian; and `slices` that keeps each text plain.
+    Against `zig build lint`, 3: the rule that passes a string literal as an entry; the rule that
+    refuses a corpus line naming `fuzz_input`; and the plain timeout seeds put back.
+  - `zig build test` passed on x86-64 Linux: 146 steps and 707 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

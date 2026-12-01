@@ -14,6 +14,7 @@
 //! runs the check on any input.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const Repeated = proto.Repeated;
@@ -278,10 +279,10 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a JSON decode with storage gives what one with none gives, on any input" {
-    try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_one, .{ .corpus = fuzz_input.slices(&.{
         "{\"numbers\":[\"1\",-1,300]}",
         "{\"leaves\":[{\"name\":\"one\",\"id\":1},{}]}",
         "{\"children\":[{\"children\":[{\"label\":\"g\"}]}]}",
         "{\"counts\":{\"x\":\"-1\"},\"next\":{\"next\":{\"label\":\"t\"}}}",
-    } });
+    }) });
 }

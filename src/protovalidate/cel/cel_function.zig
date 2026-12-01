@@ -224,6 +224,7 @@ fn to_bool(value: anytype) Error!bool {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 fn call(comptime function: Function, operands: anytype) Error!Result(function, &types_of(@TypeOf(operands))).? {
     return run(function, comptime Result(function, &types_of(@TypeOf(operands))).?, operands);
@@ -344,5 +345,5 @@ fn fuzz_conversions(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: int and uint of any string read it as Go's strconv does" {
-    try testing.fuzz({}, fuzz_conversions, .{ .corpus = &.{ "+5", "-0", "1_0", "-9223372036854775808", "18446744073709551616", "05" } });
+    try testing.fuzz({}, fuzz_conversions, .{ .corpus = fuzz_input.slices(&.{ "+5", "-0", "1_0", "-9223372036854775808", "18446744073709551616", "05" }) });
 }

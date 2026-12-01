@@ -101,6 +101,7 @@ fn add_generated_fuzz(b: *std.Build, graph: Graph) *std.Build.Step {
             .{ .name = "connect_zig", .module = graph.connect_zig_core },
             .{ .name = "kitchen", .module = generated(b, graph, "examples/protobuf_messages/gen/kitchen/v1/kitchen.pb.zig", &.{.{ .name = "kitchen_v1_shared", .module = shared }}) },
             .{ .name = "bench_validate_v1", .module = generated(b, graph, "bench/validate/gen/bench/validate/v1/validate.pb.zig", &.{}) },
+            .{ .name = "fuzz_input", .module = graph.fuzz_input },
         },
     });
     const run = b.addRunArtifact(b.addTest(.{ .name = "generated-fuzz", .root_module = module }));

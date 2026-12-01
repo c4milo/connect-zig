@@ -210,6 +210,7 @@ fn qvalue(text: []const u8) ?u16 {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 test "coding names are case-insensitive, and an unknown one is null" {
     try testing.expectEqual(@as(?Coding, .gzip), Coding.from_name(" GZIP"));
@@ -361,5 +362,5 @@ fn fuzz_weight(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a weight reads as RFC 9110's grammar says" {
-    try testing.fuzz({}, fuzz_weight, .{ .corpus = &.{ "0.5", "1.000", ";q=0.007", " ; Q=1 ", ";q=1e0", ";x-aq=1", ";x=0.5", "0x1p0" } });
+    try testing.fuzz({}, fuzz_weight, .{ .corpus = fuzz_input.slices(&.{ "0.5", "1.000", ";q=0.007", " ; Q=1 ", ";q=1e0", ";x-aq=1", ";x=0.5", "0x1p0" }) });
 }

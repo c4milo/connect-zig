@@ -111,6 +111,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   is this tree's own: a program takes its `State` from `rawAlloc` (decision 48). So is
   target-features: `src/protobuf`, `src/connect`, `src/connect_colibri`, and `src/oidc` call no
   `target()` for CPU features, but in their test-support files (decisions 10, 34, 50, and 51).
+  So is fuzz-seeds: each entry of a fuzz property's corpus is written with `src/fuzz_input`, in
+  the form `std.testing.Smith` reads, since it reads plain text as an empty slice (decision 54).
   The rules read `conformance/` as they read `examples/`, and each `gen/` as generated code; `conformance/proto` holds connectrpc's copy and
   protobuf's test protos, which denied-words skips, as it skips protovalidate's schemas in
   `src/protovalidate/proto` and `conformance/protovalidate`. `zig build test` also requires `.githooks/pre-push` to equal pepegrillo's

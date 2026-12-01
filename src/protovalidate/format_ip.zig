@@ -171,6 +171,7 @@ fn host_bits(comptime Address: type, address: Address, prefix_len: u8) Address {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 test "an IPv4 address is four decimal octets with no leading zero" {
     try testing.expectEqual(@as(?u32, 0xc0a80515), parse_ipv4("192.168.5.21"));
@@ -323,5 +324,5 @@ fn fuzz_addresses(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: any address written reads back, and any text taken is in the grammar's alphabet" {
-    try testing.fuzz({}, fuzz_addresses, .{ .corpus = &.{ "::1", "::+1", "1:2:3:4:5:6:7:8", "::ffff:192.1.56.10", "192.168.5.21/16", "::1/+8", "1.2.3.4" } });
+    try testing.fuzz({}, fuzz_addresses, .{ .corpus = fuzz_input.slices(&.{ "::1", "::+1", "1:2:3:4:5:6:7:8", "::ffff:192.1.56.10", "192.168.5.21/16", "::1/+8", "1.2.3.4" }) });
 }

@@ -20,6 +20,7 @@ const std = @import("std");
 const support = @import("test_support.zig");
 const assert = std.debug.assert;
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const json = @import("stdx").encoding.json;
 const platform = @import("stdx").platform;
 const json_scalar = @import("json_scalar.zig");
@@ -424,7 +425,7 @@ fn fuzz_integer(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: each number path gives what its reference gives, on any input" {
-    try testing.fuzz({}, fuzz_integer, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_integer, .{ .corpus = fuzz_input.slices(&.{
         "0",
         "-9223372036854775808",
         "18446744073709551615",
@@ -434,5 +435,5 @@ test "fuzz: each number path gives what its reference gives, on any input" {
         "+1_0",
         "98.625",
         "-0.000000059604644775390625",
-    } });
+    }) });
 }

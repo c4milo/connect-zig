@@ -4,6 +4,7 @@
 //! property takes any text, and a test takes a message of every kind cut at each length.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const All = @import("protobuf_test.zig").All;
@@ -115,10 +116,10 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a JSON text that decodes writes JSON that writes the same text, and so does its binary" {
-    try testing.fuzz({}, fuzz_one, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_one, .{ .corpus = fuzz_input.slices(&.{
         every_text,
         "{\"any\":{\"@type\":\"type.googleapis.com/test.JsonEvery\",\"span\":\"1s\",\"any\":{\"@type\":\"type.googleapis.com/google.protobuf.Empty\",\"value\":{}}}}",
         "{\"value\":{\"a\":[null,{\"b\":1e10}]},\"list\":[]}",
         "{\"all\":{\"doubleField\":1e-320,\"floatField\":3.4028235e38}}",
-    } });
+    }) });
 }

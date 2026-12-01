@@ -5,6 +5,7 @@
 //! signature. A refusal leaves the claims empty.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const constants = @import("constants.zig");
 const support = @import("test_support.zig");
 const Fixture = support.Fixture;
@@ -27,6 +28,12 @@ fn change_octets(smith: *testing.Smith, room: []u8, len: usize) void {
 }
 
 const kinds = [_]support.Kind{ .es256, .eddsa };
+
+/// The start of a fuzz input: the fixture of `kind`, then `text` (`fuzz_input`).
+fn seed(comptime kind: support.Kind, comptime text: []const u8) []const u8 {
+    const index = comptime std.mem.indexOfScalar(support.Kind, &kinds, kind).?;
+    return fuzz_input.value(index) ++ fuzz_input.slice(text);
+}
 
 /// A fixture of each kind and the token its key signed, made on the first run: a fixture reads
 /// its keys and signs, which each run would otherwise repeat. A test runs on one thread.
@@ -61,9 +68,13 @@ fn fuzz_tokens(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: no text verifies but the token the key signed, whole and as it was" {
-    try testing.fuzz({}, fuzz_tokens, .{ .corpus = &.{
-        "eyJhbGciOiJFUzI1NiIsImtpZCI6ImtleS0xIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIn0.c2ln",
-        "..",
-        "eyJhbGciOiJub25lIn0.e30.",
-    } });
+    try testing.fuzz({}, fuzz_tokens, .{
+        .corpus = &.{
+            seed(.es256, "eyJhbGciOiJFUzI1NiIsImtpZCI6ImtleS0xIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIn0.c2ln"),
+            seed(.es256, ".."),
+            seed(.eddsa, "eyJhbGciOiJub25lIn0.e30."),
+            // The signed token cut after 10 octets, and its octet 5 changed to "x".
+            comptime (seed(.eddsa, "") ++ fuzz_input.value(10) ++ fuzz_input.value(0) ++ fuzz_input.value(5) ++ fuzz_input.value('x')),
+        },
+    });
 }

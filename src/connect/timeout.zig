@@ -67,6 +67,7 @@ fn parse_digits(text: []const u8) ?u64 {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 test "Connect-Timeout-Ms is milliseconds of at most 10 digits" {
     try testing.expectEqual(@as(u64, 1_500_000_000), try parse_connect("1500"));
@@ -141,5 +142,5 @@ fn fuzz_timeouts(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a timeout reads as its grammar says, and a written one reads back" {
-    try testing.fuzz({}, fuzz_timeouts, .{ .corpus = &.{ "1500", "3S", "99999999H", "+5", "1_0m", "123456789n", "S" } });
+    try testing.fuzz({}, fuzz_timeouts, .{ .corpus = fuzz_input.slices(&.{ "1500", "3S", "99999999H", "+5", "1_0m", "123456789n", "S" }) });
 }

@@ -1738,6 +1738,15 @@ first. Cite an entry by number in code and commits ("decision 6").
       trip. It is a test of its own, since a fuzz build compiles each test of its module in
       ReleaseSafe: a fuzz build of `test-generated`, whose message has 1,200 fields, took 8.7 GB
       and had not finished after 14 minutes.
+    - Amended on 2026-12-01, after the seeds were found to run as empty inputs. A
+      `std.testing.Smith` reads a slice as its length in four octets, little-endian, and then its
+      octets. It reads a value as eight octets. So it read each entry of plain text, such as
+      "1500", as an empty slice, under `zig build test` and as the fuzzer's seed alike, and no
+      seed of the 20 properties ran as written. The module `fuzz_input`, which the tests alone
+      import, writes each entry in the Smith's form. The lint rule `fuzz-seeds` refuses a corpus
+      of plain text. Each property holds on each of its seeds.
+    - Beaten: a property that reads `smith.in` in place of a slice, which is null under the
+      fuzzer; and seeds written in octets by hand, whose lengths a reader cannot check.
 
 55. **Each Zig block of a document a reader follows is an excerpt of code that runs.** Asked for
     by the owner on 2026-12-01, after the README's server example kept the router's old option

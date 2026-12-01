@@ -18,6 +18,7 @@ const proto = connect_zig.protobuf;
 const protovalidate = connect_zig.protovalidate;
 const kitchen = @import("kitchen");
 const rules = @import("bench_validate_v1");
+const fuzz_input = @import("fuzz_input");
 
 /// The properties decode and encode with the build target's CPU features.
 const protobuf_decoder: proto.Decoder = .init(.target());
@@ -121,6 +122,11 @@ fn check_rules(comptime T: type, bytes: []const u8) !void {
 /// The messages a fuzz input decodes as, which the input's first choice picks.
 const Target = enum { tree, small, medium, rules };
 
+/// A fuzz input that decodes `bytes` as the message of `target` (`fuzz_input`).
+fn seed(comptime target: Target, comptime bytes: []const u8) []const u8 {
+    return fuzz_input.value(@intFromEnum(target)) ++ fuzz_input.slice(bytes);
+}
+
 fn fuzz_generated(_: void, smith: *testing.Smith) anyerror!void {
     const target = smith.value(Target);
     var input: [input_len_max]u8 = @splat(0);
@@ -143,29 +149,29 @@ test "fuzz: a generated message keeps its values through a round trip, and its r
             // kitchen.Tree: a name; a parent; a child; a label; the scalars of the oneof, with a
             // zigzag sint64, `maybe`, and a packed list of the unpacked field; a timestamp; and an
             // unknown field 100.
-            "\x0a\x04leaf",
-            "\x12\x06\x0a\x04root",
-            "\x1a\x02\x0a\x00",
-            "\x2a\x07\x08\x07\x12\x03one",
-            "\x3a\x05\x78\x11\x80\x01\x00",
-            "\x3a\x05\x92\x01\x02\x01\x02",
-            "\x52\x04\x08\x01\x10\x05",
-            "\xa0\x06\x01",
+            seed(.tree, "\x0a\x04leaf"),
+            seed(.tree, "\x12\x06\x0a\x04root"),
+            seed(.tree, "\x1a\x02\x0a\x00"),
+            seed(.tree, "\x2a\x07\x08\x07\x12\x03one"),
+            seed(.tree, "\x3a\x05\x78\x11\x80\x01\x00"),
+            seed(.tree, "\x3a\x05\x92\x01\x02\x01\x02"),
+            seed(.tree, "\x52\x04\x08\x01\x10\x05"),
+            seed(.tree, "\xa0\x06\x01"),
             // Small: a valid person, and an age past its range.
-            "\x0a\x03Ada\x10\x24\x1a\x0fada@example.com",
-            "\x10\xc8\x01",
+            seed(.small, "\x0a\x03Ada\x10\x24\x1a\x0fada@example.com"),
+            seed(.small, "\x10\xc8\x01"),
             // Medium: an IPv4 and an IPv6 address; two equal tags; an empty required address; the
             // pro plan with a quota under its CEL rule; a limit under zero; and tags written long.
-            "\x32\x09127.0.0.1",
-            "\x32\x03::1",
-            "\x5a\x01a\x5a\x01a",
-            "\x6a\x00",
-            "\x50\x02\x40\x01",
-            "\x62\x0e\x0a\x01k\x10\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01",
-            overlong_tags,
+            seed(.medium, "\x32\x09127.0.0.1"),
+            seed(.medium, "\x32\x03::1"),
+            seed(.medium, "\x5a\x01a\x5a\x01a"),
+            seed(.medium, "\x6a\x00"),
+            seed(.medium, "\x50\x02\x40\x01"),
+            seed(.medium, "\x62\x0e\x0a\x01k\x10\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01"),
+            seed(.medium, overlong_tags),
             // Rules: two values, written unpacked, and a low over its high.
-            "\x08\x01\x08\x02",
-            "\x20\x05\x28\x01",
+            seed(.rules, "\x08\x01\x08\x02"),
+            seed(.rules, "\x20\x05\x28\x01"),
         },
     });
 }

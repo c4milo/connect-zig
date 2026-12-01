@@ -262,6 +262,7 @@ pub fn parse_duration(text: []const u8) Error!Instant {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 test "timestamps format with 0, 3, 6 or 9 digits and read back" {
     var buffer: [text_len_max]u8 = undefined;
@@ -369,5 +370,5 @@ fn fuzz_times(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a Duration reads as its grammar says, and a Duration or a Timestamp reads back" {
-    try testing.fuzz({}, fuzz_times, .{ .corpus = &.{ "-1.5s", "1_0s", "+1s", "315576000000.999999999s", "1972-01-01T10:00:20.021Z", "1970-01-01T00:00:00-01:30" } });
+    try testing.fuzz({}, fuzz_times, .{ .corpus = fuzz_input.slices(&.{ "-1.5s", "1_0s", "+1s", "315576000000.999999999s", "1972-01-01T10:00:20.021Z", "1970-01-01T00:00:00-01:30" }) });
 }

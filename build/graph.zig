@@ -18,6 +18,9 @@ pub const Graph = struct {
     /// build's stdx, whose `crypto` colibri asks for, so the check links chapulin's objects.
     connect_zig_core: *std.Build.Module,
     public_names: *std.Build.Module,
+    /// The corpus entries of the fuzz properties, which the tests alone import (decision 54 as
+    /// amended).
+    fuzz_input: *std.Build.Module,
     colibri: *std.Build.Dependency,
     /// stdx's one module, whose `platform` probes the CPU for a program's TLS values (colibri
     /// decision 97). It is the instance colibri builds on, so a program holds one copy of stdx.

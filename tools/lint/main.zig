@@ -205,11 +205,18 @@ pub const state_fill = @import("state_fill.zig").Rule(.{
     .exclude_paths = &.{"tools/lint/state_fill.zig"},
 });
 
+/// Decision 54 as amended: each entry of a fuzz property's corpus is written with `fuzz_input`, so
+/// the property runs it as written.
+pub const fuzz_seeds = @import("fuzz_seeds.zig").Rule(.{
+    .extensions = &.{lint.paths.zig_extension},
+    .include_directories = &.{ "src", "tools/generated_fuzz" },
+});
+
 const Linter = lint.Linter(.{
     heap,            io,              determinism,             unbounded_loop, file_length,  markdown,
     layering,        relative_import, relative_import_outside, magic_numbers,  global_state, static_alignment,
     defer_order,     undefined_fill,  unreleased_acquire,      denied_words,   state_fill,   file_length_scripts,
-    target_features,
+    target_features, fuzz_seeds,
 });
 
 pub fn main(init: std.process.Init) !void {
@@ -222,6 +229,7 @@ const harness = lint.harness;
 test {
     _ = @import("state_fill.zig");
     _ = @import("target_features.zig");
+    _ = @import("fuzz_seeds.zig");
 }
 
 /// A source of `count` lines, each `x = 1`, in the arena.

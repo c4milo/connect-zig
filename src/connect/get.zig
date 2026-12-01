@@ -138,6 +138,7 @@ fn decode_one(text: []const u8) Error!struct { octet: u8, len: usize } {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "a GET query carries the message in URL-safe base64 and reads back" {
@@ -229,10 +230,10 @@ fn fuzz_query(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: a query's message decodes as its rule says, and any message round-trips" {
-    try testing.fuzz({}, fuzz_query, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_query, .{ .corpus = fuzz_input.slices(&.{
         "encoding=json&message=%7B%22a%22%3A1%7D",
         "encoding=proto&base64=1&message=-w%3D%3D",
         "%+1%-0+%zz",
         "connect=v2&encoding=json&message=e30",
-    } });
+    }) });
 }

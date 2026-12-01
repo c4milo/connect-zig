@@ -124,6 +124,7 @@ fn read_metadata(tokens: *json_read.Tokens, metadata: []Header) json_read.Error!
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "an end-stream message holds the error and the trailers, grouped by name" {
@@ -183,9 +184,9 @@ fn fuzz_end_stream(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: an end-stream message that reads writes back to one that writes the same" {
-    try testing.fuzz({}, fuzz_end_stream, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_end_stream, .{ .corpus = fuzz_input.slices(&.{
         "{\"error\":{\"code\":\"aborted\"},\"metadata\":{\"x-a\":[\"1\",\"3\"],\"x-b\":[\"2\"]}}",
         "{\"error\":null,\"metadata\":{}}",
         "{\"metadata\":{\"x-a\":[\"1\"],\"x-a\":[\"2\"]},\"other\":[1]}",
-    } });
+    }) });
 }

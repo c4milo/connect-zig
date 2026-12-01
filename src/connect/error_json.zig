@@ -151,6 +151,7 @@ fn read_detail(tokens: *json_read.Tokens) json_read.Error!Detail {
 }
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "an error body is written with its code's name and unpadded details" {
@@ -224,9 +225,9 @@ fn fuzz_body(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: an error body that reads writes back to one that reads the same" {
-    try testing.fuzz({}, fuzz_body, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_body, .{ .corpus = fuzz_input.slices(&.{
         "{\"code\":\"not_found\",\"message\":\"d\\u00e9j\\u00e0\",\"details\":[{\"type\":\"a.B\",\"value\":\"/w==\"}]}",
         "{\"code\":\"teapot\",\"debug\":{\"x\":[1]}}",
         "{\"code\":null,\"message\":\"\\ud83d\\ude00\"}",
-    } });
+    }) });
 }

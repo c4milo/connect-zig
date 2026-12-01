@@ -5,6 +5,7 @@
 //! takes a message of every kind cut at each length and with each bit flipped.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const protobuf_test = @import("protobuf_test.zig");
@@ -183,7 +184,7 @@ fn fuzz_one(_: void, smith: *testing.Smith) anyerror!void {
 
 test "fuzz: a message of every kind round-trips, on any input" {
     try testing.fuzz({}, fuzz_one, .{
-        .corpus = &.{
+        .corpus = fuzz_input.slices(&.{
             unknown_records,
             // An empty packed record of the closed enum's list, which once failed to encode.
             "\x32\x00",
@@ -192,6 +193,6 @@ test "fuzz: a message of every kind round-trips, on any input" {
             "\x0a\x06\x72\x04\x0a\x02\x08\x01",
             "\x52\x08\x00\x00\x00\x80\x00\x00\x20\x40\x5a\x04\x01\x02\xfe\x01",
             "\x6a\x03\x08\x96\x01\x6a\x00\x0a\x02\x08\x01",
-        },
+        }),
     });
 }

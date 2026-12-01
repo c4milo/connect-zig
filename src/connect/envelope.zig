@@ -79,6 +79,7 @@ pub const Reader = struct {
 };
 
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 
 test "an envelope is a flags octet and a big-endian length before its payload" {
     var buffer: [16]u8 = undefined;
@@ -144,10 +145,10 @@ fn fuzz_envelopes(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: the envelopes a reader takes write back to the octets it read" {
-    try testing.fuzz({}, fuzz_envelopes, .{ .corpus = &.{
+    try testing.fuzz({}, fuzz_envelopes, .{ .corpus = fuzz_input.slices(&.{
         "\x02\x00\x00\x00\x02hi\x00\x00\x00\x00\x00",
         "\x04\x00\x00\x00\x00",
         "\x80\x00\x00\x00\x03abc",
         "\x01\x00\x00\x01\x00",
-    } });
+    }) });
 }

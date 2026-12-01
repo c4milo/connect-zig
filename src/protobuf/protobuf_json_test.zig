@@ -2,6 +2,7 @@
 //! what a writer writes, and the forms of the well-known types.
 const std = @import("std");
 const testing = std.testing;
+const fuzz_input = @import("fuzz_input");
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const json_decode = @import("json_decode.zig");
@@ -204,7 +205,7 @@ fn fuzz_transcoded(_: void, smith: *testing.Smith) anyerror!void {
 }
 
 test "fuzz: the transcoder writes binary that decode accepts whole, on any text" {
-    try testing.fuzz({}, fuzz_transcoded, .{ .corpus = &nested_texts });
+    try testing.fuzz({}, fuzz_transcoded, .{ .corpus = fuzz_input.slices(&nested_texts) });
 }
 
 test "an array of a packed field transcodes to one packed record, as the encoder writes it" {
