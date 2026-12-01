@@ -2634,13 +2634,13 @@ ran on Linux x86-64 with Zig 0.16.0.
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
   colibri v0.16.0 left it out, as ruled on 2026-11-10. No release up to v0.17.0 holds it, and
   the issue is still open.
-- For `oidc`, the tokens a verifier took already. One check costs 120 to 450 routed unary calls,
-  and the signature is almost all of it ("oidc's check measured"). A client sends one token with
-  each call for the token's life. So a verifier that keeps the tokens it took, compares each new
-  token with them octet for octet, and checks the kept token's times again, would skip almost
-  every signature. It changes what a verifier holds, so the owner rules first. Apart from it,
-  chapulin's `ch_jws_verify` takes no CPU description, so it runs portable hashes and no kernel
-  that a CPU's features choose. A call in chapulin that takes one would make each check faster.
+- For `oidc`, a faster check of each token. One check costs 120 to 450 routed unary calls, and
+  the signature is almost all of it ("oidc's check measured"). The owner ruled on 2026-12-01
+  that a verifier keeps no token it took, so each call's token is checked whole. chapulin's
+  `ch_jws_verify` takes no CPU description, so it runs portable hashes and no kernel that a
+  CPU's features choose. https://github.com/c4milo/chapulin/issues/237 asks for one. When it
+  lands, stdx's `crypto.jws.verify` takes the description its `Context` holds, as `sign` does,
+  and `VerifierOptions` takes the program's `stdx.crypto.Context`, a new public name.
 - For `protovalidate`, a DFA that the compiler builds whole from a pattern the build knows,
   which the owner approved for stdx on 2026-11-22 (stdx's decision 86). A kept searcher builds
   its states at its first checks; such a DFA would hold them all in the binary. The module
