@@ -24,4 +24,4 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
     .routes = service.Service(App).routes ++ rpc.Refusals(App, errors.CalculatorService.divide).routes,
-}, .{ .requests = constants.requests, .response_bytes = constants.response_bytes, .body_bytes = constants.body_bytes, .header_bytes = 0 });
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

@@ -423,7 +423,8 @@ first. Cite an entry by number in code and commits ("decision 6").
 
 12. **Streams are whole bodies in v0.** colibri's router hands a route the whole request body,
     and a route writes its response into the response memory the router pool holds. A server
-    stream is therefore bounded by `response_bytes`, and a bidirectional stream is half-duplex.
+    stream is therefore bounded by `response_buffer_bytes`, and a bidirectional stream is
+    half-duplex.
     Beaten: waiting for flow control in colibri before shipping any stream. A later step writes
     long streams at `on_writable`. Decision 18 lifts the half-duplex part for type handlers.
     Amended on 2026-11-09: a client's streamed call sends its request and reads its response in
@@ -667,7 +668,7 @@ first. Cite an entry by number in code and commits ("decision 6").
     response and answers `rpc.Next`: `.message`, `.wait`, `.end`, or `.failure`. A server stream's
     type handler takes its one request in `on_request`.
     - The route declares colibri's `on_writable`, and calls `next` while the response memory has
-      room. So colibri's `response_bytes` bound the octets in flight, not the stream (colibri
+      room. So colibri's `response_buffer_bytes` bound the octets in flight, not the stream (colibri
       decisions 103 and 127 as amended on 2026-11-09).
     - A message that found no room stays in the call as one envelope, and goes out first at the
       next call. The handler never sees a full writer, and never gives a message twice.
@@ -685,10 +686,10 @@ first. Cite an entry by number in code and commits ("decision 6").
     Limits. `.wait` is for a bidirectional stream whose client still sends: colibri cannot yet
     wake a route whose request ended (colibri issue 130), so the route answers `internal` there.
     An envelope longer than the response memory never fits, and colibri then cancels its call,
-    so a route table that streams sets `response_bytes` above `message_bytes`. Beaten: a handler
-    with `on_writable` and a `Sender` whose `send` fails when the writer is full, which makes
-    each handler keep its own position, and which colibri cancels when a call sends nothing; and
-    a function handler that blocks in `send`, which needs a thread or a coroutine the library
+    so a route table that streams sets `response_buffer_bytes` above `message_bytes`. Beaten: a
+    handler with `on_writable` and a `Sender` whose `send` fails when the writer is full, which
+    makes each handler keep its own position, and which colibri cancels when a call sends nothing;
+    and a function handler that blocks in `send`, which needs a thread or a coroutine the library
     does not have (decision 18).
 
 34. **OpenID Connect tokens are checked in a module of their own, `oidc`, on chapulin.** Ruled
@@ -977,9 +978,9 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Each method's route is a struct route, whose state holds the call. A function route reads
       a body whole but holds no state, and a call's state takes tens of KiB.
     - A route that reads its body whole keeps each piece, so colibri holds the body in the
-      router's `body_bytes`. At the body's end colibri gives the kept octets once more as the last
-      piece, with no new octet, and the route reads the whole body there, in place. A body past
-      `body_bytes` gets 413 from colibri, as it did before.
+      router's `request_body_bytes`. At the body's end colibri gives the kept octets once more as
+      the last piece, with no new octet, and the route reads the whole body there, in place. A body
+      past `request_body_bytes` gets 413 from colibri, as it did before.
     - A type handler's route of a client or bidirectional stream reads each whole envelope of a
       piece as it arrives, and keeps a cut one for the next piece.
     - The 405 refusals are struct routes with `on_request` alone, which answer at the head.

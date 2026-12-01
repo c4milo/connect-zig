@@ -111,7 +111,7 @@ pub fn Calls(comptime Message: type, comptime name: []const u8, comptime routes:
         const Router = server.Router(App, .{
             .error_handler = on_error,
             .routes = RouteTable(rpc.post(App, echo, on_echo, .{}), routes).value,
-        }, .{ .requests = constants.call_requests, .response_bytes = constants.call_response_bytes, .body_bytes = constants.call_body_bytes, .header_bytes = 0 });
+        }, .{ .requests = constants.call_requests, .response_buffer_bytes = constants.call_response_bytes, .request_body_bytes = constants.call_body_bytes, .request_header_bytes = 0 });
 
         app: App,
         router: Router,

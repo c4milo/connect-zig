@@ -48,4 +48,4 @@ pub const Router = server.Router(App, .{
         account_service.Service(App).routes ++
         otlp_service.Service(App).routes ++
         rpc.Refusals(App, eliza.ElizaService.say).routes,
-}, .{ .requests = constants.requests, .response_bytes = constants.response_bytes, .body_bytes = constants.body_bytes, .header_bytes = 0 });
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

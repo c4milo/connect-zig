@@ -80,7 +80,7 @@ const Router = server.Router(App, .{
         rpc.post(App, gather, on_gather, options),
         rpc.post(App, chat, on_chat, options),
     },
-}, .{ .requests = router_requests, .response_bytes = router_bytes, .body_bytes = router_bytes, .header_bytes = 0 });
+}, .{ .requests = router_requests, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
 
 test "a route table holds a route of each stream type, and a GET beside a POST" {
     try testing.expect(@sizeOf(Router) > 0);

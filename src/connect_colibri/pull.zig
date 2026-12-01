@@ -1,8 +1,8 @@
 //! A stream that its route asks for one message at a time (decision 33). colibri's router calls
 //! a struct route's `next` while the response memory has room, and the route then calls
 //! the handler's `next`. A message that found no room stays in the call until the next call, so
-//! the handler never writes one twice. The router's `response_bytes` then bound the octets in
-//! flight, not the stream (colibri decisions 103 and 127 as amended on 2026-11-09).
+//! the handler never writes one twice. The router's `response_buffer_bytes` then bound the octets
+//! in flight, not the stream (colibri decisions 103 and 127 as amended on 2026-11-09).
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");

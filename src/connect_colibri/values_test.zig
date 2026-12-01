@@ -110,7 +110,7 @@ const Router = server.Router(App, .{
         rpc.post(App, support.chat, Listener, options),
         rpc.post(App, say, on_say, options),
     },
-}, .{ .requests = requests, .response_bytes = response_bytes, .body_bytes = response_bytes, .header_bytes = 0 });
+}, .{ .requests = requests, .response_buffer_bytes = response_bytes, .request_body_bytes = response_bytes, .request_header_bytes = 0 });
 
 /// An engine that takes every octet at once, and keeps each request's user data apart.
 const Engine = struct {

@@ -186,7 +186,7 @@ pub const Router = server.Router(App, .{
         rpc.post(App, count, Counter, options),
         rpc.post(App, chat, Chatter, options),
     },
-}, .{ .requests = 1, .response_bytes = response_bytes, .body_bytes = response_bytes, .header_bytes = 0 });
+}, .{ .requests = 1, .response_buffer_bytes = response_bytes, .request_body_bytes = response_bytes, .request_header_bytes = 0 });
 
 /// An engine that records each octet it takes. It copies each run, as h11 and h2 do, and takes
 /// `window` octets before it blocks; or, with `holds`, it keeps each run until a test

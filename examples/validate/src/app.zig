@@ -26,4 +26,4 @@ pub const Router = server.Router(App, .{
     // 35).
     .Values = service.Values,
     .routes = service.Service(App).routes ++ rpc.Refusals(App, signup.SignupService.register).routes,
-}, .{ .requests = constants.requests, .response_bytes = constants.response_bytes, .body_bytes = constants.body_bytes, .header_bytes = 0 });
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

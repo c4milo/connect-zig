@@ -128,7 +128,7 @@ const Router = server.Router(App, .{
         rpc.post(App, watch, on_watch, options),
         rpc.post(App, tally, Tally, options),
     },
-}, .{ .requests = 1, .response_bytes = response_bytes, .body_bytes = response_bytes, .header_bytes = 0 });
+}, .{ .requests = 1, .response_buffer_bytes = response_bytes, .request_body_bytes = response_bytes, .request_header_bytes = 0 });
 
 /// An engine that takes every octet at once, and keeps a copy of each response field.
 const Engine = struct {

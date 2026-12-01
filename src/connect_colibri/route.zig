@@ -3,17 +3,17 @@
 //! and `next` while the response has room (colibri decision 163).
 //!
 //! A route that reads the request body whole keeps each piece, so colibri holds the body in the
-//! router's `body_bytes`. At the body's end colibri gives the kept octets once more as the last
-//! piece, and the route reads the whole body there, in place. It decodes the messages, calls the
-//! handler, and writes the reply in the protocol the request spoke. A type handler's route of a
+//! router's `request_body_bytes`. At the body's end colibri gives the kept octets once more as the
+//! last piece, and the route reads the whole body there, in place. It decodes the messages, calls
+//! the handler, and writes the reply in the protocol the request spoke. A type handler's route of a
 //! client or bidirectional stream passes on each whole message as it arrives, while the reply goes
 //! out. That is how a bidirectional stream runs full-duplex over h2 (decision 18). colibri keeps
 //! the octets of a cut message, and gives them again joined with the next piece.
 //!
 //! Every message a `ResponseStream` sends goes out at once, and what it writes in one call stays
-//! bounded by the router's `response_bytes` (decision 12). A type handler with `next` has no such
-//! bound: its route asks it for one message at a time, at colibri's `next` (`pull.zig`, decision
-//! 33).
+//! bounded by the router's `response_buffer_bytes` (decision 12). A type handler with `next` has no
+//! such bound: its route asks it for one message at a time, at colibri's `next` (`pull.zig`,
+//! decision 33).
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
@@ -109,7 +109,7 @@ pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
 /// A type handler of a server or bidirectional stream may also declare
 /// `next(*App, *Context, *State, *Response(Res)) Next`. The route calls it for one message at a
 /// time while the response memory has room, so the stream may be longer than the router's
-/// `response_bytes` (decision 33). A server stream's type handler declares `next` and
+/// `response_buffer_bytes` (decision 33). A server stream's type handler declares `next` and
 /// `on_request(*App, *Context, *State, *const Request(Req))`, which takes the stream's one
 /// request. The request's strings point into the request body, which lasts only until
 /// `on_request` returns.
@@ -197,10 +197,10 @@ fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx:
     };
 }
 
-/// Keeps each piece of the body, so colibri holds the body in the router's `body_bytes`, and
-/// serves the call at the body's end. colibri gives a piece only with a new octet, but for the
+/// Keeps each piece of the body, so colibri holds the body in the router's `request_body_bytes`,
+/// and serves the call at the body's end. colibri gives a piece only with a new octet, but for the
 /// last one, which holds the kept octets alone: that piece is the whole body, read in place
-/// (colibri's docs/usage.md, "Router"). A body past `body_bytes` gets 413 from colibri.
+/// (colibri's docs/usage.md, "Router"). A body past `request_body_bytes` gets 413 from colibri.
 fn serve_gathered(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler), body: *server.RequestBodyStream) !void {
     for (0..constants.pieces_per_data_max) |_| {
         const piece = body.next() orelse break;

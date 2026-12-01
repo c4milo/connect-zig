@@ -51,7 +51,7 @@ const route_options: rpc.RouteOptions = .{ .message_bytes = constants.message_by
 const Router = server.Router(App, .{
     .error_handler = on_error,
     .routes = Service.Routes(rpc, App, @This(), route_options).routes,
-}, .{ .requests = constants.requests, .body_bytes = constants.body_bytes, .response_bytes = constants.response_bytes, .header_bytes = 0 });
+}, .{ .requests = constants.requests, .request_body_bytes = constants.body_bytes, .response_buffer_bytes = constants.response_bytes, .request_header_bytes = 0 });
 
 const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
 

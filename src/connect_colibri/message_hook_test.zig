@@ -175,7 +175,7 @@ const Router = server.Router(App, .{
         rpc.post(App, method_of("EachStream", .bidi_stream), Each(true), options),
         rpc.post(App, method_of("Pulled", .server_stream), Pulled, options),
     },
-}, .{ .requests = 1, .response_bytes = response_bytes, .body_bytes = response_bytes, .header_bytes = 0 });
+}, .{ .requests = 1, .response_buffer_bytes = response_bytes, .request_body_bytes = response_bytes, .request_header_bytes = 0 });
 
 /// A request's header section; it is too large for a test's stack.
 threadlocal var test_section: http.FieldSection align(@alignOf(http.FieldSection)) = undefined;

@@ -160,15 +160,15 @@ pub const Router = server.Router(App, .{
     .error_handler = on_error,
     .routes = Service.Routes(rpc, App, @This(), route_options).routes ++
         rpc.Refusals(App, Service.say).routes,
-}, .{ .requests = 8, .body_bytes = 8192, .response_bytes = 8192, .header_bytes = 0 });
+}, .{ .requests = 8, .request_body_bytes = 8192, .response_buffer_bytes = 8192, .request_header_bytes = 0 });
 ```
 
 The router holds the memory of each call it answers at once, and gives no size a default:
 
-- `body_bytes` holds a request body, which the route reads in place at its end. A longer body
-  gets 413.
-- `response_bytes` holds a reply with its headers. A longer reply gets 500.
-- `header_bytes` is 0, since each route reads its header at the head.
+- `request_body_bytes` holds a request body, which the route reads in place at its end. A longer
+  body gets 413.
+- `response_buffer_bytes` holds a reply with its headers. A longer reply gets 500.
+- `request_header_bytes` is 0, since each route reads its header at the head.
 
 Set the first two above the routes' `message_bytes`. Each call also holds storage of 4 times
 `message_bytes`, into which a binary request's repeated fields are read once ([decision 37](decisions.md)).

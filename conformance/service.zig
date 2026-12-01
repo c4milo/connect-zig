@@ -36,7 +36,7 @@ pub const Router = server.Router(App, .{
     } ++ rpc.Refusals(App, Service.unary).routes,
 }, .{
     .requests = constants.requests_at_once,
-    .response_bytes = constants.response_bytes,
-    .body_bytes = constants.body_bytes,
-    .header_bytes = 0,
+    .response_buffer_bytes = constants.response_bytes,
+    .request_body_bytes = constants.body_bytes,
+    .request_header_bytes = 0,
 });

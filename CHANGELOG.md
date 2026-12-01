@@ -10,11 +10,18 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-It builds on colibri v0.22.0, at 3ac8c7bc, and on stdx v0.4.0, at fdfbb709, the commit that
+It builds on colibri v0.24.0, at 012a59c3, and on stdx v0.4.0, at fdfbb709, the commit that
 colibri pins, and Rotor at af06860.
 
 ### Changed
 
+- **Breaking.** colibri v0.23.0 renamed three fields of the options a program passes
+  `server.Router` (colibri decision 163 as amended). No size changes:
+  - `.response_bytes` is `.response_buffer_bytes`.
+  - `.body_bytes` is `.request_body_bytes`.
+  - `.header_bytes` is `.request_header_bytes`.
+- Through colibri v0.24.0, an h2 stream's receive window grows from a measured round trip (colibri
+  decision 179). A request body or a client stream no longer moves at 64 KiB a round trip.
 - **Breaking.** `protobuf.Decoder` holds one call, `decode`, and `protobuf.Encoder` one, `encode`,
   for binary and JSON ([decision 53](docs/decisions.md)). Each takes its options at the call
   site, in a struct literal that names every option of its format, and the compiler checks them:
