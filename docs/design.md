@@ -2505,6 +2505,17 @@ ran on Linux x86-64 with Zig 0.16.0.
     failure that stops the modules after it; the report left empty; a named module left
     unchecked; a failure that prints no input; and `fuzz-long` run on each push.
   - `tools/scripts_check.sh` passed: ruff, ShellCheck, and the 149 tests of the scripts.
+  - CI's first `fuzz` job, in [run
+    46539663900](https://github.com/c4milo/connect-zig/actions/runs/46539663900) on GitHub's
+    x86-64 runner, found no failure in 10 minutes, from an empty cache. Most of that time went to
+    the ReleaseSafe builds. It ran `protobuf` 408,120 times, `connect` 352,885, `protovalidate`
+    151,310, and `oidc` 50,859, and saved the fuzzer's inputs in its cache.
+  - `tools/ci.sh --only fuzz-long` found no failure in 901 seconds, with its builds cached, on an
+    x86-64 Linux machine of 4 cores. It ran `protobuf` 4,006,090 times, `connect` 3,501,327,
+    `protovalidate` 1,500,518, and `oidc` 500,251.
+  - Before them, on the same machine, `zig build test-<module> -Drelease --fuzz=<runs>` found no
+    failure: `connect` 56,004,121 runs in 1,466 seconds, `protovalidate` 24,001,147 in 1,629, and
+    `oidc` 2,000,742 in 312.
 
 ### Work not done yet
 
