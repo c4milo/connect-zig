@@ -8,10 +8,21 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.8.0 (2026-12-01)
 
 It builds on colibri v0.24.0, at 012a59c3, and on stdx v0.4.0, at fdfbb709, the commit that
 colibri pins, and Rotor at af06860.
+
+### Added
+
+- CI fuzzes each parser of network input on each push, and for longer on each tag
+  ([decision 54](docs/decisions.md)): binary and JSON messages, the three protocols' headers,
+  envelopes, and bodies, bearer tokens, and CEL's conversions.
+- Each Zig block of the README, the guide, and the examples' READMEs is an excerpt of code that a
+  build runs, and the check `doc-snippets` holds them to it ([decision 55](docs/decisions.md)).
+- [examples/validate](examples/validate) checks a message with `protovalidate.validate` before
+  its calls, as a client may. [examples/std_http](examples/std_http) and the harness show a
+  terminal session, as every other example does.
 
 ### Changed
 
