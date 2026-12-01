@@ -164,7 +164,7 @@ protocol and codec:
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
     .routes = Service.Routes(rpc, App, @This(), .{ .message_bytes = 4096 }).routes,
-}, .{ .requests = 8, .body_bytes = 8192, .response_bytes = 8192, .header_bytes = 0 });
+}, .{ .requests = 8, .request_body_bytes = 8192, .response_buffer_bytes = 8192, .request_header_bytes = 0 });
 ```
 
 `colibri.Server` serves the router: h11, h2, and h3 with a certificate, and h11 and h2 in cleartext

@@ -16,7 +16,9 @@ colibri pins, and Rotor at af06860.
 ### Changed
 
 - **Breaking.** colibri v0.23.0 renamed three fields of the options a program passes
-  `server.Router` (colibri decision 163 as amended). No size changes:
+  `server.Router` (colibri decision 163 as amended). A program that serves calls declares its
+  router with them, as the README does, so it renames them. A client changes nothing, and no size
+  changes:
   - `.response_bytes` is `.response_buffer_bytes`.
   - `.body_bytes` is `.request_body_bytes`.
   - `.header_bytes` is `.request_header_bytes`.
