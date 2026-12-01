@@ -4,6 +4,8 @@ A package, not an example (decision 41). It stands where a program's sockets, ce
 clock would be, so each example can check itself in one process. The examples depend on it by
 path: `.harness = .{ .path = "../harness" }`.
 
+![A terminal session: zig build test builds the harness and runs its tests](walkthrough.gif)
+
 | Module or file | Holds |
 | --- | --- |
 | `harness`, [src/harness.zig](src/harness.zig) | The module's root |

@@ -51,6 +51,8 @@ EXAMPLES = {
         ("sh", "curl --cacert " + CA + ' --json \'{"name":"Ada"}\' ' + URL + "/greet.v1.GreetService/Greet"),
     ],
     "protobuf_messages": [("run", None)],
+    # A package with no program of its own: its session runs its tests.
+    "harness": [("sh", "zig build test --summary line")],
     "sans_io_call": [("run", None)],
     "eliza": [
         ("run", None),

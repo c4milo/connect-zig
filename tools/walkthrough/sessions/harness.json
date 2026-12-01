@@ -1,0 +1,8 @@
+[
+  {
+    "command": "zig build test --summary line",
+    "output": [
+      "Build Summary: 48/48 steps succeeded; 1/1 tests passed"
+    ]
+  }
+]
