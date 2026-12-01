@@ -34,7 +34,7 @@ change the public API, and the entry marks each change that does.
   answer. A client stream's window still opens to every byte, once the route reads a note
   (colibri decision 184).
 - Validating a message with CEL rules over strings takes up to 15% fewer instructions.
-- It builds on colibri at ba9652bb, which pins stdx at 6f2526ec with chapulin v0.11.0's TLS
+- It builds on colibri v0.25.0, which pins stdx at 6f2526ec with chapulin v0.11.0's TLS
   sessions, and on Rotor at 02004e53.
 
 ### Fixed

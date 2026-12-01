@@ -2697,6 +2697,14 @@ ran on Linux x86-64 with Zig 0.16.0.
     calls 0.25% to 0.29% more, from colibri's router, and four validation rows 5% to 15% fewer.
   - `tools/conformance_check.sh` passed: the server's 3,714 cases and the client's 10,711.
 
+- **colibri v0.25.0, at 627c527d** (decision 34 as amended). The release holds the library of
+  ba9652bb, the step above, unchanged: its version, an example's address, and its examples' pins
+  differ. stdx and Rotor stay at the commits it pins, 6f2526ec and 02004e53. No public name
+  changes.
+  - The package hash came from `zig fetch` on a local copy of v0.25.0's tree, and equals the hash
+    in colibri's release notes.
+  - `zig build test` passed on x86-64 Linux: 149 steps and 716 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
