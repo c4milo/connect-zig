@@ -176,6 +176,19 @@ EXAMPLES = {
             'curl --json \'{"sentence":"I feel tired"}\' http://127.0.0.1:8443/connectrpc.eliza.v1.ElizaService/Say',
         ),
     ],
+    "std_http": [
+        ("run", None),
+        ("serve", None),
+        (
+            "sh",
+            'curl --json \'{"sentence":"I feel tired"}\' http://127.0.0.1:8443/connectrpc.eliza.v1.ElizaService/Say',
+        ),
+        (
+            "sh",
+            "buf curl --protocol grpcweb --http2-prior-knowledge=false --schema ../eliza/proto "
+            + '-d \'{"name":"Ada"}\' http://127.0.0.1:8443/connectrpc.eliza.v1.ElizaService/Introduce',
+        ),
+    ],
     "otlp": [
         ("run", None),
         ("serve", None),

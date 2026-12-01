@@ -9,6 +9,8 @@ chapulin. This is how a program serves Connect on an HTTP library of its own.
   with `invalid_argument`;
 - `Introduce`, a server stream, over gRPC-Web, whose status comes in a trailers frame.
 
+![A terminal session: zig build run calls ELIZA on std.http, then curl and buf curl call it in cleartext](walkthrough.gif)
+
 `std.http` speaks HTTP/1.1 alone and sends no trailers, so the program speaks Connect and
 gRPC-Web, which carry a call's status in the body, and not gRPC.
 
