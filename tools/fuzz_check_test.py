@@ -57,14 +57,14 @@ def run(work, case, *arguments):
         STUB_CALLS=f"{work}/calls",
         FUZZ_REPORT=f"{work}/report.md",
     )
-    done = subprocess.run(["sh", str(script), *arguments], env=environment, capture_output=True, text=True)
+    done = subprocess.run(["sh", str(script), *arguments], env=environment, capture_output=True, text=True, check=False)
     return done.returncode, done.stdout + done.stderr
 
 
 def sourced(work, body):
     """Runs `body` in sh after it sources the script, in the folder `work`, and returns its status
     and output."""
-    done = subprocess.run(["sh", "-c", f'. "{script}"\n{body}'], cwd=work, capture_output=True, text=True)
+    done = subprocess.run(["sh", "-c", f'. "{script}"\n{body}'], cwd=work, capture_output=True, text=True, check=False)
     return done.returncode, done.stdout + done.stderr
 
 
