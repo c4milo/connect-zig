@@ -12,6 +12,8 @@ options:
 - a message that breaks a rule ends its call with `invalid_argument` before a handler takes it.
   The error's message names the first violation, and its detail is a `buf.validate.Violations`
   that holds each one;
+- a client checks a message itself with `protovalidate.validate` before it sends it, as
+  `main.zig` does first, and reads each violation from its report;
 - `RegisterMany` takes a stream: the interceptor checks each message as the handler asks for it,
   and the first one that breaks a rule ends the stream.
 
@@ -25,7 +27,7 @@ options:
 | [proto/buf.yaml](proto/buf.yaml) | The buf module, which takes validate.proto from the Buf Schema Registry |
 | [src/service/service.zig](src/service/service.zig) | The handlers, the interceptor, and the values of a call |
 | [src/app.zig](src/app.zig) | This example's `App` and route table |
-| [src/main.zig](src/main.zig) | The check, over h2, h11, and h3 |
+| [src/main.zig](src/main.zig) | The check of a message in the program, then the calls over h2, h11, and h3 |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket, to play with |
 
 ## Run it

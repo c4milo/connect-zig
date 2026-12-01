@@ -4,7 +4,9 @@
 //! writes them beside the message, and `protovalidate.Interceptor`, in the service's route
 //! options, checks each request message before its handler takes it (decision 47).
 //!
-//! Three rounds run, over h2, h11 and h3. In each:
+//! First the program checks an account with a wrong email itself, with `protovalidate.validate`,
+//! as a client does before it sends a message, and finds one violation. Then three rounds run,
+//! over h2, h11 and h3. In each:
 //!
 //! - an account that keeps the rules is taken, over Connect;
 //! - an account with a wrong email is refused, over Connect in JSON, with one violation;
@@ -19,6 +21,7 @@
 const std = @import("std");
 const proto = @import("connect_zig").protobuf;
 const connect = @import("connect_zig").connect;
+const protovalidate = @import("connect_zig").protovalidate;
 const client = @import("connect_zig").colibri.client;
 const harness = @import("harness");
 const pb = @import("connect_zig").buf_validate_validate;
@@ -58,6 +61,8 @@ const State = struct {
     three: RegisterCall,
     many: RegisterManyCall,
     many_cut: RegisterManyCall,
+    /// Room for the violations of one message, which `check_before_sending` reports.
+    report_storage: [protovalidate.constants.report_bytes_default]u8 align(@alignOf(protovalidate.Violation)),
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -70,12 +75,29 @@ pub fn main(init: std.process.Init) !void {
     // One client for every call, with the CPU features the program detected.
     state.client = .{ .cpu_features = state.app.cpu_features };
     state.protobuf_decoder = .init(state.app.cpu_features);
+    try check_before_sending(state);
     try state.rounds.init(&state.app);
     defer state.rounds.deinit();
     try round(state, .{ .h11 = false, .h3 = false }, .h2);
     try round(state, .{ .h2 = false, .h3 = false }, .h11);
     try round(state, .{ .h11 = false, .h2 = false }, .h3);
     std.debug.print("validate: every call answered as expected over h2, h11 and h3\n", .{});
+}
+
+/// Checks `wrong_email` in the program, with no call. The rules the server checks are the
+/// program's too, so a client may refuse a message before it sends it.
+fn check_before_sending(state: *State) !void {
+    var report: protovalidate.Report = .init(&state.report_storage);
+    protovalidate.validate(signup.RegisterRequest, &wrong_email, .{ .cpu_features = state.app.cpu_features }, &report) catch |failure| switch (failure) {
+        // Each violation is a `buf.validate.Violation`: the field's path, the rule's path, the
+        // rule's id, such as "string.email", and a message.
+        error.Invalid => for (report.violations()) |violation| {
+            std.debug.print("validate: before sending: {s}: {s}\n", .{ violation.rule_id.?, violation.message.? });
+        },
+        else => return failure,
+    };
+    const violations = report.violations();
+    if (violations.len != 1 or !std.mem.eql(u8, violations[0].rule_id.?, "string.email")) return error.CallWrong;
 }
 
 /// Runs the six calls over `expected`. The server's count goes on across rounds, so the round
