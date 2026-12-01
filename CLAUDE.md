@@ -148,6 +148,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `protovalidate` to a wide message.
   `python3 tools/wide/wide_proto.py` writes its schema.
   `tools/gen` holds the checks' generated code, from `tools/proto` (decision 41).
+  `zig build test-generated-fuzz` runs the fuzz properties of the generated code and of its
+  rules over their corpus, a test of its own beside `test-generated` (decision 54 as amended).
   `tools/generate_check.sh` regenerates each `gen/` with `buf generate` and fails on a difference;
   `--write` rewrites it. It needs buf, or `BUF` naming it. It builds the plugin alone, with
   `zig build plugin`, so generated code that no longer compiles does not stop it. The root's
@@ -281,10 +283,10 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   names the first alone. A property that fails prints `error: test '<name>' ...; input saved to
   '.zig-cache/f/crash'`, and `zig build` still exits 0, so read the output. `zig build test`
   runs each property over its corpus. `tools/fuzz_check.sh <runs> [module...]` fuzzes each
-  module that holds a property, fails one whose output holds a line that begins `error: `, and
-  prints the saved input in hex. It refuses to run when its list of modules differs from the
-  sources. `tools/ci.sh` runs it as the check `fuzz`, 50K runs of each property, and on a tag as
-  `fuzz-long`, 500K (decision 54).
+  module that holds a property, and `generated-fuzz` in `tools/generated_fuzz`. It fails one whose
+  output holds a line that begins `error: `, and prints the saved input in hex. It refuses to run
+  when its list of modules differs from the sources. `tools/ci.sh` runs it as the check `fuzz`,
+  50K runs of each property, and on a tag as `fuzz-long`, 500K (decision 54).
 - Interop across languages: `tools/interop_languages_check.sh [client...]` runs the clients of
   `interop/` (Go, TypeScript, Python, and Rust's tonic and connect-rust) against the interop
   server of `tools/interop_server/`, which `zig build run-interop-server -- [port]` starts;

@@ -15,7 +15,9 @@ pull request. The benchmarks run on each tag instead (decision 44), and
 - `tools/fuzz_check.sh` runs Zig's fuzzer over each module's fuzz properties
   ([decision 54](decisions.md)): 50K runs of each property on each push, and 500K on each tag.
   A property holds a parser of network input to a reference written from its rule, or holds what
-  a writer writes to what the reader reads back. The script fails a module when a property fails,
+  a writer writes to what the reader reads back. The code the plugin writes keeps its values
+  through a round trip, and protovalidate gives a message one verdict whatever form its bytes
+  took. The script fails a module when a property fails,
   and prints the input that failed in hex. Each job starts from the inputs that the last job of
   its check kept.
 - `tools/line_coverage_check.sh` runs each module's tests under kcov ([decision 43](decisions.md)). On CI's

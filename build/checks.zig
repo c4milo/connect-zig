@@ -5,7 +5,8 @@
 //!   against, and `zig build run-interop-server -- [port]` starts;
 //! - `interop-client`, connect-zig's client against the servers of interop/, which
 //!   `tools/interop_servers_check.sh` runs;
-//! - `zig build test-generated`, which compiles the generated code and runs its round trips.
+//! - `zig build test-generated`, which compiles the generated code and runs its round trips;
+//! - `zig build test-generated-fuzz`, the fuzz properties of the generated code and of its rules.
 //!
 //! `add` returns the step `zig build test` runs: the generated code's tests and the interop
 //! client's.
@@ -32,6 +33,7 @@ pub fn add(b: *std.Build, graph: Graph) *std.Build.Step {
     };
     add_coverage(b, graph, schemas);
     step.dependOn(add_generated(b, graph));
+    step.dependOn(add_generated_fuzz(b, graph));
     // The interop programs run colibri's TLS, and the server runs on Rotor: a host target alone
     // builds them, as the examples' servers.
     if (graph.oidc == null) return step;
@@ -81,6 +83,28 @@ fn add_generated(b: *std.Build, graph: Graph) *std.Build.Step {
     });
     const run = b.addRunArtifact(b.addTest(.{ .name = "generated", .root_module = module }));
     const step = b.step("test-generated", "Compile the examples' generated code and run its round trips");
+    step.dependOn(&run.step);
+    return step;
+}
+
+/// `zig build test-generated-fuzz`: the fuzz properties of the code the plugin writes and of the
+/// rules it writes, a module of its own: a fuzz build compiles each test of its module in
+/// ReleaseSafe, and the message of 1,200 fields of `test-generated` takes most of a host's memory
+/// there (decision 54).
+fn add_generated_fuzz(b: *std.Build, graph: Graph) *std.Build.Step {
+    const shared = generated(b, graph, "examples/protobuf_messages/gen/kitchen/v1/shared.pb.zig", &.{});
+    const module = b.createModule(.{
+        .root_source_file = b.path("tools/generated_fuzz/generated_fuzz_test.zig"),
+        .target = graph.target,
+        .optimize = graph.optimize,
+        .imports = &.{
+            .{ .name = "connect_zig", .module = graph.connect_zig_core },
+            .{ .name = "kitchen", .module = generated(b, graph, "examples/protobuf_messages/gen/kitchen/v1/kitchen.pb.zig", &.{.{ .name = "kitchen_v1_shared", .module = shared }}) },
+            .{ .name = "bench_validate_v1", .module = generated(b, graph, "bench/validate/gen/bench/validate/v1/validate.pb.zig", &.{}) },
+        },
+    });
+    const run = b.addRunArtifact(b.addTest(.{ .name = "generated-fuzz", .root_module = module }));
+    const step = b.step("test-generated-fuzz", "Run the fuzz properties of the generated code and of its rules over their corpus");
     step.dependOn(&run.step);
     return step;
 }

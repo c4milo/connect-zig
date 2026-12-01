@@ -8,6 +8,14 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+### Added
+
+- CI fuzzes the code the plugin generates. A message of every shape keeps its values through a
+  binary and a JSON round trip, and a message with protovalidate rules gets the same verdict
+  before and after a binary round trip ([decision 54](docs/decisions.md) as amended).
+
 ## v0.8.0 (2026-12-01)
 
 It builds on colibri v0.24.0, at 012a59c3, and on stdx v0.4.0, at fdfbb709, the commit that

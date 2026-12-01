@@ -2558,6 +2558,23 @@ ran on Linux x86-64 with Zig 0.16.0.
     `check=False` now.
   - `zig build test` passed on x86-64 Linux: 141 steps and 699 tests.
 
+- **The code the plugin writes is fuzzed** (decision 54 as amended). No public name changes.
+  `zig build test-generated-fuzz`, in `tools/generated_fuzz`, holds one property. Any bytes that
+  decode as `kitchen.Tree` encode the same twice, and the message of that round trip writes the
+  JSON of the message it came from. Any bytes that decode as the validation benchmark's `Small`,
+  `Medium`, or `Rules` give one verdict, with the same violations in order, before and after a
+  binary round trip. `tools/fuzz_check.sh` fuzzes it as the module `generated-fuzz`.
+  - A fuzz build of `test-generated` took 8.7 GB and had not finished after 14 minutes, since it
+    compiles the message of 1,200 fields in ReleaseSafe, so the property is a test of its own. Its
+    build and 51,481 runs took 83 seconds, and found no failure.
+  - Mutations, 6, each `CAUGHT`. Against `zig build test-generated-fuzz`, 3: a `sint64` written
+    with no zigzag, caught by the binary round trip; a list's count read from its message's
+    length, caught by the verdicts of two tags written long; and an `optional` integer's zero
+    left off, which both binary passes agree on, caught by the JSON of the round trip alone.
+    Against `tools/scripts_test.sh tools/fuzz_check_test.py`, 3: the list check that reads `src/`
+    alone, that reads the first folder alone, and a list that leaves out `generated-fuzz`.
+  - `zig build test` passed on x86-64 Linux: 144 steps and 701 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

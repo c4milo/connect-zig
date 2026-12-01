@@ -131,7 +131,7 @@ class FuzzCheckTest(unittest.TestCase):
         status, output = run(self.work, "pass", "500K")
         self.assertEqual(status, 0, output)
         calls = pathlib.Path(f"{self.work}/calls").read_text().splitlines()
-        modules = ("protobuf", "connect", "protovalidate", "oidc")
+        modules = ("protobuf", "connect", "protovalidate", "oidc", "generated-fuzz")
         self.assertEqual(calls, [f"build test-{module} -Drelease --fuzz=500K" for module in modules])
 
     def test_a_failure_fails_the_run_but_each_module_still_runs(self):
@@ -164,23 +164,25 @@ class FuzzCheckTest(unittest.TestCase):
 class ModuleListTest(unittest.TestCase):
     def test_a_folder_names_the_step_of_its_module(self):
         with tempfile.TemporaryDirectory() as work:
-            for folder in ("connect_colibri", "protoc_gen", "protobuf", "oidc"):
-                os.makedirs(f"{work}/src/{folder}")
-            for folder in ("connect_colibri", "protoc_gen", "protobuf"):
-                pathlib.Path(f"{work}/src/{folder}/a.zig").write_text("try testing.fuzz({}, one, .{});\n")
+            for folder in ("src/connect_colibri", "src/protoc_gen", "src/protobuf", "src/oidc", "tools/generated_fuzz"):
+                os.makedirs(f"{work}/{folder}")
+            for folder in ("src/connect_colibri", "src/protoc_gen", "src/protobuf", "tools/generated_fuzz"):
+                pathlib.Path(f"{work}/{folder}/a.zig").write_text("try testing.fuzz({}, one, .{});\n")
             pathlib.Path(f"{work}/src/oidc/a.zig").write_text("test {}\n")
-            status, output = sourced(work, "modules_with_properties src")
+            status, output = sourced(work, "modules_with_properties src tools/generated_fuzz")
             self.assertEqual(status, 0, output)
-            self.assertEqual(output, "connect-colibri plugin protobuf ")
+            self.assertEqual(output, "connect-colibri generated-fuzz plugin protobuf ")
 
     def test_the_list_matches_the_tree(self):
-        status, output = sourced(script.parent.parent, 'list_matches "$(modules_with_properties src)"')
+        status, output = sourced(
+            script.parent.parent, 'list_matches "$(modules_with_properties src tools/generated_fuzz)"'
+        )
         self.assertEqual(status, 0, output)
 
     def test_a_list_that_misses_a_module_is_refused(self):
         status, output = sourced(script.parent.parent, 'list_matches "connect oidc protobuf "')
         self.assertEqual(status, 1)
-        self.assertIn("but the list names [connect oidc protobuf protovalidate ]", output)
+        self.assertIn("but the list names [connect generated-fuzz oidc protobuf protovalidate ]", output)
 
 
 if __name__ == "__main__":

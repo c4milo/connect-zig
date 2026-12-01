@@ -1731,6 +1731,13 @@ first. Cite an entry by number in code and commits ("decision 6").
       workflow, where a tag needs neither. The long pass on each push, which a job's 60 minutes
       do not hold. A pass that a `timeout` ends, which loses the report that `zig build` prints
       last.
+    - Amended on 2026-12-01, on the owner's choice: the code the plugin writes is fuzzed too, as
+      the module `generated-fuzz`, `zig build test-generated-fuzz` in `tools/generated_fuzz`. A
+      message of every shape keeps its values through a binary and a JSON round trip, and a
+      message with rules gets the same verdict and violations before and after a binary round
+      trip. It is a test of its own, since a fuzz build compiles each test of its module in
+      ReleaseSafe: a fuzz build of `test-generated`, whose message has 1,200 fields, took 8.7 GB
+      and had not finished after 14 minutes.
 
 55. **Each Zig block of a document a reader follows is an excerpt of code that runs.** Asked for
     by the owner on 2026-12-01, after the README's server example kept the router's old option

@@ -18,18 +18,20 @@
 # appends the verdicts there too. It needs zig, grep, sed, and od.
 set -eu
 
-# Every module whose sources call std.testing.fuzz, by the name of its step `test-<module>`. A
-# module joins the list in the commit that adds its first fuzz property, and the script refuses a
-# list that differs from the sources.
-fuzzed_modules="protobuf connect protovalidate oidc"
+# Every module whose sources call std.testing.fuzz, by the name of its step `test-<module>`: the
+# modules of `src/`, and `generated-fuzz`, the test of the code the plugin writes, in
+# `tools/generated_fuzz`. A module joins the list in the commit that adds its first fuzz property,
+# and the script refuses a list that differs from the sources.
+fuzzed_modules="protobuf connect protovalidate oidc generated-fuzz"
 # The most octets of a saved input that a verdict prints in hex.
 saved_input_len_max=4096
 
-# The modules whose sources under the folder $1 call std.testing.fuzz, sorted, on one line. A
+# The modules whose sources under the folders named call std.testing.fuzz, sorted, on one line. A
 # folder `src/<folder>` is the module of the step `test-<folder>`, with each `_` a `-`, and
-# `src/protoc_gen` is the plugin's.
+# `src/protoc_gen` is the plugin's. A folder `tools/<folder>` is the test of the step
+# `test-<folder>` the same way, with each `_` a `-`.
 modules_with_properties() {
-    grep -rl 'testing\.fuzz(' "$1" | awk -F/ '
+    grep -rl 'testing\.fuzz(' "$@" | awk -F/ '
         $2 == "protoc_gen" { print "plugin"; next }
         { gsub("_", "-", $2); print $2 }' | sort -u | tr '\n' ' '
 }
@@ -94,7 +96,7 @@ main() {
     runs="$1"
     shift
     cd "$(dirname "$0")/.."
-    list_matches "$(modules_with_properties src)" || exit 1
+    list_matches "$(modules_with_properties src tools/generated_fuzz)" || exit 1
     for module in "$@"; do
         case " ${fuzzed_modules} " in
             *" ${module} "*) ;;
