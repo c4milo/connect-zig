@@ -1731,3 +1731,23 @@ first. Cite an entry by number in code and commits ("decision 6").
       workflow, where a tag needs neither. The long pass on each push, which a job's 60 minutes
       do not hold. A pass that a `timeout` ends, which loses the report that `zig build` prints
       last.
+
+55. **Each Zig block of a document a reader follows is an excerpt of code that runs.** Asked for
+    by the owner on 2026-12-01, after the README's server example kept the router's old option
+    names through the move to colibri v0.24.0.
+    - `tools/doc_snippets.py` reads each tracked Markdown file but the specifications as their
+      publishers wrote them, the copies of other projects' files, and three records whose code
+      may show what a later change replaced: docs/decisions.md, docs/design.md, and
+      CHANGELOG.md. Each Zig block, indented under a list item or not, must be consecutive lines
+      of a tracked file of `src/` or of a project of `examples/`, whatever their indentation.
+      `zig build test` compiles and runs both. It is the check `doc-snippets` of tools/ci.sh.
+    - The first run refused 24 of 26 blocks. Several had drifted from the API: the router's old
+      options, `platform.CpuFeatures`, a `client.Config` that colibri's pool no longer takes, and
+      an ELIZA handler in a GreetService walkthrough. The README and the guide now quote
+      examples/quickstart and the examples they cite.
+    - No example called `protovalidate.validate` with a report, as docs/protovalidate.md showed.
+      examples/validate now checks a message itself before its calls, and requires the one
+      violation it expects, so the excerpt runs.
+    - Beaten: a project of its own that compiles each document's code, as stdx's `readme-check`
+      builds tools/consumer/, which would hold a second copy of code the examples already run;
+      and colibri's fixed list of three documents, which a new document escapes.

@@ -221,6 +221,12 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `zig build cel-vectors-replay` builds the program that reads each with the grammar the
   compiler runs, through `src/protovalidate/cel_reader.zig`, a module root no package exports.
   `spec/README.md` says what the model holds and what it proves.
+- Doc snippets: `python3 tools/doc_snippets.py` requires each Zig block of the documents a reader
+  follows to be an excerpt of a tracked file of `src/` or of a project of `examples/`, whatever
+  its indentation (decision 55). It skips `docs/specs`, `conformance/`, the OTLP schemas' notes,
+  `docs/decisions.md`, `docs/design.md`, and `CHANGELOG.md`. A new Zig block quotes an example,
+  and an example that a document quotes changes the document with it. It is the check
+  `doc-snippets` of `tools/ci.sh`, and needs python3 and git.
 - Citations: `tools/citations_check.sh` requires each file of `docs/specs` to have the checksum
   of `docs/specs/SHA256SUMS`, and each citation `CEL language definition, "<section>"` in the
   code to name a heading of `docs/specs/cel/langdef.md`. It is the check `citations` of

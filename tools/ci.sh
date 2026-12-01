@@ -13,7 +13,7 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance compile-time validate-compare lean"
+checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
@@ -146,6 +146,9 @@ check() {
         # The specifications of docs/specs as their publishers wrote them, and each citation of
         # one in the code (docs/specs/README.md).
         citations) tools/citations_check.sh ;;
+        # Each Zig block of the documents a reader follows is an excerpt of code that runs: a
+        # tracked file of `src/` or of a project of `examples/` (decision 55).
+        doc-snippets) python3 tools/doc_snippets.py ;;
         # ruff's lint and format check over the Python scripts, and shellcheck over the shell
         # scripts, each tool pinned by version and SHA-256, then the scripts' unit tests
         # (docs/testing.md).

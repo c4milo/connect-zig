@@ -2540,6 +2540,24 @@ ran on Linux x86-64 with Zig 0.16.0.
     client could not reach GitHub through this machine's proxy. It equals the hash in colibri's
     release notes.
 
+- **Each Zig block of the docs is an excerpt of code that runs** (decision 55). No public name
+  changes. `tools/doc_snippets.py` is the check `doc-snippets` of `tools/ci.sh`. Its first run
+  refused 24 of 26 blocks. The README, the guide, `docs/protovalidate.md`, and the READMEs of
+  `eliza` and `harness` now quote the examples, and `examples/validate` checks a message with
+  `protovalidate.validate` before its calls, so the document that shows that call quotes code
+  that runs.
+  - Mutations, 11, each `CAUGHT`. Against `tools/scripts_test.sh tools/doc_snippets_test.py`,
+    10: a block's indentation kept; a fence under a list item missed; a window compared with its
+    indentation; `tools/` read as a source; `docs/specs` read; a block found nowhere not counted;
+    the program exiting 0 on one; a first line compared with its indentation; a blank line that
+    keeps its spaces; and a window that stops a line before a file's end. Against `zig build
+    example-validate`, 1: the program checking a valid account, which gives no violation.
+  - `tools/scripts_check.sh` passed: ruff, ShellCheck, and the 173 tests of the scripts. It also
+    found that `tools/fuzz_check_test.py` passed no `check` to `subprocess.run`: the check ran
+    before the file was tracked, so CI's `scripts` failed from 633d913 on. The calls pass
+    `check=False` now.
+  - `zig build test` passed on x86-64 Linux: 141 steps and 699 tests.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

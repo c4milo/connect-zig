@@ -8,6 +8,10 @@ pull request. The benchmarks run on each tag instead (decision 44), and
 - `zig build test` runs the lint, every module's tests, and the examples. Each check in the
   library was broken on purpose to prove a test catches it. The examples run a client against
   the server in memory over h11, h2, and h3.
+- `tools/doc_snippets.py` requires each Zig block of the README, the guide, and every other
+  document a reader follows to be an excerpt of code that `zig build test` runs: a file of `src/`
+  or of an example ([decision 55](decisions.md)). So no document shows code that no longer
+  compiles.
 - `tools/fuzz_check.sh` runs Zig's fuzzer over each module's fuzz properties
   ([decision 54](decisions.md)): 50K runs of each property on each push, and 500K on each tag.
   A property holds a parser of network input to a reference written from its rule, or holds what
