@@ -207,9 +207,9 @@ pub const state_fill = @import("state_fill.zig").Rule(.{
 
 /// Decision 54 as amended: each entry of a fuzz property's corpus is written with `fuzz_input`, so
 /// the property runs it as written.
-pub const fuzz_seeds = @import("fuzz_seeds.zig").Rule(.{
-    .extensions = &.{lint.paths.zig_extension},
-    .include_directories = &.{ "src", "tools/generated_fuzz" },
+pub const fuzz_seeds = rules.fuzz_seeds.Rule(.{
+    .scope = .{ .extensions = &.{lint.paths.zig_extension}, .include_directories = &.{ "src", "tools/generated_fuzz" } },
+    .reason = "std.testing.Smith reads the first four octets of plain text as a length (decision 54 as amended)",
 });
 
 const Linter = lint.Linter(.{
@@ -229,7 +229,20 @@ const harness = lint.harness;
 test {
     _ = @import("state_fill.zig");
     _ = @import("target_features.zig");
-    _ = @import("fuzz_seeds.zig");
+}
+
+test "fuzz-seeds reads the library's and the generated code's properties, and cites decision 54" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const source = "test {\n    try testing.fuzz({}, one, .{ .corpus = &texts });\n}\n";
+    for ([_][]const u8{ "src/connect/timeout_fuzz_test.zig", "tools/generated_fuzz/main.zig" }) |path| {
+        const found = try harness.run(arena, fuzz_seeds, path, source);
+        try testing.expectEqual(1, found.len);
+        try testing.expectEqualStrings("a fuzz corpus entry is written with fuzz_input: std.testing.Smith reads the first " ++
+            "four octets of plain text as a length (decision 54 as amended)", found[0].message);
+    }
+    try testing.expectEqual(0, (try harness.run(arena, fuzz_seeds, "tools/check/main.zig", source)).len);
 }
 
 /// A source of `count` lines, each `x = 1`, in the arena.

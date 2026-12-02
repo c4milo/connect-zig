@@ -20,8 +20,8 @@
         // Developer tooling only, never linked into the library (decision 15). Lazy, and requested
         // only when connect-zig is the root build.
         .pepegrillo = .{
-            .url = "git+https://github.com/c4milo/pepegrillo#ebbc168551e99196fba01392f5d092d71d275966",
-            .hash = "pepegrillo-0.0.0-axiFUOKJDQDW3k9jeNmvvY-DGm-0Kwd6g8g-tiVmsGzT",
+            .url = "git+https://github.com/c4milo/pepegrillo#2afa7963decf464033d8279d7e548d76d50deb94",
+            .hash = "pepegrillo-0.0.0-axiFUKPcDQC2IQGzXfCagOe2KdcB_Ad8t8Gb63yQCBsf",
             .lazy = true,
         },
         // The event loop of the examples, at the commit colibri pins: Rotor 02004e53. Lazy, and

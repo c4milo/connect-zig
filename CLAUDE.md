@@ -105,14 +105,15 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   refuses, and requires the compiler's message (decision 53).
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
-  magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire, and
-  denied-words, all from pepegrillo. file-length-scripts is pepegrillo's file-length again, over
-  the Python, Go, Rust, and JavaScript of `bench/` and `tools/` (decision 49). The rule state-fill
+  magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire,
+  denied-words, and fuzz-seeds, all from pepegrillo. fuzz-seeds requires each entry of a fuzz
+  property's corpus to be written with `src/fuzz_input`, in the form `std.testing.Smith` reads,
+  since it reads the first four octets of plain text as a length (decision 54).
+  file-length-scripts is pepegrillo's file-length again, over the Python, Go, Rust, and JavaScript
+  of `bench/` and `tools/` (decision 49). The rule state-fill
   is this tree's own: a program takes its `State` from `rawAlloc` (decision 48). So is
   target-features: `src/protobuf`, `src/connect`, `src/connect_colibri`, and `src/oidc` call no
   `target()` for CPU features, but in their test-support files (decisions 10, 34, 50, and 51).
-  So is fuzz-seeds: each entry of a fuzz property's corpus is written with `src/fuzz_input`, in
-  the form `std.testing.Smith` reads, since it reads plain text as an empty slice (decision 54).
   The rules read `conformance/` as they read `examples/`, and each `gen/` as generated code; `conformance/proto` holds connectrpc's copy and
   protobuf's test protos, which denied-words skips, as it skips protovalidate's schemas in
   `src/protovalidate/proto` and `conformance/protovalidate`. `zig build test` also requires `.githooks/pre-push` to equal pepegrillo's

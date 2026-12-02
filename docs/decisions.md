@@ -1761,6 +1761,9 @@ first. Cite an entry by number in code and commits ("decision 6").
       of plain text. Each property holds on each of its seeds.
     - Beaten: a property that reads `smith.in` in place of a slice, which is null under the
       fuzzer; and seeds written in octets by hand, whose lengths a reader cannot check.
+    - Amended on 2026-12-02: `fuzz-seeds` is pepegrillo's rule, configured here with the
+      directories it reads and the reason its finding gives, and no longer a copy of this tree's
+      own. Another project held the same copy.
     - Amended on 2026-12-01, on the owner's choice: `connect_colibri` is fuzzed too, the module
       `connect-colibri`. A route gets any request in pieces, and connect-zig's own client reads
       its answer with no error, in the outcome the interceptor saw. The next request on the same
