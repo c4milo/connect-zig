@@ -14,8 +14,8 @@ change the public API, and the entry marks each change that does.
 
 - A client that accepts zstd no longer stops on a crafted response. It runs on stdx at 7d058e4,
   whose Zstandard decoder refused no match past its window when a call ended in a sequence's
-  literals, and stopped on an assertion. connect-zig builds on colibri at dbe2f376, which pins
-  that stdx.
+  literals, and stopped on an assertion. connect-zig builds on colibri v0.25.1, which pins that
+  stdx.
 
 ## v0.9.0 (2026-12-01)
 

@@ -2716,6 +2716,13 @@ ran on Linux x86-64 with Zig 0.16.0.
     hashes in colibri's manifest and in the message of the session that moved colibri.
   - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
 
+- **colibri v0.25.1, at d7de0bf0** (decision 34 as amended). The release holds the library of
+  dbe2f376, the step above, unchanged: its version and its examples' pins differ. stdx and Rotor
+  stay at the commits it pins, 7d058e4 and 02004e53. No public name changes.
+  - The package hash came from `zig fetch` on a local copy of v0.25.1's tree, and equals the hash
+    that the session which released colibri reported.
+  - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
