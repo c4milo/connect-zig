@@ -2723,6 +2723,15 @@ ran on Linux x86-64 with Zig 0.16.0.
     that the session which released colibri reported.
   - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
 
+- **colibri v0.25.2, at 59ef0541** (decision 34 as amended). Its one change of the library since
+  v0.25.1 moves a connection's deadline in place in the server's heap of deadlines (colibri's
+  design §8 step 96). stdx and Rotor stay at 7d058e4 and 02004e53. No public name changes.
+  - The package hash came from `zig fetch` on a local copy of v0.25.2's tree, and equals the hash
+    that the session which released colibri reported.
+  - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
+  - `tools/perf_check.sh` passed: each count lies within 0.1% of `bench/instructions.txt`, and the
+    routed unary calls moved by +0.02%.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
