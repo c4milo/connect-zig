@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import chart_change
 import chart_text
 import fullstack_chart
 import fullstack_chart_text
@@ -195,6 +196,24 @@ class DrawTest(unittest.TestCase):
         svg = self.draw(held, steps, machine)
         self.assertEqual(chart_text.unexplained_marks(svg, marks), [])
         self.assertEqual(lines_of_marks(svg), [])
+
+
+class ReferenceTest(unittest.TestCase):
+    def test_each_connect_zig_bar_names_its_receiver_on_connect_rust(self):
+        held, steps, machine = read(validate_log, validate=True)
+        change = chart_change.Change(None, machine)
+        fullstack_chart.draw("validate", held, steps, machine, "run 1", "abc1234", change)
+        self.assertEqual(change.records["connect-zig"]["reference"], {"label": "connect-rust", "value": 300000})
+        self.assertEqual(
+            change.records["connect-zig + protovalidate"]["reference"],
+            {"label": "connect-rust + protovalidate-buffa", "value": 280000},
+        )
+
+    def test_a_table_with_no_receiver_on_connect_rust_names_no_reference(self):
+        held, _, _ = read(validate_log, validate=True)
+        del held["connect-rust"]
+        self.assertIsNone(fullstack_chart.reference_of(held, "connect-zig"))
+        self.assertIsNone(fullstack_chart.reference_of(held, "connect-go"))
 
 
 def lines_of_marks(svg):

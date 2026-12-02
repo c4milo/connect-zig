@@ -56,6 +56,37 @@ class CompareTest(unittest.TestCase):
         self.assertIn("The previous tag has no file of values", text)
         self.assertTrue(text.startswith(charts_compare.heading))
 
+    def test_a_value_with_a_reference_counts_its_change_against_it(self):
+        def records(zig, rust, reference=True):
+            record = {"label": "zig", "value": zig, "higher_is_better": True}
+            if reference:
+                record["reference"] = {"label": "connect-rust", "value": rust}
+            return {"zig": record}
+
+        def values(records, tag):
+            return {
+                "version": chart_change.format_version,
+                "machine": machine,
+                "tag": tag,
+                "run": "1",
+                "values": records,
+            }
+
+        with tempfile.TemporaryDirectory() as work:
+            before, after = pathlib.Path(work, "before"), pathlib.Path(work, "after")
+            before.mkdir()
+            after.mkdir()
+            (before / "fullstack.json").write_text(json.dumps(values(records(800, 400), "v0.4.0")))
+            (after / "fullstack.json").write_text(json.dumps(values(records(600, 300), "v0.5.0")))
+            (before / "fullstack-validate.json").write_text(json.dumps(values(records(500, 0, False), "v0.4.0")))
+            (after / "fullstack-validate.json").write_text(json.dumps(values(records(400, 200), "v0.5.0")))
+            text = charts_compare.compare(before, after)
+        self.assertIn("0 better and 0 worse by 5% or more, of 2.", text)
+        self.assertIn("| fullstack | zig, against connect-rust | 800.00 | 600.00 | ≈ +0.0% |", text)
+        self.assertIn("| fullstack-validate | zig, against connect-rust | 500.00 | 400.00 | not compared |", text)
+        self.assertIn("counts its change against that server's, in the same run", text)
+        self.assertIn("v0.4.0's files name no reference for 1 of them, so those compare nothing.", text)
+
     def test_a_rate_prints_with_thousands(self):
         self.assertEqual((charts_compare.number(711570.4), charts_compare.number(3.214)), ("711,570", "3.21"))
 

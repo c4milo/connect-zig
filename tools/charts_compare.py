@@ -20,6 +20,8 @@ import chart_change
 
 # The heading of the text, which tools/charts_release.sh finds again in a release's notes.
 heading = "## Benchmarks since the previous tag"
+# The change cell of a value whose reference the previous tag's record does not name.
+uncompared = "not compared"
 
 
 def charts_in(folder):
@@ -54,10 +56,13 @@ def rows_of(name, current, previous):
         return None
     rows = []
     for key, record in current["values"].items():
-        change.record(key, record["label"], record["value"], record["higher_is_better"])
+        reference = record.get("reference")
+        change.record(key, record["label"], record["value"], record["higher_is_better"], reference)
         was, share = change.was(key), change.share(key)
         was_text = "–" if was is None else number(was)
-        rows.append((name, record["label"], was_text, number(record["value"]), verdict(share), share))
+        label = record["label"] if reference is None else f"{record['label']}, against {reference['label']}"
+        cell = uncompared if was is not None and share is None else verdict(share)
+        rows.append((name, label, was_text, number(record["value"]), cell, share))
     return rows
 
 
@@ -65,6 +70,23 @@ def table(rows):
     lines = ["| Chart | Value | Previous | This tag | Change |", "| --- | --- | ---: | ---: | --- |"]
     lines += [f"| {name} | {label} | {was} | {now} | {cell} |" for name, label, was, now, cell, _ in rows]
     return lines
+
+
+def referenced_text(rows, tag):
+    """The sentences on values that name a reference, or nothing when no value names one."""
+    named = [row for row in rows if ", against " in row[1]]
+    if not named:
+        return ""
+    text = (
+        " A value named against another server counts its change against that server's, in the same"
+        " run, so a slower runner moves neither."
+    )
+    missing = sum(1 for row in named if row[4] == uncompared)
+    if missing:
+        text += (
+            f" {tag or 'The previous tag'}'s files name no reference for {missing} of them, so those compare nothing."
+        )
+    return text
 
 
 def compare(previous_folder, current_folder):
@@ -86,6 +108,7 @@ def compare(previous_folder, current_folder):
     lines.append(
         f"connect-zig's values against {tag or 'the previous tag'}: {better} better and {len(moved) - better} "
         f"worse by {chart_change.threshold * 100:.0f}% or more, of {len(rows)}. Each compares the value its chart draws."
+        + referenced_text(rows, tag)
     )
     lines.append("")
     if moved:

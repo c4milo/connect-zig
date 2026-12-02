@@ -80,6 +80,33 @@ class ChangeTest(unittest.TestCase):
             rest, previous = chart_change.split_arguments(["chart.py", "a", chart_change.option, str(path)])
         self.assertEqual((rest, previous), (["chart.py", "a"], None))
 
+    def referenced(self, was, now, previous_reference=("rust", 50)):
+        """A value of 100 against a reference of 50 before, and `now` against `was` now."""
+        record = {"value": 100}
+        if previous_reference is not None:
+            record["reference"] = {"label": previous_reference[0], "value": previous_reference[1]}
+        previous = {"version": 1, "tag": "v0.4.0", "machine": machine, "values": {"a": record}}
+        change = chart_change.Change(previous, machine)
+        change.record("a", "a", now, reference={"label": "rust", "value": was})
+        return change
+
+    def test_a_change_counts_against_its_reference(self):
+        # Both 25% slower: the runner moved, and the value did not.
+        self.assertEqual(self.referenced(37.5, 75).mark("a"), "")
+        self.assertAlmostEqual(self.referenced(37.5, 75).share("a"), 0)
+        # The reference held, and the value lost 25%.
+        self.assertIn("▼25%", self.referenced(50, 75).mark("a"))
+        # The reference lost 20%, and the value held: 25% better than the reference's change.
+        self.assertIn("▲25%", self.referenced(40, 100).mark("a"))
+        self.assertIn("against rust's in the same run", self.referenced(50, 75).reference_note())
+        self.assertEqual(chart_change.note_height(self.referenced(50, 75)), 2 * chart_change.note_line_height)
+
+    def test_a_reference_the_previous_tag_does_not_name_compares_nothing(self):
+        self.assertIsNone(self.referenced(50, 50, previous_reference=None).share("a"))
+        self.assertEqual(self.referenced(50, 50, previous_reference=None).mark("a"), "")
+        self.assertIsNone(self.referenced(50, 50, previous_reference=("go", 50)).share("a"))
+        self.assertIsNone(self.referenced(50, 50, previous_reference=("rust", 0)).share("a"))
+
     def test_writes_the_values_beside_the_chart(self):
         change = self.change(100, 105)
         with tempfile.TemporaryDirectory() as work:
@@ -102,6 +129,7 @@ class ChartsTest(unittest.TestCase):
         self.assertIn("▼11%", svg)
         self.assertIn('class="was"', svg)
         self.assertIn("▲ marks a value 5% or more better than v0.4.0's", svg)
+        self.assertEqual("A mark counts a change against" in svg, bool(change.reference_note()))
         self.assertEqual(chart_text.faults(svg), [])
 
     def test_speed(self):

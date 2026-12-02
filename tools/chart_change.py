@@ -10,7 +10,11 @@ A chart records the value of each connect-zig bar it draws in a file of values b
   when it is that much worse.
 
 The marks compare the value the bar draws. Two values of runs on different CPU models do not
-compare, so a chart whose machine differs from the previous one's marks nothing, and says so.
+compare, so a chart whose machine differs from the previous one's marks nothing, and says so. A
+value may name a reference: another server's value in the same run. Its change then counts
+against the reference's change, so a runner that is slower or faster for every server moves
+neither (decision 44 as amended on 2026-12-02). A value whose previous record names no such
+reference compares nothing.
 tools/charts_compare.py writes the same comparison as a table, for the release's notes and the
 run's summary.
 """
@@ -70,9 +74,13 @@ class Change:
         if previous is not None:
             self.tag = previous.get("tag") or f"run {previous.get('run')}"
 
-    def record(self, key, label, value, higher_is_better=True):
-        """Keeps a value the chart draws, under a key that names it in every tag's file."""
-        self.records[key] = {"label": label, "value": value, "higher_is_better": higher_is_better}
+    def record(self, key, label, value, higher_is_better=True, reference=None):
+        """Keeps a value the chart draws, under a key that names it in every tag's file. A
+        `reference`, `{"label": ..., "value": ...}`, is another server's value in the same run."""
+        record = {"label": label, "value": value, "higher_is_better": higher_is_better}
+        if reference is not None:
+            record["reference"] = reference
+        self.records[key] = record
 
     def was(self, key):
         """The previous tag's value of `key`, or None."""
@@ -83,12 +91,39 @@ class Change:
 
     def share(self, key):
         """How much better the value of `key` is than the previous tag's, as a share of it: below
-        zero when it is worse. None when there is nothing to compare."""
+        zero when it is worse. A value with a reference divides its quotient by the reference's.
+        None when there is nothing to compare."""
         was, record = self.was(key), self.records.get(key)
         if not was or record is None:
             return None
-        change = record["value"] / was - 1
+        quotient = record["value"] / was
+        if "reference" in record:
+            moved_by = self.reference_quotient(key, record["reference"])
+            if moved_by is None:
+                return None
+            quotient /= moved_by
+        change = quotient - 1
         return change if record["higher_is_better"] else -change
+
+    def reference_quotient(self, key, reference):
+        """The reference's value over its previous one, or None when the previous tag's record of
+        `key` names no reference, or another one."""
+        was = self.previous["values"][key].get("reference")
+        if was is None or was.get("label") != reference["label"] or not was.get("value"):
+            return None
+        return reference["value"] / was["value"]
+
+    def reference_note(self):
+        """The line that says what a mark's change counts against, or None when the chart marks
+        nothing or no value names a reference. A server's receivers, such as `connect-rust` and
+        `connect-rust + protovalidate-buffa`, go by the server's name."""
+        if self.previous is None:
+            return None
+        labels = [record["reference"]["label"] for record in self.records.values() if "reference" in record]
+        servers = list(dict.fromkeys(label.split(" + ")[0] for label in labels))
+        if not servers:
+            return None
+        return f"A mark counts a change against {' and '.join(servers)}'s in the same run, so a slower runner moves neither."
 
     def mark(self, key):
         """The text after a bar's label: ▲ or ▼ and the change, or nothing."""
@@ -112,12 +147,12 @@ class Change:
         x = x_of(was)
         return f'<line class="was" x1="{x:.1f}" y1="{top - 2:.1f}" x2="{x:.1f}" y2="{top + height + 2:.1f}"/>'
 
-    def bar(self, a, key, label, value, place):
+    def bar(self, a, key, label, value, place, reference=None):
         """Records a connect-zig bar's value, draws the line at the previous tag's value, and gives
         the mark after the bar's label and where that label may start. `place` is the bar's
         `x_of`, which places a value, its top, its height, and its end."""
         x_of, top, height, bar_end = place
-        self.record(key, label, value)
+        self.record(key, label, value, reference=reference)
         a(self.line(key, x_of, top, height))
         return self.mark(key), self.end(key, x_of, bar_end)
 
@@ -147,13 +182,23 @@ class Change:
         pathlib.Path(svg_path).with_suffix(".json").write_text(json.dumps(values, indent=1) + "\n")
 
 
+# The height of a line of the note at a chart's foot.
+note_line_height = 22
+
+
+def note_lines(change):
+    """The lines that explain the marks: what they mark, then what a change counts against."""
+    return [line for line in (change.note(), change.reference_note()) if line]
+
+
 def note_height(change):
-    """The height a chart adds for its line of marks."""
-    return 22 if change.note() else 0
+    """The height a chart adds for its lines of marks."""
+    return note_line_height * len(note_lines(change))
 
 
 def draw_note(a, change, x, height):
-    """The line that explains the marks, at the chart's foot, whose height includes it."""
-    note = change.note()
-    if note:
-        a(f'<text class="sub" x="{x}" y="{height - 12}">{note}</text>')
+    """The lines that explain the marks, at the chart's foot, whose height includes them."""
+    lines = note_lines(change)
+    for index, line in enumerate(lines):
+        y = height - 12 - (len(lines) - 1 - index) * note_line_height
+        a(f'<text class="sub" x="{x}" y="{y}">{line}</text>')

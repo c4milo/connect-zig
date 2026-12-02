@@ -1578,6 +1578,18 @@ first. Cite an entry by number in code and commits ("decision 6").
       `image/svg+xml`. The release keeps each tag's charts and their values, which
       `tools/charts_previous.sh` reads. Beaten: GitHub Pages, which needs the site turned on and
       a deploy of its own, and `docs/images` on `main`, which a person copies by hand.
+    - Amended on 2026-12-02, on the owner's choice: a full-stack value counts its change against
+      connect-rust's in the same job. v0.9.1's notes marked connect-zig's x86-64 full stack 25%
+      worse than v0.9.0's, on the same CPU model, with no change to the code it runs. Every server
+      of the job had slowed: at 427,200 spans a second, each spent 22% to 32% more CPU a span.
+      Against connect-rust's change, connect-zig's was -1.2%. So each connect-zig bar of
+      `fullstack` and `fullstack-validate` names its receiver on connect-rust as its reference,
+      and the change is the quotient of the two changes (`tools/chart_change.py`). The other
+      charts already divide by Go's time in the same job. A previous tag whose file names no
+      reference, as v0.9.1's, compares nothing for that value. Beaten: the median of every other
+      server's change, which would have marked connect-zig 6% worse, since Go's and the
+      Collector's rates fell less than connect-rust's; and a wider threshold on x86-64, which
+      hides a real change.
     - Vector and Rotel run as they ship, with Nagle's algorithm on. Each passes its accepted
       sockets to tonic itself, and neither sets TCP_NODELAY, so their p99 stays near 40 ms, Linux's
       delayed ACK, from a low rate. colibri and Go set TCP_NODELAY. Beaten on 2026-11-17: a

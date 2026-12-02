@@ -66,6 +66,34 @@ def looks_of(validate):
     }
 
 
+# The receiver whose change each connect-zig bar's change counts against since the previous tag:
+# the same receiver on connect-rust, which the same job loads on the same runner (decision 44 as
+# amended on 2026-12-02).
+references = {"connect-zig": "connect-rust", "connect-zig + protovalidate": "connect-rust + protovalidate-buffa"}
+
+
+def reference_of(held, name):
+    """The reference of connect-zig's bar `name`: its receiver on connect-rust and that receiver's
+    rate, or None when the table holds no such receiver."""
+    other = references.get(name)
+    return {"label": other, "value": held[other]["spans"]} if other in held else None
+
+
+def record_values(chart):
+    """Records each connect-zig bar's value and its reference before the layout, whose note at
+    the foot takes a line more when a value names a reference."""
+    for name in chart.servers:
+        if name.startswith("connect-zig"):
+            chart.change.record(
+                name, bar_label(name, chart.over), chart.held[name]["spans"], reference=reference_of(chart.held, name)
+            )
+
+
+def bar_label(name, over):
+    """The label of connect-zig's bar `name` in the chart's file of values."""
+    return f"{name}, spans a second {over}"
+
+
 def held_of(row):
     """A server's row of the table of the rates held."""
     # The resolution: how far above the rate held the rate the core holds may lie. An older report
@@ -307,7 +335,8 @@ def draw_bars(a, lay, chart, looks):
         mark = ""
         if name.startswith("connect-zig"):
             place = (lambda value: bar_left + value / spans_high * lay.bar_w, y, bar_h, bar_left + width)
-            mark, _ = chart.change.bar(a, name, f"{name}, spans a second {chart.over}", held[name]["spans"], place)
+            label = bar_label(name, chart.over)
+            mark, _ = chart.change.bar(a, name, label, held[name]["spans"], place, reference_of(held, name))
         a(
             f'<text class="val" x="{bar_left + 4:.1f}" y="{y + bar_h + 13}">{floor}{held[name]["spans"]:,.0f} spans/s, '
             f"p99 {held[name]['p99']:g} ms{bar_ratio(held, name, chart.validate)}{mark}</text>"
@@ -399,6 +428,7 @@ def draw(transport, held, steps, machine, run, commit, change=None):
     chart.title = title_of(held, chart.servers, validate)
     chart.subtitle = subtitle_of(held, validate, chart.over)
     lay = layout_of(held, steps, chart.servers, looks, validate, chart.subtitle)
+    record_values(chart)
     lay.H += chart_change.note_height(chart.change)
     parts = []
     a = parts.append

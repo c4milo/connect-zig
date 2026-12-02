@@ -9,7 +9,8 @@ included.
 Each chart also compares connect-zig's bars with the previous tag's. A dashed line crosses a bar
 at the previous tag's value, and ▲ or ▼ after its label marks a value 5% or more better or worse.
 A chart whose CPU model differs from the previous tag's marks nothing, since its times do not
-compare. The release's notes and the run's summary list the same changes as a table. A time compares only
+compare. A full-stack bar's change counts against connect-rust's change in the same job, so a
+runner that is slower for every server marks nothing. The release's notes and the run's summary list the same changes as a table. A time compares only
 with times of the same job on the same machine, as [performance.md](performance.md) asks.
 
 ## The codec
