@@ -8,7 +8,10 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.9.1 (2026-12-02)
+
+It builds on colibri v0.25.1, at d7de0bf0, and on stdx at 7d058e4a, the commit that colibri pins,
+with chapulin v0.11.0's TLS sessions, and Rotor at 02004e53. No public name changes.
 
 ### Fixed
 
