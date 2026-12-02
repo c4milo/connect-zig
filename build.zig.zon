@@ -14,7 +14,7 @@
         // features each of them takes, `platform.CpuFeatures`, and `crypto.jws`, the JWS calls of
         // the `oidc` module (decision 34). The commit colibri pins.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#7d058e4a73206cfc0ec9ad03fbd9d291b35ca890",
+            .url = "git+https://github.com/c4milo/stdx#85fff12a34c73de81e3ad3f8d2fdf462008248ae",
             .hash = "stdx-0.4.0-BD60tu72XwCVuwPGja3l1vDiQR_-LPPSvorB_LoSY-Da",
         },
         // Developer tooling only, never linked into the library (decision 15). Lazy, and requested
