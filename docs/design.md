@@ -2705,6 +2705,17 @@ ran on Linux x86-64 with Zig 0.16.0.
     in colibri's release notes.
   - `zig build test` passed on x86-64 Linux: 149 steps and 716 tests.
 
+- **colibri at dbe2f376, with stdx at 7d058e4** (decision 34 as amended). stdx 7d058e4 fixes a
+  crash of its Zstandard decoder: a frame decoded in pieces could stop the program on an
+  assertion, when one call ended in a sequence's literals and the next copied its match past the
+  window (stdx's design §8 step 40). colibri's client decodes a zstd body with it, so a server
+  could stop a client that accepts zstd. colibri dbe2f376 changes its stdx pin alone since
+  v0.25.0, with its h11 read of a request head made faster. Rotor stays at 02004e53. No public
+  name changes.
+  - The package hashes came from `zig fetch` on local copies of the two trees, and equal the
+    hashes in colibri's manifest and in the message of the session that moved colibri.
+  - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

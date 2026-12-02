@@ -8,6 +8,15 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+### Fixed
+
+- A client that accepts zstd no longer stops on a crafted response. It runs on stdx at 7d058e4,
+  whose Zstandard decoder refused no match past its window when a call ended in a sequence's
+  literals, and stopped on an assertion. connect-zig builds on colibri at dbe2f376, which pins
+  that stdx.
+
 ## v0.9.0 (2026-12-01)
 
 It builds on colibri v0.25.0, at 627c527d, and on stdx at 6f2526ec, the commit that colibri pins,
