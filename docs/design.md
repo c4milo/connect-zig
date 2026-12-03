@@ -2732,6 +2732,20 @@ ran on Linux x86-64 with Zig 0.16.0.
   - `tools/perf_check.sh` passed: each count lies within 0.1% of `bench/instructions.txt`, and the
     routed unary calls moved by +0.02%.
 
+- **colibri v0.26.0, at 8f9d2ded, and stdx 0.5.0, at d251ef0f** (decision 34 as amended). colibri
+  adds a pool that names the requests of each connection (colibri's design §8 step 97), and a TLS
+  seal that keeps room for a KeyUpdate only when it writes one (step 98). stdx 0.5.0 takes chapulin
+  0.12.0, whose TCP sessions read and seal in place. connect-zig calls no TLS session itself, and
+  `crypto.tls.build_matches`, its one call of stdx's TLS, keeps its name. Rotor stays at 02004e53.
+  No public name changes.
+  - The package hashes came from `zig fetch` on local copies of the two trees, and equal the hashes
+    that colibri v0.26.0's release notes give.
+  - `zig build test` and `zig build examples` passed on x86-64 Linux, with no step skipped.
+  - `tools/perf_check.sh` passed. The routed unary calls moved by +0.02% to +0.18%. The binary
+    decodes of the strings message moved by +0.87% and +0.88%, in stdx's UTF-8 check, which
+    `scalar.zig` runs on each string field. The other binary decodes, which check their strings
+    the same way, moved by +0.12% to +0.33%. Every other count moved by 0.09% or less.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

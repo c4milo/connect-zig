@@ -12,9 +12,11 @@ change the public API, and the entry marks each change that does.
 
 ### Changed
 
-- connect-zig builds on colibri v0.25.2, at 59ef0541, whose server moves a connection's deadline
-  in place in its heap of deadlines, and no longer takes it out and puts it back. stdx and Rotor
-  stay at 7d058e4a and 02004e53. No public name changes.
+- connect-zig builds on colibri v0.26.0, at 8f9d2ded, and on stdx 0.5.0, at d251ef0f, the stdx
+  that colibri pins. Since v0.25.1, colibri's server moves a connection's deadline in place in its
+  heap of deadlines, a pool names the requests of each connection, and a TLS seal keeps room for a
+  KeyUpdate only when it writes one. stdx 0.5.0 takes chapulin 0.12.0, whose TCP sessions read and
+  seal in place, and checks UTF-8 faster. Rotor stays at 02004e53. No public name changes.
 
 ## v0.9.1 (2026-12-02)
 
