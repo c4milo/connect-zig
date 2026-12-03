@@ -20,7 +20,7 @@
         // Developer tooling only, never linked into the library (decision 15). Lazy, and requested
         // only when connect-zig is the root build.
         .pepegrillo = .{
-            .url = "git+https://github.com/c4milo/pepegrillo#2afa7963decf464033d8279d7e548d76d50deb94",
+            .url = "git+https://github.com/c4milo/pepegrillo#53540160c6900953b64841366668473632d27024",
             .hash = "pepegrillo-0.0.0-axiFUKPcDQC2IQGzXfCagOe2KdcB_Ad8t8Gb63yQCBsf",
             .lazy = true,
         },
