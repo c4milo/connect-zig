@@ -2771,6 +2771,15 @@ ran on Linux x86-64 with Zig 0.16.0.
     check. The file also takes the binary decodes' counts, 0.1% to 0.9% above it since an earlier
     stdx move, which the 2% margin let pass.
 
+- **colibri v0.26.2, at d03179e8.** At 0e7f1bea, colibri's router built its radix tree at
+  compile time in time that grew with the whole tree: colibri's server tests took 1,108 s to build
+  from an empty cache. d03179e8 keeps the tree's drafts in a comptime var, and they take 96 s
+  (colibri design §8 step 99). It changes no run-time code, and v0.26.2 is tagged on it.
+  - The package hash came from `zig fetch` on a local copy of the tree.
+  - `zig build test`, `zig build examples`, `zig build test-generated-fuzz`, and
+    `tools/doc_snippets.py` passed on x86-64 Linux. `tools/perf_check.sh` passed: each of its 68
+    counts was within 0.08% of `bench/instructions.txt`, and each routed call's count was equal.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

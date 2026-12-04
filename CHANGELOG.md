@@ -10,12 +10,12 @@ change the public API, and the entry marks each change that does.
 
 ## v0.9.2 (2026-12-04)
 
-It builds on colibri v0.26.2, at 0e7f1bea, and on stdx 0.6.0, at c6b9eb99, the stdx that colibri
+It builds on colibri v0.26.2, at d03179e8, and on stdx 0.6.0, at c6b9eb99, the stdx that colibri
 pins, with chapulin v0.12.0's TLS sessions, and Rotor at 02004e53. No public name changes.
 
 ### Changed
 
-- connect-zig builds on colibri v0.26.2, at 0e7f1bea, and on stdx 0.6.0, at c6b9eb99, the stdx
+- connect-zig builds on colibri v0.26.2, at d03179e8, and on stdx 0.6.0, at c6b9eb99, the stdx
   that colibri pins. Since v0.25.1, colibri's server moves a connection's deadline in place in its
   heap of deadlines, a pool names the requests of each connection, and a TLS seal keeps room for a
   KeyUpdate only when it writes one. A colibri client or server with no QUIC holds no UDP batch,
