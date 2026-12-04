@@ -10,24 +10,62 @@ change the public API, and the entry marks each change that does.
 
 ## v0.9.2 (2026-12-04)
 
-It builds on colibri v0.26.2, at d03179e8, and on stdx 0.6.0, at c6b9eb99, the stdx that colibri
-pins, with chapulin v0.12.0's TLS sessions, and Rotor at 02004e53. No public name changes.
+connect-zig v0.9.2 moves to colibri v0.26.2 and stdx v0.6.0. connect-zig's API does not change, so
+a program builds with no change to its code.
 
-### Changed
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.9.2
+```
 
-- connect-zig builds on colibri v0.26.2, at d03179e8, and on stdx 0.6.0, at c6b9eb99, the stdx
-  that colibri pins. Since v0.25.1, colibri's server moves a connection's deadline in place in its
-  heap of deadlines, a pool names the requests of each connection, and a TLS seal keeps room for a
-  KeyUpdate only when it writes one. A colibri client or server with no QUIC holds no UDP batch,
-  about 1 MB less. colibri's router matches a path on a radix tree of bytes. stdx 0.6.0 takes
-  chapulin 0.12.0, whose TCP sessions read and seal in place, and checks UTF-8 faster. Rotor stays
-  at 02004e53. No public name changes.
-- The tests write their fuzz seeds with stdx's `stdx.testing.fuzz_input`, which stdx 0.6.0 names,
-  in place of a copy of their own ([decision 54](docs/decisions.md) as amended). A fuzz property
-  reads its seeds through `std.testing.Smith`, which reads a slice as a length in four bytes and
-  then that many bytes. So a seed of plain text loses its first four bytes: "Wikipedia" reads as
-  "pedia", and no test fails. The writer puts the length in front of each seed. stdx's tests and
-  connect-zig's had the same fault, and one copy of the writer now serves both.
+A program links one stdx and one chapulin. So if your `build.zig.zon` also names colibri or stdx,
+pin [colibri v0.26.2](https://github.com/c4milo/colibri/releases/tag/v0.26.2) and
+[stdx v0.6.0](https://github.com/c4milo/stdx/releases/tag/v0.6.0), the versions connect-zig pins.
+
+### Faster routed calls
+
+colibri's router now matches a path on a radix tree of bytes. Before, it searched a tree of path
+segments. A small unary call takes about 5% fewer instructions. connect-zig's benchmark counts
+them under callgrind on x86-64 Linux:
+
+| Call | v0.9.1 | v0.9.2 | Change |
+| --- | ---: | ---: | ---: |
+| Small Connect call | 4,214 | 3,992 | −5.3% |
+| Small Connect call, 256 routes | 4,464 | 4,228 | −5.3% |
+| Small gRPC call | 4,722 | 4,500 | −4.7% |
+| Medium Connect call | 28,285 | 28,113 | −0.6% |
+
+A binary decode takes 0.1% to 0.9% more instructions. The cost is in stdx's UTF-8 check, which
+runs on each string field.
+
+### Other changes from colibri and stdx
+
+- A colibri client or server with no QUIC is about 1 MB smaller. It no longer holds buffers for
+  UDP sockets that it never opens.
+- TLS over TCP decrypts and encrypts each record in place, with no copy. This comes from chapulin
+  0.12.0, through stdx.
+- A TLS write keeps space for a KeyUpdate message only when it sends one. Before, some writes kept
+  space that they did not use.
+- On the server, an h3 connection takes about 3% fewer instructions. colibri now changes a
+  connection's deadline in place in its heap.
+- colibri's client can hold up to 100 requests on one connection, with `connection_requests` in
+  `colibri.ClientCapacity` or `client.Config`. The default stays 16.
+
+If your program calls the TLS sessions of `stdx.crypto` itself, read
+[stdx 0.5.0's notes](https://github.com/c4milo/stdx/releases/tag/v0.5.0): their calls changed.
+The notes of colibri
+[v0.25.2](https://github.com/c4milo/colibri/releases/tag/v0.25.2),
+[v0.26.0](https://github.com/c4milo/colibri/releases/tag/v0.26.0),
+[v0.26.1](https://github.com/c4milo/colibri/releases/tag/v0.26.1), and
+[v0.26.2](https://github.com/c4milo/colibri/releases/tag/v0.26.2) give the details of each change.
+
+### Tests
+
+The fuzz tests take their seed writer from stdx, `stdx.testing.fuzz_input`, in place of a copy of
+their own ([decision 54](docs/decisions.md) as amended). A fuzz property reads its input through
+`std.testing.Smith`, which reads the first four bytes of a slice as its length. So a seed of plain
+text lost its first four bytes, and no test failed. The writer puts the length in front of each
+seed. [stdx 0.6.0's notes](https://github.com/c4milo/stdx/releases/tag/v0.6.0) explain the fault.
+This changes no code that your program runs.
 
 ## v0.9.1 (2026-12-02)
 
