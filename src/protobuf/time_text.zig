@@ -262,7 +262,7 @@ pub fn parse_duration(text: []const u8) Error!Instant {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 test "timestamps format with 0, 3, 6 or 9 digits and read back" {
     var buffer: [text_len_max]u8 = undefined;

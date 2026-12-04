@@ -1764,6 +1764,13 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Amended on 2026-12-02: `fuzz-seeds` is pepegrillo's rule, configured here with the
       directories it reads and the reason its finding gives, and no longer a copy of this tree's
       own. Another project held the same copy.
+    - Amended by the owner on 2026-12-04: the tests write their seeds with stdx's
+      `stdx.testing.fuzz_input`, and this tree's module `fuzz_input` is gone. stdx held the same
+      writer, and now names it for the tests of a dependent (stdx's decision 90 as amended). Each
+      test still binds it as `fuzz_input`, so `fuzz-seeds` reads the same lines.
+    - Beaten: this tree's build makes a module of its own from stdx's file, by its path in stdx's
+      package, which leaves stdx's names as they were. connect-zig would then read a file that
+      stdx does not export, and a move of its folder breaks the build at the next pin.
     - Amended on 2026-12-01, on the owner's choice: `connect_colibri` is fuzzed too, the module
       `connect-colibri`. A route gets any request in pieces, and connect-zig's own client reads
       its answer with no error, in the outcome the interceptor saw. The next request on the same

@@ -17,7 +17,7 @@ const testing = std.testing;
 const connect = @import("connect");
 const server = @import("colibri").server;
 const http = @import("colibri").http;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const support = @import("pull_test_support.zig");
 const routes = @import("route_fuzz_support.zig");
 

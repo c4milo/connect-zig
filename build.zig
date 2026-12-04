@@ -90,14 +90,6 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
         .target = target,
         .optimize = optimize,
     });
-    // The corpus entries of the fuzz properties, in the form `std.testing.Smith` reads; the tests
-    // alone import it (decision 54 as amended).
-    const fuzz_input = b.createModule(.{
-        .root_source_file = b.path("src/fuzz_input/fuzz_input.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "public_names", .module = public_names }},
-    });
     const protobuf = b.createModule(.{
         .root_source_file = b.path("src/protobuf/protobuf.zig"),
         .target = target,
@@ -105,7 +97,6 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
         .imports = &.{
             .{ .name = "stdx", .module = stdx.module("stdx") },
             .{ .name = "public_names", .module = public_names },
-            .{ .name = "fuzz_input", .module = fuzz_input },
         },
     });
     const connect = b.createModule(.{
@@ -116,7 +107,6 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
             .{ .name = "protobuf", .module = protobuf },
             .{ .name = "stdx", .module = stdx.module("stdx") },
             .{ .name = "public_names", .module = public_names },
-            .{ .name = "fuzz_input", .module = fuzz_input },
         },
     });
     // Decision 32: the library takes colibri's protocol modules alone, never `rotor` or the
@@ -132,11 +122,10 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
             // stdx, whose `platform` holds the CPU features a route reads from the program's context.
             .{ .name = "stdx", .module = stdx.module("stdx") },
             .{ .name = "public_names", .module = public_names },
-            .{ .name = "fuzz_input", .module = fuzz_input },
         },
     });
-    const oidc = if (with_colibri) oidc_module(b, stdx, connect, public_names, fuzz_input, target, optimize) else null;
-    const validate = protovalidate_module(b, protobuf, public_names, fuzz_input, stdx, target, optimize);
+    const oidc = if (with_colibri) oidc_module(b, stdx, connect, public_names, target, optimize) else null;
+    const validate = protovalidate_module(b, protobuf, public_names, stdx, target, optimize);
     const exports: Exports = .{
         .protobuf = protobuf,
         .connect = connect,
@@ -161,7 +150,6 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
         .connect_zig = connect_zig,
         .connect_zig_core = if (with_colibri) connect_zig_module(b, exports, false, target, optimize) else connect_zig,
         .public_names = public_names,
-        .fuzz_input = fuzz_input,
         .colibri = colibri,
         .stdx = stdx.module("stdx"),
         .target = target,
@@ -214,7 +202,7 @@ fn connect_zig_module(b: *std.Build, exports: Exports, with_colibri: bool, targe
 /// as `stdx.crypto.jws`. It names no colibri module, so its interceptor serves any call type. It
 /// needs the stdx of `.crypto = true`, which connect-zig asks for with colibri. chapulin builds the
 /// calls for a host target alone, so another target has no `oidc` module.
-fn oidc_module(b: *std.Build, stdx: *std.Build.Dependency, connect: *std.Build.Module, public_names: *std.Build.Module, fuzz_input: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?*std.Build.Module {
+fn oidc_module(b: *std.Build, stdx: *std.Build.Dependency, connect: *std.Build.Module, public_names: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?*std.Build.Module {
     if (!host_object(target)) return null;
     // The RS256 tokens that OpenSSL signed, which the tests and bench/oidc_main.zig read, a module of
     // its own so that both read one file.
@@ -227,7 +215,6 @@ fn oidc_module(b: *std.Build, stdx: *std.Build.Dependency, connect: *std.Build.M
             .{ .name = "connect", .module = connect },
             .{ .name = "stdx", .module = stdx.module("stdx") },
             .{ .name = "public_names", .module = public_names },
-            .{ .name = "fuzz_input", .module = fuzz_input },
             .{ .name = "oidc_rsa_vectors", .module = rsa_vectors },
         },
     });
@@ -249,7 +236,7 @@ fn host_object(target: std.Build.ResolvedTarget) bool {
 /// descriptor.proto that it reads its rules and writes its violations with. Each generated file
 /// is a module under the name the plugin gives its .proto file, so a program's generated code
 /// that names a `buf.validate` type imports the same one.
-fn protovalidate_module(b: *std.Build, protobuf: *std.Build.Module, public_names: *std.Build.Module, fuzz_input: *std.Build.Module, stdx: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn protovalidate_module(b: *std.Build, protobuf: *std.Build.Module, public_names: *std.Build.Module, stdx: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     const descriptor = b.createModule(.{
         .root_source_file = b.path("src/protovalidate/gen/google/protobuf/descriptor.pb.zig"),
         .target = target,
@@ -274,7 +261,6 @@ fn protovalidate_module(b: *std.Build, protobuf: *std.Build.Module, public_names
             .{ .name = "buf_validate_validate", .module = rules },
             .{ .name = "google_protobuf_descriptor", .module = descriptor },
             .{ .name = "public_names", .module = public_names },
-            .{ .name = "fuzz_input", .module = fuzz_input },
             // stdx: `regex` runs `pattern` and CEL's `matches` (design §8 step 35), and a program
             // passes them `platform.CpuFeatures`.
             .{ .name = "stdx", .module = stdx.module("stdx") },
@@ -305,7 +291,6 @@ fn add_unit_tests(b: *std.Build, graph: Graph, plugin: *std.Build.Step.Compile, 
         // A program's test that codes messages alone, over the module with colibri (decision 52).
         .{ .name = "connect-zig-messages", .module = messages_test(b, graph) },
         .{ .name = "public-names", .module = graph.public_names },
-        .{ .name = "fuzz-input", .module = graph.fuzz_input },
         .{ .name = "plugin", .module = plugin.root_module },
     };
     for (targets) |each| {

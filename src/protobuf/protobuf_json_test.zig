@@ -2,7 +2,7 @@
 //! what a writer writes, and the forms of the well-known types.
 const std = @import("std");
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const json_decode = @import("json_decode.zig");

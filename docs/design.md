@@ -2746,6 +2746,19 @@ ran on Linux x86-64 with Zig 0.16.0.
     `scalar.zig` runs on each string field. The other binary decodes, which check their strings
     the same way, moved by +0.12% to +0.33%. Every other count moved by 0.09% or less.
 
+- **The fuzz seeds' writer is stdx's** (decision 54 as amended). The tests write each corpus with
+  `stdx.testing.fuzz_input`, which stdx names from 237b5a21 (stdx's decision 90 as amended). This
+  tree's module `fuzz_input` and its step `zig build test-fuzz-input` are gone. Each test binds the
+  writer as `fuzz_input`, so `fuzz-seeds` reads the same lines. colibri moves to 0b9fb0ae, which
+  pins the same stdx, so a program holds one stdx. No public name changes: the package exported no
+  `fuzz_input`.
+  - The package hashes came from `zig fetch` on local copies of the two trees.
+  - Mutations, 2, each `CAUGHT`, against `zig build lint`: a corpus of plain text, and the writer
+    bound under another name, whose corpus line `fuzz-seeds` then refuses.
+  - `zig build test` passed on x86-64 Linux: 147 steps and 711 tests. `zig build examples` and
+    `zig build test-generated-fuzz` passed.
+  - `tools/perf_check.sh` passed, with each count equal to its count at colibri v0.26.0.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

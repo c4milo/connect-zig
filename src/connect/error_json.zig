@@ -151,7 +151,7 @@ fn read_detail(tokens: *json_read.Tokens) json_read.Error!Detail {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "an error body is written with its code's name and unpadded details" {

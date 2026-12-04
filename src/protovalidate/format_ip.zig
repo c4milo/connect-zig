@@ -171,7 +171,7 @@ fn host_bits(comptime Address: type, address: Address, prefix_len: u8) Address {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 test "an IPv4 address is four decimal octets with no leading zero" {
     try testing.expectEqual(@as(?u32, 0xc0a80515), parse_ipv4("192.168.5.21"));

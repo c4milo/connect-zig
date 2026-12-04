@@ -5,7 +5,7 @@
 //! signature. A refusal leaves the claims empty.
 const std = @import("std");
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const constants = @import("constants.zig");
 const support = @import("test_support.zig");
 const Fixture = support.Fixture;

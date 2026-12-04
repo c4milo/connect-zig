@@ -239,7 +239,7 @@ fn to_bool(value: anytype) Error!bool {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 const testing_cpu_features = platform.CpuFeatures.target();
 

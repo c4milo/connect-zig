@@ -79,7 +79,7 @@ pub const Reader = struct {
 };
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 test "an envelope is a flags octet and a big-endian length before its payload" {
     var buffer: [16]u8 = undefined;

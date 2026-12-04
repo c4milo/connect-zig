@@ -11,7 +11,7 @@
 //!   this grammar must give (spec/README.md).
 const std = @import("std");
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const constants = @import("../constants.zig");
 const token_file = @import("cel_token.zig");
 const node_file = @import("cel_node.zig");

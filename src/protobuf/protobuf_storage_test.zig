@@ -16,7 +16,7 @@
 //! A fuzz property runs the same check on any input.
 const std = @import("std");
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const Repeated = proto.Repeated;

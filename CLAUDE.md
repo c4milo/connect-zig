@@ -107,8 +107,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
   magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire,
   denied-words, and fuzz-seeds, all from pepegrillo. fuzz-seeds requires each entry of a fuzz
-  property's corpus to be written with `src/fuzz_input`, in the form `std.testing.Smith` reads,
-  since it reads the first four octets of plain text as a length (decision 54).
+  property's corpus to be written with stdx's `stdx.testing.fuzz_input`, in the form
+  `std.testing.Smith` reads, since it reads the first four octets of plain text as a length
+  (decision 54 as amended).
   file-length-scripts is pepegrillo's file-length again, over the Python, Go, Rust, and JavaScript
   of `bench/` and `tools/` (decision 49). The rule state-fill
   is this tree's own: a program takes its `State` from `rawAlloc` (decision 48). So is

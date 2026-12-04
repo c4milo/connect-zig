@@ -211,7 +211,7 @@ pub fn read_web_frame(payload: []const u8, out: []Header) error{ MalformedTraile
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "grpc-message is percent-encoded, and malformed escapes are kept" {

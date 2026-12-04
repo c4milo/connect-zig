@@ -124,7 +124,7 @@ fn read_metadata(tokens: *json_read.Tokens, metadata: []Header) json_read.Error!
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "an end-stream message holds the error and the trailers, grouped by name" {

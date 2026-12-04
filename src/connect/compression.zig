@@ -210,7 +210,7 @@ fn qvalue(text: []const u8) ?u16 {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 test "coding names are case-insensitive, and an unknown one is null" {
     try testing.expectEqual(@as(?Coding, .gzip), Coding.from_name(" GZIP"));

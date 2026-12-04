@@ -67,7 +67,7 @@ fn parse_digits(text: []const u8) ?u64 {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 test "Connect-Timeout-Ms is milliseconds of at most 10 digits" {
     try testing.expectEqual(@as(u64, 1_500_000_000), try parse_connect("1500"));

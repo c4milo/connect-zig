@@ -138,7 +138,7 @@ fn decode_one(text: []const u8) Error!struct { octet: u8, len: usize } {
 }
 
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const test_cpu_features = @import("codec_test_support.zig").cpu_features;
 
 test "a GET query carries the message in URL-safe base64 and reads back" {

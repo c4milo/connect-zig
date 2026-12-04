@@ -18,7 +18,7 @@ const proto = connect_zig.protobuf;
 const protovalidate = connect_zig.protovalidate;
 const kitchen = @import("kitchen");
 const rules = @import("bench_validate_v1");
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 
 /// The properties decode and encode with the build target's CPU features.
 const protobuf_decoder: proto.Decoder = .init(.target());

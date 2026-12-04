@@ -4,7 +4,7 @@
 //! property takes any text, and a test takes a message of every kind cut at each length.
 const std = @import("std");
 const testing = std.testing;
-const fuzz_input = @import("fuzz_input");
+const fuzz_input = @import("stdx").testing.fuzz_input;
 const proto = @import("protobuf.zig");
 const support = @import("test_support.zig");
 const All = @import("protobuf_test.zig").All;
