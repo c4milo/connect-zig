@@ -2759,6 +2759,18 @@ ran on Linux x86-64 with Zig 0.16.0.
     `zig build test-generated-fuzz` passed.
   - `tools/perf_check.sh` passed, with each count equal to its count at colibri v0.26.0.
 
+- **colibri v0.26.2, at 0e7f1bea, and stdx 0.6.0, at c6b9eb99** (decision 34 as amended). stdx
+  0.6.0 is the tree that the step above pinned, 237b5a21, with its version. colibri v0.26.2 is
+  colibri's main with stdx 0.6.0: since 0b9fb0ae, its router walks a radix tree of bytes (colibri
+  design §8 step 99). No public name changes.
+  - The package hashes came from `zig fetch` on local copies of the two trees.
+  - `zig build test` and `zig build examples` passed on x86-64 Linux, and `tools/perf_check.sh`
+    passed. Each routed call took 0.6% to 5.3% fewer instructions, from colibri's radix tree: a
+    small Connect call 3,992 against 4,214, and one in a table of 256 routes 4,228 against 4,464.
+  - `bench/instructions.txt` records the new counts, so a later loss of that gain fails the
+    check. The file also takes the binary decodes' counts, 0.1% to 0.9% above it since an earlier
+    stdx move, which the 2% margin let pass.
+
 ### Work not done yet
 
 - A stream that waits for an event of the program once its request ended (colibri issue 130).

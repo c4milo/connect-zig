@@ -12,11 +12,15 @@ change the public API, and the entry marks each change that does.
 
 ### Changed
 
-- connect-zig builds on colibri v0.26.0, at 8f9d2ded, and on stdx 0.5.0, at d251ef0f, the stdx
+- connect-zig builds on colibri v0.26.2, at 0e7f1bea, and on stdx 0.6.0, at c6b9eb99, the stdx
   that colibri pins. Since v0.25.1, colibri's server moves a connection's deadline in place in its
   heap of deadlines, a pool names the requests of each connection, and a TLS seal keeps room for a
-  KeyUpdate only when it writes one. stdx 0.5.0 takes chapulin 0.12.0, whose TCP sessions read and
-  seal in place, and checks UTF-8 faster. Rotor stays at 02004e53. No public name changes.
+  KeyUpdate only when it writes one. A colibri client or server with no QUIC holds no UDP batch,
+  about 1 MB less. colibri's router matches a path on a radix tree of bytes. stdx 0.6.0 takes
+  chapulin 0.12.0, whose TCP sessions read and seal in place, and checks UTF-8 faster. Rotor stays
+  at 02004e53. No public name changes.
+- The tests write their fuzz seeds with stdx's `stdx.testing.fuzz_input`, which stdx 0.6.0 names,
+  in place of a copy of their own ([decision 54](docs/decisions.md) as amended).
 
 ## v0.9.1 (2026-12-02)
 
