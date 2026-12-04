@@ -115,6 +115,8 @@ draw_charts() {
     printf '%s\n' "$1" >"${log}"
     run_name="${GITHUB_RUN_NUMBER:-local}"
     commit="$(git rev-parse --short HEAD)"
+    # The version each chart names under its title (tools/chart_version.py).
+    version="$(tools/version.sh)"
     suffix=""
     [ "$(uname -m)" = aarch64 ] && suffix="-arm64"
     case "$2" in
@@ -132,7 +134,7 @@ draw_charts() {
         previous="${CHARTS_PREVIOUS:-}/${name}${suffix}.json"
         set -- "${out}"
         [ -z "${CHARTS_PREVIOUS:-}" ] || [ ! -f "${previous}" ] || set -- "${out}" --previous "${previous}"
-        if ! python3 "tools/${script}.py" "${log}" "${run_name}" "${commit}" ${transport:+"${transport}"} "$@" >&2; then
+        if ! python3 "tools/${script}.py" "${log}" "${run_name}" "${commit}" "${version}" ${transport:+"${transport}"} "$@" >&2; then
             echo "ci: tools/${script}.py drew no ${name}${suffix}.svg" >&2
             [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning title=${drawn_check}::tools/${script}.py drew no ${name}${suffix}.svg"
         fi

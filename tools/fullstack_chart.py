@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws a chart from a production table of CI's fullstack job (decision 44).
 
-    tools/fullstack_chart.py <log> <run> <commit> <transport> [out.svg]
+    tools/fullstack_chart.py <log> <run> <commit> <version> <transport> [out.svg]
         [--previous <chart>.json]
 
 <log> holds the job's whole output, or the reports of tools/fullstack/production.sh. <transport>
@@ -11,8 +11,9 @@ connect-rust, each beside its twin that validates every export with protovalidat
 (tools/fullstack/validate). The chart draws the production model: one gateway core for 33,000 servers,
 516 connections and a mix of gzip exports. Its left panel gives the spans a second each server's
 core held with p99 at most 100 ms and no call refused. Its right panel gives each step's p99
-against the spans a second sent, on a log scale, with the 100 ms limit. <run> and <commit> name
-the run in the subtitle, as docs/performance.md asks of a published number.
+against the spans a second sent, on a log scale, with the 100 ms limit. <run> names the run in
+the subtitle, as docs/performance.md asks of a published number, and the first line under the
+title names <version> and <commit> (tools/chart_version.py).
 """
 
 import math
@@ -22,6 +23,7 @@ import sys
 import types
 
 import chart_change
+import chart_version
 from fullstack_chart_text import bar_ratio, limit_ms, subtitle_of, title_of
 
 # A lighter shade is too faint against the surface to show a bar's edge or a line, so a bar of one
@@ -290,7 +292,7 @@ def draw_head(a, lay, chart):
     where = f", {chart.machine}" if chart.machine else ""
     a(
         f'<text class="sub" x="{pad_l}" y="{56 + len(chart.subtitle) * lay.sub_line_h}">One CI job ran all, and checked every span: '
-        f"run {chart.run}, commit {chart.commit}{where}.</text>"
+        f"run {chart.run}{where}.</text>"
     )
 
 
@@ -417,7 +419,7 @@ def place_labels(lay, labels):
     return placed
 
 
-def draw(transport, held, steps, machine, run, commit, change=None):
+def draw(transport, held, steps, machine, run, commit, version, change=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
     connect-zig's bars draw."""
     validate, over, looks = setting(transport)
@@ -426,7 +428,8 @@ def draw(transport, held, steps, machine, run, commit, change=None):
     chart.over = over
     chart.servers = [name for name in looks if name in held]
     chart.title = title_of(held, chart.servers, validate)
-    chart.subtitle = subtitle_of(held, validate, chart.over)
+    # The first line under the title names the version and the commit the run measured.
+    chart.subtitle = [chart_version.line(version, commit), *subtitle_of(held, validate, chart.over)]
     lay = layout_of(held, steps, chart.servers, looks, validate, chart.subtitle)
     record_values(chart)
     lay.H += chart_change.note_height(chart.change)
@@ -445,9 +448,9 @@ def draw(transport, held, steps, machine, run, commit, change=None):
 
 def main():
     arguments, previous = chart_change.split_arguments(sys.argv)
-    log_path, run, commit, transport = arguments[1:5]
+    log_path, run, commit, version, transport = arguments[1:6]
     suffix = {"tls": "", "cleartext": "-cleartext", "validate": "-validate"}[transport]
-    out = arguments[5] if len(arguments) > 5 else f"fullstack{suffix}.svg"
+    out = arguments[6] if len(arguments) > 6 else f"fullstack{suffix}.svg"
     validate, over, looks = setting(transport)
     held, steps, machine = read(log_path, over, looks)
     servers = [name for name in looks if name in held]
@@ -456,7 +459,7 @@ def main():
     if validate and "connect-zig + protovalidate" not in held:
         sys.exit(f"{log_path}: no production table {over} with connect-zig + protovalidate")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(transport, held, steps, machine, run, commit, change))
+    pathlib.Path(out).write_text(draw(transport, held, steps, machine, run, commit, version, change))
     change.write(out, pathlib.Path(out).stem, run, commit)
 
 

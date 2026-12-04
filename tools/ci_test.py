@@ -82,6 +82,10 @@ class DrawChartsTest(unittest.TestCase):
             first, second = pathlib.Path(work, "first"), pathlib.Path(work, "second")
             draw_charts(table, first)
             self.assertNotIn('class="was"', (first / "speed-vs-go.svg").read_text())
+            # The chart names the checkout's version and commit (tools/chart_version.py).
+            self.assertRegex(
+                (first / "speed-vs-go.svg").read_text(), r">connect-zig v\d+\.\d+\.\d+(\+\d+)?, commit [0-9a-f]+<"
+            )
             draw_charts(table, second, previous=first)
             self.assertIn('class="was"', (second / "speed-vs-go.svg").read_text())
             self.assertTrue((second / "speed-vs-go.json").exists())

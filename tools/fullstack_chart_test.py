@@ -170,7 +170,7 @@ class LabelTest(unittest.TestCase):
 
 class DrawTest(unittest.TestCase):
     def draw(self, held, steps, machine, transport="tls"):
-        return fullstack_chart.draw(transport, held, steps, machine, "run 1", "abc1234")
+        return fullstack_chart.draw(transport, held, steps, machine, "run 1", "abc1234", "v0.9.2")
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         held, steps, machine = read(log)
@@ -202,7 +202,7 @@ class ReferenceTest(unittest.TestCase):
     def test_each_connect_zig_bar_names_its_receiver_on_connect_rust(self):
         held, steps, machine = read(validate_log, validate=True)
         change = chart_change.Change(None, machine)
-        fullstack_chart.draw("validate", held, steps, machine, "run 1", "abc1234", change)
+        fullstack_chart.draw("validate", held, steps, machine, "run 1", "abc1234", "v0.9.2", change)
         self.assertEqual(change.records["connect-zig"]["reference"], {"label": "connect-rust", "value": 300000})
         self.assertEqual(
             change.records["connect-zig + protovalidate"]["reference"],

@@ -146,7 +146,7 @@ class DrawTest(unittest.TestCase):
         self.held, self.peak, self.machine = read(log)
 
     def draw(self):
-        return compression_chart.draw("tls", self.held, self.peak, self.machine, "run 1", "abc1234")
+        return compression_chart.draw("tls", self.held, self.peak, self.machine, "run 1", "abc1234", "v0.9.2")
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         self.assertEqual(chart_text.faults(self.draw()), [])
@@ -155,7 +155,7 @@ class DrawTest(unittest.TestCase):
         # Each label at its longest: a rate of seven digits that is a floor, a share over 100%, and
         # a climb that ended on a call refused, beside a peak bar in each row.
         held, peak, machine = read(wide_log())
-        svg = compression_chart.draw("tls", held, peak, machine, "run 1", "abc1234")
+        svg = compression_chart.draw("tls", held, peak, machine, "run 1", "abc1234", "v0.9.2")
         self.assertIn("135% · ≥1,234,567/s · slots full", svg)
         self.assertEqual(chart_text.faults(svg), [])
 

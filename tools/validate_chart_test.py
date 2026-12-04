@@ -63,7 +63,7 @@ class ValidateChartTest(unittest.TestCase):
     def test_the_chart_names_the_fastest_and_each_speed(self):
         times, machine = read(table)
         with contextlib.redirect_stdout(io.StringIO()):
-            svg = validate_chart.draw(times, machine, "7", "abc", ("v1", "v2", "v3", "v4"))
+            svg = validate_chart.draw(times, machine, "7", "abc", "v0.9.2", ("v1", "v2", "v3", "v4"))
         self.assertIn("connect-zig decodes and validates 10 to 10 times as fast as protovalidate-go", svg)
         self.assertIn("connect-zig is the fastest in 6 of 6 cases.", svg)
         self.assertIn(">10×, 10 ns</text>", svg)
@@ -75,7 +75,7 @@ class ValidateChartTest(unittest.TestCase):
     def test_no_text_passes_an_edge_or_crosses_another(self):
         times, machine = read(table)
         with contextlib.redirect_stdout(io.StringIO()):
-            svg = validate_chart.draw(times, machine, "7", "abc", ("v1.4.1", "1.1.0", "0.8.0", "0.6.1"))
+            svg = validate_chart.draw(times, machine, "7", "abc", "v0.9.2", ("v1.4.1", "1.1.0", "0.8.0", "0.6.1"))
         self.assertEqual(chart_text.faults(svg), [])
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws speed-vs-go.svg from the table of CI's bench-compare job (tools/bench_check.sh).
 
-    tools/speed_chart.py <table.md> <run> <commit> [out.svg] [--previous <speed-vs-go.json>]
+    tools/speed_chart.py <table.md> <run> <commit> <version> [out.svg] [--previous <speed-vs-go.json>]
 
 <table.md> holds the job's table, or the job's whole output: its "Machine:" line then names the
 machine in the chart's subtitle, so an x86-64 chart and an arm64 chart read apart. The chart
@@ -10,8 +10,9 @@ is Go's time over the runtime's time. The chart times the codecs alone, so the l
 baseline by its runtime, and the RPC framework that encodes with it: Buffa is connect-rust's
 codec, and google.golang.org/protobuf is connect-go's. Go is the unit, a line at 1. The column "Go time / Zig
 time" gives connect-zig's bar, and "Go ns/op" over "Rust ns/op" gives Buffa's. A cell that reads
-"absent" draws no bar. <run> and <commit> name the run in the subtitle, as docs/performance.md
-asks of a published number. The title states what the numbers show, so a row where Buffa beats
+"absent" draws no bar. <run> names the run in the subtitle, as docs/performance.md asks of a
+published number, and the first line under the title names <version> and <commit>
+(tools/chart_version.py). The title states what the numbers show, so a row where Buffa beats
 connect-zig changes it.
 A PNG for places that show no SVG comes from any browser's screenshot of the file.
 """
@@ -23,6 +24,7 @@ import sys
 import types
 
 import chart_change
+import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
 stamp = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z ")
@@ -144,7 +146,9 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 
 def layout_of(zig_speed, buffa_speed):
     """Where each part of the chart goes, and its axis of speeds."""
-    lay = types.SimpleNamespace(W=840, H=560, pad_l=24, legend_y=92, pad_t=116, panel_w=384, panel_h=196)
+    lay = types.SimpleNamespace(
+        W=840, H=560 + chart_version.line_h, pad_l=24, legend_y=110, pad_t=134, panel_w=384, panel_h=196
+    )
     lay.gap_x, lay.gap_y = 24, 24
     lay.label_w = 112  # message names
     lay.plot_w = lay.panel_w - lay.label_w - 44
@@ -203,13 +207,14 @@ def draw_head(a, lay, chart):
     a(style)
     a(f'<rect width="{W}" height="{H}" rx="8" fill="var(--surface)"/>')
     a(f'<text class="title" x="{pad_l}" y="34">{chart.title}</text>')
+    a(f'<text class="sub" x="{pad_l}" y="56">{chart_version.line(chart.version, chart.commit)}</text>')
     a(
-        f'<text class="sub" x="{pad_l}" y="56">Each bar is a runtime\'s speed in multiples of Go\'s: Go\'s time over the runtime\'s time. '
+        f'<text class="sub" x="{pad_l}" y="74">Each bar is a runtime\'s speed in multiples of Go\'s: Go\'s time over the runtime\'s time. '
         f"A longer bar is faster.</text>"
     )
     where = f", {chart.machine}" if chart.machine else ""
     a(
-        f'<text class="sub" x="{pad_l}" y="74">One CI job ran all three, and each wrote the same octets: run {chart.run}, commit {chart.commit}{where}.</text>'
+        f'<text class="sub" x="{pad_l}" y="92">One CI job ran all three, and each wrote the same octets: run {chart.run}{where}.</text>'
     )
     legend_x = pad_l
     for _, name, fill in chart.series:
@@ -268,12 +273,12 @@ def draw_panel(a, lay, chart, k, op):
         a(f'<text class="note" x="{x1 + 4:.1f}" y="{top - 10}">1× = as fast as Go</text>')
 
 
-def draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, pinned_versions, change=None):
+def draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, pinned_versions, change=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
     connect-zig's bars draw."""
     chart = types.SimpleNamespace(zig_speed=zig_speed, buffa_speed=buffa_speed, machine=machine, run=run)
     chart.change = change or chart_change.Change(None, machine)
-    chart.commit, chart.versions = commit, pinned_versions
+    chart.commit, chart.version, chart.versions = commit, version, pinned_versions
     # The two runtimes the chart draws: their speeds, the legend's name, and the CSS variable of the bar.
     chart.series = [
         (zig_speed, "connect-zig", "--zig"),
@@ -294,8 +299,8 @@ def draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, pinned_ve
 
 def main():
     arguments, previous = chart_change.split_arguments(sys.argv)
-    table_path, run, commit = arguments[1:4]
-    out = arguments[4] if len(arguments) > 4 else "speed-vs-go.svg"
+    table_path, run, commit, version = arguments[1:5]
+    out = arguments[5] if len(arguments) > 5 else "speed-vs-go.svg"
     pinned_versions = versions()
     zig_speed, buffa_speed, buffa_over_zig, machine = read(table_path)
     missing = [(m, o) for m in msg_keys for o in op_keys if (m, o) not in zig_speed]
@@ -304,7 +309,7 @@ def main():
     if None in zig_speed.values():
         sys.exit(f"{table_path}: Go did not run, and Go's time is the chart's unit")
     change = chart_change.Change(previous, machine)
-    text = draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, pinned_versions, change)
+    text = draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, pinned_versions, change)
     pathlib.Path(out).write_text(text)
     change.write(out, "speed-vs-go", run, commit)
 

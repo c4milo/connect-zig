@@ -2,7 +2,7 @@
 """Draws a compression chart from the report of CI's fullstack-compression job
 (tools/fullstack/compression.sh, design §8 step 37).
 
-    tools/compression_chart.py <log> <run> <commit> <transport> [out.svg]
+    tools/compression_chart.py <log> <run> <commit> <version> <transport> [out.svg]
         [--previous <chart>.json]
 
 <log> holds the job's whole output, or the report of tools/fullstack/compression_report.py.
@@ -12,8 +12,9 @@ own scale of 100%. The left panel gives the spans a second its core held in the 
 of the rounds' shares, each round's coding over uncompressed in the same round, with a whisker
 over their range. A report of one climb gives a whisker to the next step, which failed. The
 right panel gives the median calls a second at the peak, with exports of 512 spans, and a
-whisker over the range of the rounds. <run> and <commit> name the run in the subtitle, as docs/performance.md
-asks of a published number.
+whisker over the range of the rounds. <run> names the run in the subtitle, as docs/performance.md
+asks of a published number, and the first line under the title names <version> and <commit>
+(tools/chart_version.py).
 """
 
 import pathlib
@@ -22,6 +23,7 @@ import sys
 import types
 
 import chart_change
+import chart_version
 
 # Each receiver's color, as in every chart of the README. A row's label names its coding.
 colors = {"connect-zig": "--zig", "connect-go": "--go", "connect-rust": "--rust"}
@@ -271,7 +273,7 @@ def draw_head(a, lay, chart):
     where = f", {chart.machine}" if chart.machine else ""
     a(
         f'<text class="sub" x="{pad_l}" y="{56 + len(chart.subtitle) * lay.line_h}">One CI job ran all, and checked every span: '
-        f"run {chart.run}, commit {chart.commit}{where}.</text>"
+        f"run {chart.run}{where}.</text>"
     )
     a(f'<text class="panel" x="{lay.climb_left}" y="{lay.top - 22}">Spans a second held in the climb</text>')
     a(f'<text class="panel" x="{lay.peak_left}" y="{lay.top - 22}">Calls a second at peak, {peak_spans}</text>')
@@ -369,7 +371,7 @@ def draw_rows(a, lay, chart):
         previous = server
 
 
-def draw(transport, held, peak, machine, run, commit, change=None):
+def draw(transport, held, peak, machine, run, commit, version, change=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
     connect-zig's bars draw."""
     chart = types.SimpleNamespace(held=held, peak=peak, machine=machine, run=run, commit=commit)
@@ -377,7 +379,8 @@ def draw(transport, held, peak, machine, run, commit, change=None):
     chart.over = "over TLS" if transport == "tls" else "over cleartext h2"
     chart.rows = rows_of(held)
     chart.title = title_of(held, chart.over)
-    chart.subtitle = subtitle_of(held, transport, chart.over)
+    # The first line under the title names the version and the commit the run measured.
+    chart.subtitle = [chart_version.line(version, commit), *subtitle_of(held, transport, chart.over)]
     lay = layout_of(held, peak, chart.rows, chart.subtitle, chart.change.previous is not None)
     bottom = lay.H - 16
     lay.H += chart_change.note_height(chart.change)
@@ -395,15 +398,15 @@ def draw(transport, held, peak, machine, run, commit, change=None):
 
 def main():
     arguments, previous = chart_change.split_arguments(sys.argv)
-    log_path, run, commit, transport = arguments[1:5]
+    log_path, run, commit, version, transport = arguments[1:6]
     suffix = "" if transport == "tls" else "-cleartext"
-    out = arguments[5] if len(arguments) > 5 else f"fullstack-compression{suffix}.svg"
+    out = arguments[6] if len(arguments) > 6 else f"fullstack-compression{suffix}.svg"
     over = "over TLS" if transport == "tls" else "over cleartext h2"
     held, peak, machine = read(log_path, over)
     if ("connect-zig", "uncompressed") not in held:
         sys.exit(f"{log_path}: no compression report {over} with connect-zig uncompressed")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(transport, held, peak, machine, run, commit, change))
+    pathlib.Path(out).write_text(draw(transport, held, peak, machine, run, commit, version, change))
     change.write(out, pathlib.Path(out).stem, run, commit)
     print(f"{out}: {len(rows_of(held))} rows {over}, run {run}", file=sys.stderr)
 

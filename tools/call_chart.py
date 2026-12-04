@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Draws call-vs-go.svg from the table of CI's bench-compare job (tools/bench_check.sh).
 
-    tools/call_chart.py <table.md> <run> <commit> [out.svg] [--previous <call-vs-go.json>]
+    tools/call_chart.py <table.md> <run> <commit> <version> [out.svg] [--previous <call-vs-go.json>]
 
 <table.md> holds the job's table, or the job's whole output, as for tools/speed_chart.py. The
 chart draws the routed unary call of bench/call.zig: one call in memory through the router, the
 route, the protocol and the codec, with no socket, no TLS and no HTTP/2 framing. Each bar is an
 implementation's speed in multiples of connect-go's: connect-go's time over the implementation's
 time. connect-go is the unit, a line at 1. The column "Go time / Zig time" gives connect-zig's
-bar, and "Go ns/op" over "Rust ns/op" gives connect-rust's. <run> and <commit> name the run in
-the subtitle, as docs/performance.md asks of a published number.
+bar, and "Go ns/op" over "Rust ns/op" gives connect-rust's. <run> names the run in the subtitle, as docs/performance.md asks of a
+published number, and the first line under the title names <version> and <commit>
+(tools/chart_version.py).
 """
 
 import math
@@ -19,6 +20,7 @@ import sys
 import types
 
 import chart_change
+import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
 stamp = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z ")
@@ -121,7 +123,9 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 
 def layout_of(zig_speed, rust_speed):
     """Where each part of the chart goes, and its axis of speeds."""
-    lay = types.SimpleNamespace(W=840, H=272, pad_l=24, legend_y=110, pad_t=134, panel_w=384, gap_x=24, label_w=112)
+    lay = types.SimpleNamespace(
+        W=840, H=272 + chart_version.line_h, pad_l=24, legend_y=128, pad_t=152, panel_w=384, gap_x=24, label_w=112
+    )
     # The room past the longest bar for its label, "23.4×, 0.35 µs".
     value_label_w = 92
     lay.plot_w = lay.panel_w - lay.label_w - value_label_w
@@ -178,18 +182,19 @@ def draw_head(a, lay, chart):
     a(style)
     a(f'<rect width="{W}" height="{H}" rx="8" fill="var(--surface)"/>')
     a(f'<text class="title" x="{pad_l}" y="34">{chart.title}</text>')
+    a(f'<text class="sub" x="{pad_l}" y="56">{chart_version.line(chart.version, chart.commit)}</text>')
     a(
-        f'<text class="sub" x="{pad_l}" y="56">One unary call in memory: router, route, protocol and codec, with no socket, no TLS and '
+        f'<text class="sub" x="{pad_l}" y="74">One unary call in memory: router, route, protocol and codec, with no socket, no TLS and '
         f"no HTTP/2 framing.</text>"
     )
     a(
-        f'<text class="sub" x="{pad_l}" y="74">Each bar is a speed in multiples of connect-go\'s: its time over the bar\'s time. '
+        f'<text class="sub" x="{pad_l}" y="92">Each bar is a speed in multiples of connect-go\'s: its time over the bar\'s time. '
         f"A longer bar is faster.</text>"
     )
     where = f", {chart.machine}" if chart.machine else ""
     a(
-        f'<text class="sub" x="{pad_l}" y="92">One CI job ran all three, and each answered the same octets: run {chart.run}, '
-        f"commit {chart.commit}{where}.</text>"
+        f'<text class="sub" x="{pad_l}" y="110">One CI job ran all three, and each answered the same octets: run {chart.run}'
+        f"{where}.</text>"
     )
     legend_x = pad_l
     for _, name, fill in chart.series:
@@ -245,12 +250,12 @@ def draw_panel(a, lay, chart, k, protocol, op):
         a(f'<text class="note" x="{x1 + 4:.1f}" y="{top - 10}">1× = as fast as connect-go</text>')
 
 
-def draw(zig_speed, rust_speed, zig_us, machine, run, commit, pinned_versions, change=None):
+def draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
     connect-zig's bars draw."""
     chart = types.SimpleNamespace(zig_speed=zig_speed, rust_speed=rust_speed, zig_us=zig_us, machine=machine)
     chart.change = change or chart_change.Change(None, machine)
-    chart.run, chart.commit, chart.versions = run, commit, pinned_versions
+    chart.run, chart.commit, chart.version, chart.versions = run, commit, version, pinned_versions
     chart.series = [
         (zig_speed, "connect-zig", "--zig"),
         (rust_speed, f"connect-rust {pinned_versions[1]}", "--rust"),
@@ -270,8 +275,8 @@ def draw(zig_speed, rust_speed, zig_us, machine, run, commit, pinned_versions, c
 
 def main():
     arguments, previous = chart_change.split_arguments(sys.argv)
-    table_path, run, commit = arguments[1:4]
-    out = arguments[4] if len(arguments) > 4 else "call-vs-go.svg"
+    table_path, run, commit, version = arguments[1:5]
+    out = arguments[5] if len(arguments) > 5 else "call-vs-go.svg"
     pinned_versions = versions()
     zig_speed, rust_speed, zig_us, machine = read(table_path)
     missing = [(m, o) for m in msg_keys for o in op_keys if (m, o) not in zig_speed]
@@ -280,7 +285,9 @@ def main():
     if None in zig_speed.values():
         sys.exit(f"{table_path}: connect-go did not run, and its time is the chart's unit")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(zig_speed, rust_speed, zig_us, machine, run, commit, pinned_versions, change))
+    pathlib.Path(out).write_text(
+        draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change)
+    )
     change.write(out, "call-vs-go", run, commit)
 
 

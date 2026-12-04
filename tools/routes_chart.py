@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Draws call-routes.svg from the table of CI's bench-compare job (tools/bench_check.sh).
 
-    tools/routes_chart.py <table.md> <run> <commit> [out.svg]
+    tools/routes_chart.py <table.md> <run> <commit> <version> [out.svg]
 
 <table.md> holds the job's table, or the job's whole output, as for tools/speed_chart.py. The
 chart draws how the small message's routed unary call (bench/call.zig) changes as its route table
 grows: for connect-zig, connect-rust and connect-go, the time of a call in a table of 16 and of
 256 routes over the time of the same call in a table of one route. Each implementation is its own
 unit, so a flat line means the router's match costs the same at any size. A row whose cell reads
-"absent" draws no point. <run> and <commit> name the run in the subtitle, as docs/performance.md
-asks of a published number.
+"absent" draws no point. <run> names the run in the subtitle, as docs/performance.md asks of a
+published number, and the first line under the title names <version> and <commit>
+(tools/chart_version.py).
 """
 
 import pathlib
 import re
 import sys
 import types
+
+import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
 stamp = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z ")
@@ -141,7 +144,9 @@ def description(title, times, counts):
 
 def layout_of(times, counts):
     """Where each part of the chart goes, and its axis of ratios."""
-    lay = types.SimpleNamespace(W=840, H=320, pad_l=24, legend_y=110, pad_t=134, panel_w=384, gap_x=24, plot_h=120)
+    lay = types.SimpleNamespace(
+        W=840, H=320 + chart_version.line_h, pad_l=24, legend_y=128, pad_t=152, panel_w=384, gap_x=24, plot_h=120
+    )
     lay.plot_l, lay.plot_r = 52, 96
     ratios = [ratio(times, o, r, n) for _, o in protocols for r in counts for n, _, _ in time_columns]
     lay.y_low, lay.y_high, lay.step = scale([v for v in ratios if v is not None])
@@ -166,16 +171,15 @@ def draw_head(a, lay, chart):
     a(style)
     a(f'<rect width="{W}" height="{H}" rx="8" fill="var(--surface)"/>')
     a(f'<text class="title" x="{pad_l}" y="34">{chart.title}</text>')
+    a(f'<text class="sub" x="{pad_l}" y="56">{chart_version.line(chart.version, chart.commit)}</text>')
     a(
-        f'<text class="sub" x="{pad_l}" y="56">The small message\'s routed call in memory, its route among more methods and services. Each line is one</text>'
+        f'<text class="sub" x="{pad_l}" y="74">The small message\'s routed call in memory, its route among more methods and services. Each line is one</text>'
     )
     a(
-        f'<text class="sub" x="{pad_l}" y="74">implementation\'s time a call over its own time with one route: a flat line costs the same at any size.</text>'
+        f'<text class="sub" x="{pad_l}" y="92">implementation\'s time a call over its own time with one route: a flat line costs the same at any size.</text>'
     )
     where = f", {chart.machine}" if chart.machine else ""
-    a(
-        f'<text class="sub" x="{pad_l}" y="92">One CI job ran all three: run {chart.run}, commit {chart.commit}{where}.</text>'
-    )
+    a(f'<text class="sub" x="{pad_l}" y="110">One CI job ran all three: run {chart.run}{where}.</text>')
     legend_x, legend_y = pad_l, lay.legend_y
     for name, _, fill in time_columns:
         a(
@@ -246,10 +250,10 @@ def draw_panel(a, lay, chart, k, protocol, operation):
         a(f'<text class="val" x="{x:.1f}" y="{y:.1f}">{text}</text>')
 
 
-def draw(times, machine, run, commit):
+def draw(times, machine, run, commit, version):
     """The chart's SVG text."""
     counts = counts_of(times)
-    chart = types.SimpleNamespace(times=times, counts=counts, machine=machine, run=run, commit=commit)
+    chart = types.SimpleNamespace(times=times, counts=counts, machine=machine, run=run, commit=commit, version=version)
     chart.title = title_of(times, counts)
     lay = layout_of(times, counts)
     parts = []
@@ -262,8 +266,8 @@ def draw(times, machine, run, commit):
 
 
 def main():
-    table_path, run, commit = sys.argv[1:4]
-    out = sys.argv[4] if len(sys.argv) > 4 else "call-routes.svg"
+    table_path, run, commit, version = sys.argv[1:5]
+    out = sys.argv[5] if len(sys.argv) > 5 else "call-routes.svg"
     times, machine = read(table_path)
     counts = counts_of(times)
     if len(counts) < 2 or 1 not in counts:
@@ -272,7 +276,7 @@ def main():
         for routes in counts:
             if (operation, routes) not in times:
                 sys.exit(f"{table_path}: no row for {operation} in a table of {routes} routes")
-    pathlib.Path(out).write_text(draw(times, machine, run, commit))
+    pathlib.Path(out).write_text(draw(times, machine, run, commit, version))
 
 
 if __name__ == "__main__":

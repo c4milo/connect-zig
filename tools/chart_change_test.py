@@ -139,12 +139,14 @@ class ChartsTest(unittest.TestCase):
             file.flush()
             zig, buffa, buffa_over_zig, _ = speed_chart.read(file.name)
         versions = speed_chart_test.versions
-        self.check(lambda change: speed_chart.draw(zig, buffa, buffa_over_zig, machine, "2", "b", versions, change))
+        self.check(
+            lambda change: speed_chart.draw(zig, buffa, buffa_over_zig, machine, "2", "b", "v0.9.2", versions, change)
+        )
 
     def test_call(self):
         zig, rust, zig_us, _ = call_chart_test.read(call_chart.read, call_chart_test.table_text(call_chart_test.rows))
         versions = call_chart_test.versions
-        self.check(lambda change: call_chart.draw(zig, rust, zig_us, machine, "2", "b", versions, change))
+        self.check(lambda change: call_chart.draw(zig, rust, zig_us, machine, "2", "b", "v0.9.2", versions, change))
 
     def test_validate(self):
         times, _ = validate_chart_test.read(validate_chart_test.table)
@@ -152,17 +154,17 @@ class ChartsTest(unittest.TestCase):
 
         def draw(change):
             with contextlib.redirect_stdout(io.StringIO()):
-                return validate_chart.draw(times, machine, "2", "b", versions, change)
+                return validate_chart.draw(times, machine, "2", "b", "v0.9.2", versions, change)
 
         self.check(draw)
 
     def test_fullstack(self):
         held, steps, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
-        self.check(lambda change: fullstack_chart.draw("validate", held, steps, machine, "2", "b", change))
+        self.check(lambda change: fullstack_chart.draw("validate", held, steps, machine, "2", "b", "v0.9.2", change))
 
     def test_compression(self):
         held, peak, _ = compression_chart_test.read(compression_chart_test.wide_log())
-        self.check(lambda change: compression_chart.draw("tls", held, peak, machine, "2", "b", change))
+        self.check(lambda change: compression_chart.draw("tls", held, peak, machine, "2", "b", "v0.9.2", change))
 
 
 if __name__ == "__main__":

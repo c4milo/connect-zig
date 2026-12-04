@@ -234,7 +234,7 @@ map fields: `tools/wide` has one with 1,100.
 One decode of a request message and one validation of it against the rules of
 its schema, beside protovalidate-go, protovalidate-es on Node.js, protovalidate-buffa, and
 prost-protovalidate. CI draws the chart on each tag and attaches it to the tag's release, and the
-chart names its run.
+chart names its run, and the version and the commit it measured.
 [benchmarks.md](benchmarks.md), "Validation", says how it is measured.
 
 ![Bars of the speed of a decode with a validation through connect-zig, protovalidate-buffa, prost-protovalidate, and protovalidate-es, in multiples of protovalidate-go's, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/validate-vs-go-arm64.svg)

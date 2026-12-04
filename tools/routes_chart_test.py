@@ -71,7 +71,7 @@ class RoutesChartTest(unittest.TestCase):
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         times, machine = read(routes_chart.read, table_text(every_row()))
-        self.assertEqual(chart_text.faults(routes_chart.draw(times, machine, "run 1", "abc1234")), [])
+        self.assertEqual(chart_text.faults(routes_chart.draw(times, machine, "run 1", "abc1234", "v0.9.2")), [])
 
 
 def every_row():

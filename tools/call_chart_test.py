@@ -67,13 +67,13 @@ class CallChartTest(unittest.TestCase):
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         zig_speed, rust_speed, zig_us, machine = read(call_chart.read, table_text(rows))
-        svg = call_chart.draw(zig_speed, rust_speed, zig_us, machine, "run 1", "abc1234", versions)
+        svg = call_chart.draw(zig_speed, rust_speed, zig_us, machine, "run 1", "abc1234", "v0.9.2", versions)
         self.assertEqual(chart_text.faults(svg), [])
 
     def test_tick_labels_stay_apart_at_every_scale(self):
         for top in range(2, 61):
             zig_speed, rust_speed, zig_us = scaled(top)
-            svg = call_chart.draw(zig_speed, rust_speed, zig_us, long_machine, "run 1", "abc1234", versions)
+            svg = call_chart.draw(zig_speed, rust_speed, zig_us, long_machine, "run 1", "abc1234", "v0.9.2", versions)
             with self.subTest(top=top):
                 self.assertGreaterEqual(chart_text.tick_gap(svg), tick_gap_min)
                 self.assertEqual(chart_text.faults(svg), [])

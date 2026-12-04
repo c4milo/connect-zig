@@ -1590,6 +1590,18 @@ first. Cite an entry by number in code and commits ("decision 6").
       server's change, which would have marked connect-zig 6% worse, since Go's and the
       Collector's rates fell less than connect-rust's; and a wider threshold on x86-64, which
       hides a real change.
+    - Amended on 2026-12-04, on the owner's choice: each chart names the version and the commit it
+      measured, on the image itself. A reader could not tell which release a chart measured: the
+      subtitle named the run and the commit, and no version. colibri, stdx and paila use the same
+      form. The first line under each title is `connect-zig <version>, commit <commit>`, as
+      `connect-zig v0.9.2, commit 116d64b`. A run past a tag names the tag and the count of
+      commits after it, as `connect-zig v0.9.2+4, commit 1a2b3c4`. The line of the run no longer
+      names the commit, so the commit shows once. `tools/version.sh` gives the version of the
+      checkout that CI measured: `git describe --tags --match 'v[0-9]*'`, with `-<n>-g<hash>`
+      written as `+<n>`. `tools/ci.sh` passes it to each chart after the commit, and
+      `tools/chart_version.py` writes the line, and exits when the version is not of that form.
+      `tools/chart_version_test.py` checks the line in each chart, the exits, and the script.
+      Set aside: the version in the title, which already carries each chart's verdict.
     - Vector and Rotel run as they ship, with Nagle's algorithm on. Each passes its accepted
       sockets to tonic itself, and neither sets TCP_NODELAY, so their p99 stays near 40 ms, Linux's
       delayed ACK, from a low rate. colibri and Go set TCP_NODELAY. Beaten on 2026-11-17: a

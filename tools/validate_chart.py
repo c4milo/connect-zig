@@ -2,14 +2,15 @@
 """Draws validate-vs-go.svg from the table of CI's validate-compare job
 (tools/validate_compare_check.sh).
 
-    tools/validate_chart.py <table.md> <run> <commit> [out.svg] [--previous <validate-vs-go.json>]
+    tools/validate_chart.py <table.md> <run> <commit> <version> [out.svg] [--previous <validate-vs-go.json>]
 
 <table.md> holds the job's output. The chart draws its first table: for each message, the
 nanoseconds of one decode with one validation of what it gives, which a server runs for each
 request. Each bar is an implementation's speed in multiples of protovalidate-go's: its time over
 the implementation's time. protovalidate-go is the unit, a line at 1. The axis is logarithmic,
-since the implementations differ by up to a thousand times. <run> and <commit> name the run in
-the subtitle, as docs/performance.md asks of a published number.
+since the implementations differ by up to a thousand times. <run> names the run in the subtitle, as docs/performance.md asks of a
+published number, and the first line under the title names <version> and <commit>
+(tools/chart_version.py).
 """
 
 import json
@@ -19,6 +20,7 @@ import re
 import sys
 
 import chart_change
+import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
 stamp = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z ")
@@ -115,7 +117,7 @@ def label_of(a, change, bar, values, place):
     return f"{multiple(speed)}, {nanoseconds:,.0f} ns{mark}", end
 
 
-def draw(times, machine, run, commit, pinned_versions, change=None):
+def draw(times, machine, run, commit, version, pinned_versions, change=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
     connect-zig's bars draw."""
     change = change or chart_change.Change(None, machine)
@@ -134,8 +136,8 @@ def draw(times, machine, run, commit, pinned_versions, change=None):
 
     W = 840
     pad_l = 24
-    legend_y = 128
-    pad_t = 170
+    legend_y = 128 + chart_version.line_h
+    pad_t = 170 + chart_version.line_h
     label_w = 140
     # The longest label, connect-zig's, takes room for its change since the previous tag too.
     plot_w = W - pad_l - label_w - 96 - (40 if change.previous is not None else 0)
@@ -179,20 +181,21 @@ def draw(times, machine, run, commit, pinned_versions, change=None):
     a(style)
     a(f'<rect width="{W}" height="{H}" rx="8" fill="var(--surface)"/>')
     a(f'<text class="title" x="{pad_l}" y="34">{title}</text>')
+    a(f'<text class="sub" x="{pad_l}" y="56">{chart_version.line(version, commit)}</text>')
     a(
-        f'<text class="sub" x="{pad_l}" y="56">One decode of a request message and one validation of it against the rules of its schema, '
+        f'<text class="sub" x="{pad_l}" y="74">One decode of a request message and one validation of it against the rules of its schema, '
         f"in memory.</text>"
     )
     a(
-        f'<text class="sub" x="{pad_l}" y="74">Each bar is a speed in multiples of protovalidate-go {go_version}\'s: its time over the '
+        f'<text class="sub" x="{pad_l}" y="92">Each bar is a speed in multiples of protovalidate-go {go_version}\'s: its time over the '
         f"bar's time, on a logarithmic axis.</text>"
     )
     a(
-        f'<text class="sub" x="{pad_l}" y="92">connect-zig is the fastest in {fastest} of {len(cases)} cases. Each implementation gave '
+        f'<text class="sub" x="{pad_l}" y="110">connect-zig is the fastest in {fastest} of {len(cases)} cases. Each implementation gave '
         f"each message the same verdict.</text>"
     )
     where = f", {machine}" if machine else ""
-    a(f'<text class="sub" x="{pad_l}" y="110">One CI job ran all five: run {run}, commit {commit}{where}.</text>')
+    a(f'<text class="sub" x="{pad_l}" y="128">One CI job ran all five: run {run}{where}.</text>')
     legend_x = pad_l
     for _, name, fill in series:
         a(f'<rect x="{legend_x}" y="{legend_y - 10}" width="12" height="12" rx="2" fill="var({fill})"/>')
@@ -235,15 +238,15 @@ def draw(times, machine, run, commit, pinned_versions, change=None):
 
 def main():
     arguments, previous = chart_change.split_arguments(sys.argv)
-    table_path, run, commit = arguments[1:4]
-    out = arguments[4] if len(arguments) > 4 else "validate-vs-go.svg"
+    table_path, run, commit, version = arguments[1:5]
+    out = arguments[5] if len(arguments) > 5 else "validate-vs-go.svg"
     pinned_versions = versions()
     times, machine = read(table_path)
     missing = [case for case in cases if case not in times]
     if missing:
         sys.exit(f"{table_path}: no row for {missing[0]}")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(times, machine, run, commit, pinned_versions, change))
+    pathlib.Path(out).write_text(draw(times, machine, run, commit, version, pinned_versions, change))
     change.write(out, "validate-vs-go", run, commit)
 
 
