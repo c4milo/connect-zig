@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "chart": "fullstack-compression",
+ "machine": "INTEL(R) XEON(R) PLATINUM 8573C, 4 CPUs",
+ "run": "356",
+ "commit": "754478f",
+ "tag": "v0.9.2",
+ "values": {
+  "gzip, spans a second": {
+   "label": "gzip, spans a second as a share of uncompressed over TLS",
+   "value": 98.0,
+   "higher_is_better": true
+  },
+  "gzip, calls a second at peak": {
+   "label": "gzip, calls a second at peak as a share of uncompressed over TLS",
+   "value": 114.3901068015739,
+   "higher_is_better": true
+  },
+  "zstd, spans a second": {
+   "label": "zstd, spans a second as a share of uncompressed over TLS",
+   "value": 105.0,
+   "higher_is_better": true
+  },
+  "zstd, calls a second at peak": {
+   "label": "zstd, calls a second at peak as a share of uncompressed over TLS",
+   "value": 119.05564924114671,
+   "higher_is_better": true
+  },
+  "brotli, spans a second": {
+   "label": "brotli, spans a second as a share of uncompressed over TLS",
+   "value": 77.0,
+   "higher_is_better": true
+  },
+  "brotli, calls a second at peak": {
+   "label": "brotli, calls a second at peak as a share of uncompressed over TLS",
+   "value": 93.31084879145587,
+   "higher_is_better": true
+  }
+ }
+}

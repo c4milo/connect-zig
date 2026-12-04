@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "chart": "fullstack",
+ "machine": "INTEL(R) XEON(R) PLATINUM 8573C, 4 CPUs",
+ "run": "356",
+ "commit": "754478f",
+ "tag": "v0.9.2",
+ "values": {
+  "connect-zig": {
+   "label": "connect-zig, spans a second over TLS",
+   "value": 685293.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust",
+    "value": 311507.0
+   }
+  }
+ }
+}

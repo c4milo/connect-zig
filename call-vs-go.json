@@ -1,0 +1,30 @@
+{
+ "version": 1,
+ "chart": "call-vs-go",
+ "machine": "x86_64, AMD EPYC 9V74 80-Core Processor",
+ "run": "356",
+ "commit": "754478f",
+ "tag": "v0.9.2",
+ "values": {
+  "small, Connect unary call": {
+   "label": "small, Connect unary call, speed in multiples of connect-go's",
+   "value": 8.09,
+   "higher_is_better": true
+  },
+  "medium, Connect unary call": {
+   "label": "medium, Connect unary call, speed in multiples of connect-go's",
+   "value": 10.4,
+   "higher_is_better": true
+  },
+  "small, gRPC unary call": {
+   "label": "small, gRPC unary call, speed in multiples of connect-go's",
+   "value": 9.52,
+   "higher_is_better": true
+  },
+  "medium, gRPC unary call": {
+   "label": "medium, gRPC unary call, speed in multiples of connect-go's",
+   "value": 10.6,
+   "higher_is_better": true
+  }
+ }
+}

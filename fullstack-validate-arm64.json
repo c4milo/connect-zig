@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "chart": "fullstack-validate-arm64",
+ "machine": "Neoverse-N2, 4 CPUs",
+ "run": "356",
+ "commit": "754478f",
+ "tag": "v0.9.2",
+ "values": {
+  "connect-zig": {
+   "label": "connect-zig, spans a second over TLS",
+   "value": 724574.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust",
+    "value": 256320.0
+   }
+  },
+  "connect-zig + protovalidate": {
+   "label": "connect-zig + protovalidate, spans a second over TLS",
+   "value": 502872.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust + protovalidate-buffa",
+    "value": 220290.0
+   }
+  }
+ }
+}

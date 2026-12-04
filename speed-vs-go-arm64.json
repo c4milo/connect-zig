@@ -1,0 +1,90 @@
+{
+ "version": 1,
+ "chart": "speed-vs-go",
+ "machine": "aarch64, Neoverse-N2",
+ "run": "356",
+ "commit": "754478f",
+ "tag": "v0.9.2",
+ "values": {
+  "small, binary encode": {
+   "label": "small, binary encode, speed in multiples of Go's",
+   "value": 10.44,
+   "higher_is_better": true
+  },
+  "medium, binary encode": {
+   "label": "medium, binary encode, speed in multiples of Go's",
+   "value": 11.67,
+   "higher_is_better": true
+  },
+  "large, binary encode": {
+   "label": "large, binary encode, speed in multiples of Go's",
+   "value": 3.19,
+   "higher_is_better": true
+  },
+  "deep, binary encode": {
+   "label": "deep, binary encode, speed in multiples of Go's",
+   "value": 3.44,
+   "higher_is_better": true
+  },
+  "small, binary decode+walk": {
+   "label": "small, binary decode+walk, speed in multiples of Go's",
+   "value": 7.36,
+   "higher_is_better": true
+  },
+  "medium, binary decode+walk": {
+   "label": "medium, binary decode+walk, speed in multiples of Go's",
+   "value": 11.08,
+   "higher_is_better": true
+  },
+  "large, binary decode+walk": {
+   "label": "large, binary decode+walk, speed in multiples of Go's",
+   "value": 5.59,
+   "higher_is_better": true
+  },
+  "deep, binary decode+walk": {
+   "label": "deep, binary decode+walk, speed in multiples of Go's",
+   "value": 6.91,
+   "higher_is_better": true
+  },
+  "small, JSON encode": {
+   "label": "small, JSON encode, speed in multiples of Go's",
+   "value": 10.16,
+   "higher_is_better": true
+  },
+  "medium, JSON encode": {
+   "label": "medium, JSON encode, speed in multiples of Go's",
+   "value": 10.39,
+   "higher_is_better": true
+  },
+  "large, JSON encode": {
+   "label": "large, JSON encode, speed in multiples of Go's",
+   "value": 7.88,
+   "higher_is_better": true
+  },
+  "deep, JSON encode": {
+   "label": "deep, JSON encode, speed in multiples of Go's",
+   "value": 20.18,
+   "higher_is_better": true
+  },
+  "small, JSON decode+walk": {
+   "label": "small, JSON decode+walk, speed in multiples of Go's",
+   "value": 11.52,
+   "higher_is_better": true
+  },
+  "medium, JSON decode+walk": {
+   "label": "medium, JSON decode+walk, speed in multiples of Go's",
+   "value": 17.59,
+   "higher_is_better": true
+  },
+  "large, JSON decode+walk": {
+   "label": "large, JSON decode+walk, speed in multiples of Go's",
+   "value": 12.23,
+   "higher_is_better": true
+  },
+  "deep, JSON decode+walk": {
+   "label": "deep, JSON decode+walk, speed in multiples of Go's",
+   "value": 12.66,
+   "higher_is_better": true
+  }
+ }
+}
