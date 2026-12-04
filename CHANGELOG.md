@@ -23,7 +23,11 @@ pins, with chapulin v0.12.0's TLS sessions, and Rotor at 02004e53. No public nam
   chapulin 0.12.0, whose TCP sessions read and seal in place, and checks UTF-8 faster. Rotor stays
   at 02004e53. No public name changes.
 - The tests write their fuzz seeds with stdx's `stdx.testing.fuzz_input`, which stdx 0.6.0 names,
-  in place of a copy of their own ([decision 54](docs/decisions.md) as amended).
+  in place of a copy of their own ([decision 54](docs/decisions.md) as amended). A fuzz property
+  reads its seeds through `std.testing.Smith`, which reads a slice as a length in four bytes and
+  then that many bytes. So a seed of plain text loses its first four bytes: "Wikipedia" reads as
+  "pedia", and no test fails. The writer puts the length in front of each seed. stdx's tests and
+  connect-zig's had the same fault, and one copy of the writer now serves both.
 
 ## v0.9.1 (2026-12-02)
 
