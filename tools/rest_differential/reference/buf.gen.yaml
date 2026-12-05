@@ -1,0 +1,21 @@
+# The Go code of the REST example's schema, which tools/rest_differential_check.sh generates into
+# gen/ before it builds, with the plugins it builds at the versions go.mod pins. Google's
+# annotations keep the Go package that genproto holds.
+version: v2
+managed:
+  enabled: true
+  disable:
+    - file_option: go_package
+      module: buf.build/googleapis/googleapis
+  override:
+    - file_option: go_package_prefix
+      value: github.com/c4milo/connect-zig/tools/rest_differential/reference/gen
+inputs:
+  - directory: ../../../examples/rest/proto
+plugins:
+  - local: protoc-gen-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen
+    opt: paths=source_relative
