@@ -298,7 +298,12 @@ const ReadRoom = struct {
         };
     }
 };
-threadlocal var read_room: ReadRoom align(@alignOf(ReadRoom)) = .{};
+/// `read_room` holds values, so it is the one thread-local of the test program in the section
+/// `__thread_data`. On macOS a thread's block starts where that section starts, and Zig 0.16's
+/// linker aligns the section to its own variables alone. With 8 there, each thread-local of
+/// alignment 16 after it, such as `Fixture`, can land 8 octets off. So `read_room` takes the
+/// larger alignment.
+threadlocal var read_room: ReadRoom align(@max(@alignOf(ReadRoom), @alignOf(Fixture))) = .{};
 
 /// Reads the response that `fixture` took with connect-zig's client, and holds it to what the
 /// interceptor saw.
