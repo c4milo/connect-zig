@@ -258,7 +258,7 @@ fn write_field(comptime field: Field, item: anytype, text: *json.TextWriter, com
     }
 }
 
-fn write_value(comptime field: Field, comptime V: type, item: V, text: *json.TextWriter, comptime registry: []const type) Error!void {
+pub fn write_value(comptime field: Field, comptime V: type, item: V, text: *json.TextWriter, comptime registry: []const type) Error!void {
     if (comptime field.kind.holds_message()) return write_message(V, &item, text, registry);
     try json_scalar.write(field.kind, V, item, text);
 }
@@ -277,7 +277,7 @@ fn write_member(comptime T: type, comptime field: Field, comptime oneof: []const
     try write_value(field, V, item, text, registry);
 }
 
-fn write_array(comptime field: Field, comptime F: type, item: *const F, text: *json.TextWriter, comptime registry: []const type) Error!void {
+pub fn write_array(comptime field: Field, comptime F: type, item: *const F, text: *json.TextWriter, comptime registry: []const type) Error!void {
     try @call(.always_inline, json.TextWriter.begin_array, .{text});
     // A program's items are a slice: one loop over it, without an iterator call per element, as
     // binary encode does.
@@ -301,7 +301,7 @@ noinline fn write_array_encoded(comptime field: Field, comptime F: type, item: *
     }
 }
 
-fn write_map(comptime F: type, item: *const F, text: *json.TextWriter, comptime registry: []const type) Error!void {
+pub fn write_map(comptime F: type, item: *const F, text: *json.TextWriter, comptime registry: []const type) Error!void {
     const Entry = F.Element;
     const key_field = Entry.protobuf.fields[0];
     const value_field = Entry.protobuf.fields[1];

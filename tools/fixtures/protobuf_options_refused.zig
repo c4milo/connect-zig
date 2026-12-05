@@ -46,6 +46,18 @@ fn call() !void {
     if (comptime is("any_types_at_run_time")) _ = try decoder.decode(Message, &bytes, .{ .format = .json, .json = .{ .binary = &bytes, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = bytes[0..] });
     if (comptime is("encode_lacks_any_types")) _ = try encoder.encode(Message, &message, &bytes, .{ .format = .json });
     if (comptime is("encode_any_types_on_binary")) _ = try encoder.encode(Message, &message, &bytes, .{ .format = .binary, .any_types = &.{} });
+    try call_rest(&decoder, &encoder, &message, &bytes, &tokens);
+}
+
+/// The cases of a REST call's options (decision 57).
+fn call_rest(decoder: *const proto.Decoder, encoder: *const proto.Encoder, message: *const Message, bytes: []u8, tokens: []u8) !void {
+    const fields: []const proto.FieldText = &.{};
+    if (comptime is("rest_lacks_request")) _ = try decoder.decode(Message, bytes, .{ .format = .rest, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("rest_request_wrong")) _ = try decoder.decode(Message, bytes, .{ .format = .rest, .rest = .{ .binary = bytes, .tokens = tokens, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("rest_request_extra")) _ = try decoder.decode(Message, bytes, .{ .format = .rest, .rest = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields, .query = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("json_option_on_rest")) _ = try decoder.decode(Message, bytes, .{ .format = .rest, .rest = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields }, .json = .{ .binary = bytes, .tokens = tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("encode_rest_lacks_response")) _ = try encoder.encode(Message, message, bytes, .{ .format = .rest, .any_types = &.{} });
+    if (comptime is("encode_rest_response_wrong")) _ = try encoder.encode(Message, message, bytes, .{ .format = .rest, .rest = .{ .body = "" }, .any_types = &.{} });
 }
 
 /// Every form of the options, which each must compile.
@@ -58,4 +70,12 @@ fn accepted(decoder: *const proto.Decoder, encoder: *const proto.Encoder, messag
     _ = try decoder.decode(Message, bytes, .{ .format = .json, .json = json, .storage = storage, .storage_usage = usage, .any_types = &.{Message} });
     _ = try encoder.encode(Message, message, bytes, .{ .format = .binary });
     _ = try encoder.encode(Message, message, bytes, .{ .format = .json, .any_types = &.{Message} });
+    // Eleven distinct sets of options in one function: `call_options` raises the limit of
+    // compile-time branches, which Zig counts for the function that holds the calls.
+    const fields: []const proto.FieldText = &.{.{ .path = "seconds", .text = "1" }};
+    const rest = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields };
+    _ = try decoder.decode(Message, bytes, .{ .format = .rest, .rest = rest, .storage = null, .storage_usage = null, .any_types = &.{} });
+    _ = try decoder.decode(Message, bytes, .{ .format = proto.Format.rest, .rest = rest, .storage = storage, .storage_usage = usage, .any_types = &.{Message} });
+    _ = try encoder.encode(Message, message, bytes, .{ .format = .rest, .rest = .{ .response_body = "" }, .any_types = &.{} });
+    _ = try encoder.encode(Message, message, bytes, .{ .format = .rest, .rest = .{ .response_body = "seconds" }, .any_types = &.{Message} });
 }

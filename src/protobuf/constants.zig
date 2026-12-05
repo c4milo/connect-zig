@@ -47,6 +47,11 @@ pub const limits = struct {
     pub const eval_branches_per_field = 512;
     /// The backward branches such an evaluation may take beside its fields: Zig's default.
     pub const eval_branches_base = 1000;
+    /// The backward branches the compiler may take in a function that calls `Decoder.decode` or
+    /// `Encoder.encode`, where it checks each call's options at compile time. Zig counts them
+    /// against one limit for the function, and each distinct set of options takes about 150:
+    /// the default stops a function at its seventh. This allows more than 600.
+    pub const eval_branches_options = 100_000;
     /// The octets `encode` sets aside for a nested message's length before it writes the
     /// message: 2 hold any length below 2^14, which most children have. A child whose length
     /// takes another count of octets moves once, when its length is known. A flat child, with
@@ -86,6 +91,11 @@ pub const limits = struct {
     /// as 10^-15 > 2^-52 and 10^-6 > 2^-23 (json_float.zig says why).
     pub const json_double_exact_digits_max = 15;
     pub const json_float_exact_digits_max = 6;
+    /// The most fields of a REST request's path and query that one decode takes
+    /// (`FieldText`). The transcoder keeps the fields of each message as the bits of one
+    /// integer, and each field is compared with the others, at most 2,016 pairs for each
+    /// level of a path.
+    pub const rest_fields_max = 64;
 };
 
 comptime {

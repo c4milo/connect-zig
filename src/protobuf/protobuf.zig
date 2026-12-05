@@ -30,6 +30,8 @@ const files = struct {
     pub const json_encode = @import("json_encode.zig");
     pub const json_decode = @import("json_decode.zig");
     pub const json_decode_wkt = @import("json_decode_wkt.zig");
+    pub const rest_decode = @import("rest_decode.zig");
+    pub const rest_encode = @import("rest_encode.zig");
     pub const any = @import("any.zig");
     pub const time_text = @import("time_text.zig");
     pub const wkt = @import("wkt.zig");
@@ -59,8 +61,15 @@ pub const Error = files.decode.Error;
 /// What a binary encode and `encoded_len` fail with.
 pub const EncodeError = files.encode.Error;
 
-/// The encoding a decode reads or an encode writes: `.binary` or `.json` (decision 53).
+/// The encoding a decode reads or an encode writes: `.binary`, `.json` or `.rest` (decisions 53
+/// and 57).
 pub const Format = files.call_options.Format;
+/// One field that a REST request's path or query names, with its value's text (decision 57).
+pub const FieldText = files.rest_decode.FieldText;
+/// Why one text cannot fill the field a path names, which a route asks of each variable of a
+/// path template at compile time (decision 57).
+pub const field_text_refusal = files.rest_decode.field_text_refusal;
+pub const FieldTextRefusal = files.rest_decode.FieldTextRefusal;
 /// Decodes either format with the program's CPU features, which it takes once, at `init`.
 pub const Decoder = files.decoder.Decoder;
 /// Encodes either format with the program's CPU features, which it takes once, at `init`.
@@ -75,8 +84,11 @@ pub fn encoded_len(comptime T: type, message: *const T) EncodeError!usize {
 
 /// What a JSON encode fails with.
 pub const JsonEncodeError = files.json_scalar.EncodeError;
-/// What a JSON decode refuses a text with, or fails with for want of room.
+/// What a JSON decode and a REST decode refuse a text with, or fail with for want of room.
 pub const JsonDecodeError = files.json_scalar.DecodeError;
+/// What a REST encode fails with: a JSON encode's errors, and a `response_body` that names no
+/// field.
+pub const RestEncodeError = files.rest_encode.Error;
 
 /// The well-known types with their own JSON form (design §5).
 pub const wkt = struct {
@@ -109,6 +121,7 @@ test "the root exports the names a program calls" {
         "View",            "Unknown",         "Repeated",     "Lazy",         "Error",     "EncodeError",
         "Decoder",         "Encoder",         "StorageUsage", "encoded_len",  "Format",    "map_get",
         "JsonEncodeError", "JsonDecodeError", "wkt",          "FieldOptions", "field_of",  "WireType",
+        "FieldText",       "RestEncodeError", "field_text_refusal", "FieldTextRefusal",
     });
 }
 
@@ -134,4 +147,6 @@ test {
     _ = @import("protobuf_fast_path_number_test.zig");
     _ = @import("protobuf_round_trip_test.zig");
     _ = @import("protobuf_json_round_trip_test.zig");
+    _ = @import("protobuf_rest_test.zig");
+    _ = @import("protobuf_rest_encode_test.zig");
 }

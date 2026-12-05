@@ -26,8 +26,8 @@ const cases = [_]Case{
     .{ .name = "accepted", .message = null },
     .{ .name = "not_struct", .message = decode ++ "the options are a struct literal, such as `.{ .format = .binary, ... }`" },
     .{ .name = "lacks_format", .message = decode ++ "the options lack `.format`" ++ each_option },
-    .{ .name = "format_at_run_time", .message = decode ++ "`.format` is known at compile time: write `.binary` or `.json`" },
-    .{ .name = "format_unknown", .message = decode ++ "`.format` is `.binary` or `.json`" },
+    .{ .name = "format_at_run_time", .message = decode ++ "`.format` is known at compile time: write `.binary`, `.json` or `.rest`" },
+    .{ .name = "format_unknown", .message = decode ++ "`.format` is `.binary`, `.json` or `.rest`" },
     .{ .name = "lacks_storage_usage", .message = decode ++ "the options of a binary call lack `.storage_usage`" ++ each_option },
     .{ .name = "unknown_option", .message = decode ++ "`.storgae` is no option of a binary call" },
     .{ .name = "json_option_on_binary", .message = decode ++ "`.json` is no option of a binary call" },
@@ -38,6 +38,12 @@ const cases = [_]Case{
     .{ .name = "any_types_at_run_time", .message = decode ++ "`.any_types` is known at compile time: write `&.{}` or `&.{ A, B }`" },
     .{ .name = "encode_lacks_any_types", .message = encode ++ "the options of a json call lack `.any_types`" ++ each_option },
     .{ .name = "encode_any_types_on_binary", .message = encode ++ "`.any_types` is no option of a binary call" },
+    .{ .name = "rest_lacks_request", .message = decode ++ "the options of a rest call lack `.rest`" ++ each_option },
+    .{ .name = "rest_request_wrong", .message = decode ++ "`.rest` is `.{ .binary = buffer, .tokens = buffer, .body = name, .fields = fields }`" },
+    .{ .name = "rest_request_extra", .message = decode ++ "`.rest` is `.{ .binary = buffer, .tokens = buffer, .body = name, .fields = fields }`" },
+    .{ .name = "json_option_on_rest", .message = decode ++ "`.json` is no option of a rest call" },
+    .{ .name = "encode_rest_lacks_response", .message = encode ++ "the options of a rest call lack `.rest`" ++ each_option },
+    .{ .name = "encode_rest_response_wrong", .message = encode ++ "`.rest` is `.{ .response_body = name }`" },
 };
 
 pub fn add(b: *std.Build, graph: Graph) *std.Build.Step {

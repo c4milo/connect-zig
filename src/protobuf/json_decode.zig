@@ -97,7 +97,7 @@ pub fn members(comptime T: type, transcoder: *Transcoder, depth_left: u32, compt
 
 /// The index of the field a member names by its JSON name or its .proto name ("JSON Mapping":
 /// a parser accepts both).
-fn field_index(comptime T: type, name: []const u8) ?usize {
+pub fn field_index(comptime T: type, name: []const u8) ?usize {
     // Each field's two names are compared at compile time, so a message of many fields takes
     // more branches than Zig allows by default.
     @setEvalBranchQuota(T.protobuf.fields.len * constants.limits.eval_branches_per_field + constants.limits.eval_branches_base);
@@ -129,7 +129,7 @@ fn read_member(comptime T: type, transcoder: *Transcoder, index: usize, depth_le
     unreachable;
 }
 
-fn read_field(comptime T: type, comptime field: Field, transcoder: *Transcoder, value: json.TextReader.Item, depth_left: u32, comptime registry: []const type) Error!void {
+pub fn read_field(comptime T: type, comptime field: Field, transcoder: *Transcoder, value: json.TextReader.Item, depth_left: u32, comptime registry: []const type) Error!void {
     const F = if (field.oneof) |oneof| @FieldType(@typeInfo(@FieldType(T, oneof)).optional.child, field.name) else @FieldType(T, field.name);
     // "JSON Mapping": null is the default of every field, but NullValue's and Value's.
     if (value == .null and !comptime takes_null(F)) return;
@@ -141,7 +141,8 @@ fn read_field(comptime T: type, comptime field: Field, transcoder: *Transcoder, 
     try write_single(field, V, transcoder, value, depth_left, registry);
 }
 
-fn value_type(comptime F: type) type {
+/// The type of a singular field's value: a `Lazy` field's message, and what an optional holds.
+pub fn value_type(comptime F: type) type {
     if (repeated.is_lazy(F)) return F.Message;
     return switch (@typeInfo(F)) {
         .optional => |optional| optional.child,
@@ -224,7 +225,6 @@ fn parse_bool_key(key: []const u8) Error!bool {
     return error.UnexpectedToken;
 }
 
-/// Writes one value of `field`, with its tag, from the token `value`.
 /// Writes an array of a field the descriptor packs as one packed record, as an encoder writes it
 /// ("Packed Repeated Fields"): the binary is canonical, as an Any keeps it, and the decode reads
 /// one record, not one for each element. An empty array writes nothing, as an encoder does.
@@ -248,7 +248,8 @@ fn read_packed_array(comptime field: Field, comptime E: type, transcoder: *Trans
     unreachable;
 }
 
-fn write_single(comptime field: Field, comptime V: type, transcoder: *Transcoder, value: json.TextReader.Item, depth_left: u32, comptime registry: []const type) Error!void {
+/// Writes one value of `field`, with its tag, from the token `value`.
+pub fn write_single(comptime field: Field, comptime V: type, transcoder: *Transcoder, value: json.TextReader.Item, depth_left: u32, comptime registry: []const type) Error!void {
     const writer = &transcoder.writer;
     if (comptime field.kind == .group) {
         // "Groups": the fields sit between a start and an end tag, with no length before them.
