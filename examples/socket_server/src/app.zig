@@ -12,6 +12,7 @@ const errors_service = @import("errors_service");
 const github_service = @import("github_service");
 const account_service = @import("account_service");
 const otlp_service = @import("otlp_service");
+const library_service = @import("library_service");
 const constants = @import("constants.zig");
 
 /// What the routes read: each service's room, the verifier of the account service's tokens, and
@@ -28,6 +29,7 @@ pub const App = struct {
     github: github_service.Room = .{},
     oidc: oidc.Verifier = undefined,
     otlp: otlp_service.Room = .{},
+    library: library_service.Room = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {
@@ -47,5 +49,7 @@ pub const Router = server.Router(App, .{
         github_service.Service(App).routes ++
         account_service.Service(App).routes ++
         otlp_service.Service(App).routes ++
+        // The library service's Connect routes, and the REST route of each of its rules.
+        library_service.Service(App).routes ++
         rpc.Refusals(App, eliza.ElizaService.say).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

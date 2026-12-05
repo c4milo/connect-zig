@@ -123,10 +123,14 @@ pub fn check(comptime method: connect.Method, comptime handler: anytype) void {
     }
 }
 
+/// The state of a handler that keeps none. Each such handler has this one type, so the rules of
+/// one REST route share one `CallState` (`rest.zig`).
+pub const NoState = struct {};
+
 /// The state a type handler keeps for one call: its `State`, or none.
 pub fn HandlerState(comptime handler: anytype) type {
     if (comptime is_streaming(handler) and @hasDecl(handler, "State")) return handler.State;
-    return struct {};
+    return NoState;
 }
 
 /// Calls a function handler with its whole request, between the interceptors, and ends the call.

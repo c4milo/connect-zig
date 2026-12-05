@@ -21,6 +21,7 @@ const fullstack = @import("build/fullstack.zig");
 const protovalidate = @import("build/protovalidate.zig");
 const schema_programs = @import("build/schema_programs.zig");
 const options_check = @import("build/options_check.zig");
+const rest_check = @import("build/rest_check.zig");
 
 const Graph = @import("build/graph.zig").Graph;
 
@@ -76,6 +77,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(checks.add(b, graph));
     test_step.dependOn(protovalidate.add(b, graph));
     test_step.dependOn(options_check.add(b, graph));
+    test_step.dependOn(rest_check.add(b, graph));
     if (lint.add(b)) |lint_step| test_step.dependOn(lint_step);
     line_coverage.add(b, graph, plugin);
     lean.add(b, graph);

@@ -1,0 +1,6 @@
+# The REST example's schema, one buf module (decision 41). Its rules are options of Google's
+# google/api/annotations.proto, which buf fetches from the Buf Schema Registry. buf.lock pins its
+# commit.
+version: v2
+deps:
+  - buf.build/googleapis/googleapis

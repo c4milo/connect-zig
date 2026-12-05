@@ -15,6 +15,10 @@ const files = struct {
     pub const client_stream = @import("client_stream.zig");
     pub const dispatch = @import("dispatch.zig");
     pub const pull = @import("pull.zig");
+    pub const rest = @import("rest.zig");
+    pub const rest_pattern = @import("rest_pattern.zig");
+    pub const rest_allow = @import("rest_allow.zig");
+    pub const rest_fields = @import("rest_fields.zig");
 };
 
 /// The struct route that serves a method, and its router entries.
@@ -23,6 +27,9 @@ pub const RouteOptions = files.route.Options;
 pub const Codings = files.route_app.Codings;
 pub const post = files.route.post;
 pub const get = files.route.get;
+/// The router entries that serve the `google.api.http` rules of a service's methods as REST
+/// (decision 57).
+pub const rest = files.rest.rest;
 /// The router entries that answer 405 for the HTTP methods Connect does not serve.
 pub const Refusals = files.refusal.Refusals;
 /// What a handler and an interceptor read and write of a call: the call's context, its request
@@ -50,7 +57,7 @@ test "the root exports the names a program calls" {
         "constants",       "Route",       "RouteOptions", "Codings",           "post",              "get",
         "Refusals",        "Context",     "Request",      "RequestStream",     "Response",          "ResponseStream",
         "AnyRequest",      "AnyResponse", "ClientCall",   "ClientCallOptions", "ClientCallBuffers", "failure_of",
-        "ClientSendError", "full_duplex", "Next",
+        "ClientSendError", "full_duplex", "Next",         "rest",
     });
 }
 
@@ -65,4 +72,5 @@ test {
     _ = @import("route_app_test.zig");
     _ = @import("client_fuzz_test.zig");
     _ = @import("route_fuzz_test.zig");
+    _ = @import("rest_test.zig");
 }

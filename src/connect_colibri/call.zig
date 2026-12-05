@@ -70,6 +70,9 @@ pub const RequestQuery = struct {
     }
 };
 
+/// Why a route keeps no copy of a request's head.
+pub const HeadError = error{ HeadersTooLarge, QueryTooLong };
+
 /// What a call writes into while it answers: the response headers and trailers its handler adds,
 /// their octets, and the lists of them that connect and colibri each take. A route keeps one in
 /// each request's entry of the router pool.
@@ -218,6 +221,8 @@ pub fn write_head_once(call: *Call, body: connect.server.Body) !void {
 /// A Connect unary reply has no trailer section, so its trailers go out as headers named
 /// "trailer-<name>" (Connect protocol, "Unary-Response").
 fn write_prefixed_trailers(call: *Call) !void {
+    // A REST reply has no place for a trailer (decision 57).
+    if (call.reply.accepted.speaks.protocol == .rest) return;
     const prefix = "trailer-";
     var used: usize = 0;
     for (call.room.metadata[0..call.room.metadata_count]) |trailer| {

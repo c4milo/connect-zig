@@ -1,5 +1,5 @@
-//! Tests of the `google.api.http` rules the plugin writes on each method (http.proto, HttpRule;
-//! decision 57; design §8 step 43).
+//! Tests of the `google.api.http` rules the plugin writes on each method, and of the REST routes
+//! of the generated `Routes` (http.proto, HttpRule; decision 57; design §8 step 43).
 const std = @import("std");
 const testing = std.testing;
 const proto = @import("protobuf");
@@ -84,6 +84,35 @@ test "a rule's additional bindings follow it, and a method with no option has no
     try expect_contains(text, "        .name = \"Plain\",\n        .Request = Book,\n        .Response = Book,\n" ++
         "        .stream_type = .unary,\n        .idempotency = .unknown,\n    };\n");
     try testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, ".http = "));
+}
+
+test "the Routes list a REST route for each unary method with rules, after the other routes" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var watch = method_of("WatchBook", .{ .pattern = .{ .get = "/v1/books:watch" } });
+    watch.server_streaming = true;
+    // A method with options and no rule among them gets no REST route.
+    var counted = method_of("CountBooks", null);
+    counted.options = .{ .idempotency_level = .idempotent };
+    const text = try generated(arena, &.{
+        method_of("GetBook", .{ .pattern = .{ .get = "/v1/books/{name}" } }),
+        method_of("Plain", null),
+        watch,
+        counted,
+        method_of("DeleteBook", .{ .pattern = .{ .delete = "/v1/books/{name}" } }),
+    });
+    // A stream keeps its rule as data, and gets no REST route (decision 57).
+    try expect_contains(text, "            .{ .method = \"GET\", .path = \"/v1/books:watch\" },\n");
+    try expect_contains(text, "                transport.post(App, delete_book, Handlers.delete_book, options),\n" ++
+        "            } ++ transport.rest(App, .{\n" ++
+        "                .{ get_book, Handlers.get_book },\n" ++
+        "                .{ delete_book, Handlers.delete_book },\n" ++
+        "            }, options);\n");
+    // A service with no rule keeps the table it had.
+    const plain = try generated(arena, &.{method_of("Plain", null)});
+    try expect_contains(plain, "                transport.post(App, plain, Handlers.plain, options),\n            };\n");
+    try testing.expectEqual(@as(usize, 0), std.mem.count(u8, plain, "transport.rest"));
 }
 
 test "a rule with no pattern, an empty path or method, or nested bindings fails the generation" {

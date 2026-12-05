@@ -196,6 +196,17 @@ EXAMPLES = {
         ("serve", None),
         ("sh", "../../interop/otel/run.sh " + URL + " $PWD/../harness/tls/ca.pem"),
     ],
+    "rest": [
+        ("run", None),
+        ("serve", None),
+        ("sh", "curl --cacert " + CA + " " + URL + "/v1/shelves/1/books/dune"),
+        ("sh", "curl --cacert " + CA + " '" + URL + "/v1/shelves/1/books?pageSize=5&genre=GENRE_SCIENCE'"),
+        (
+            "sh",
+            "curl --cacert " + CA + ' --json \'{"reader":"ana"}\' ' + URL + "/v1/shelves/4/books/solaris:lend",
+        ),
+        ("sh", "curl -i --cacert " + CA + " " + URL + "/v1/shelves/9/books/none"),
+    ],
     "socket_server": [
         ("serve", None),
         (

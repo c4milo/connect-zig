@@ -2,9 +2,9 @@
 
 The service of each example project under one router, on a real socket: ELIZA, the streaming,
 interceptors, and errors services, the GitHub-style API, the account service behind OpenID
-Connect tokens, and OpenTelemetry's trace receiver. It depends on each of those projects by path, and imports the service each
-exports, so its own code is the `App` that holds each service's room and the route table
-(decision 41).
+Connect tokens, OpenTelemetry's trace receiver, and the library service, which answers REST calls
+too. It depends on each of those projects by path, and imports the service each exports, so its
+own code is the `App` that holds each service's room and the route table (decision 41).
 
 ![A terminal session: zig build serve starts every example's service, and curl calls ELIZA and the calculator](walkthrough.gif)
 

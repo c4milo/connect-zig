@@ -63,12 +63,17 @@ pub fn write_service(out: *Out, package: []const u8, service: pb.ServiceDescript
 /// declaration's literal, not a function's result, so a router joins them with `++` at comptime.
 fn write_routes(out: *Out, service: pb.ServiceDescriptorProto) Error!void {
     var entries: std.ArrayList(u8) = .empty;
+    var rest: std.ArrayList(u8) = .empty;
     var methods = service.method.iterator();
     while (try methods.next()) |method| {
         const field = try names.identifier(out.arena, try names.snake_case(out.arena, method.name orelse ""));
         try entries.print(out.arena, "                transport.post(App, {s}, Handlers.{s}, options),\n", .{ field, field });
         if (no_side_effects(method.*)) try entries.print(out.arena, "                transport.get(App, {s}, Handlers.{s}, options),\n", .{ field, field });
+        if (serves_rest(method.*)) try rest.print(out.arena, "                .{{ {s}, Handlers.{s} }},\n", .{ field, field });
     }
+    // The REST routes of the methods with `google.api.http` rules follow the others, in the same
+    // table and with the same options, so each takes the program's interceptors (decision 57).
+    const rest_routes = if (rest.items.len == 0) "" else try std.fmt.allocPrint(out.arena, " ++ transport.rest(App, .{{\n{s}            }}, options)", .{rest.items});
     try out.print(
         \\
         \\    /// Every method as a route of `transport`, such as `connect_colibri`, in `routes`. Each
@@ -77,11 +82,19 @@ fn write_routes(out: *Out, service: pb.ServiceDescriptorProto) Error!void {
         \\    pub fn Routes(comptime transport: type, comptime App: type, comptime Handlers: type, comptime options: transport.RouteOptions) type {{
         \\        return struct {{
         \\            pub const routes = .{{
-        \\{s}            }};
+        \\{s}            }}{s};
         \\        }};
         \\    }}
         \\
-    , .{entries.items});
+    , .{ entries.items, rest_routes });
+}
+
+/// Whether a method is served as REST: a unary method with a `google.api.http` option. A
+/// stream's rule gets no route (decision 57).
+fn serves_rest(method: pb.MethodDescriptorProto) bool {
+    if ((method.client_streaming orelse false) or (method.server_streaming orelse false)) return false;
+    const options = method.options orelse return false;
+    return options.http != null;
 }
 
 /// Writes the rules of a method's `google.api.http` option as `connect.HttpRule` data: the

@@ -24,6 +24,7 @@ const call_file = @import("call.zig");
 const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const pull = @import("pull.zig");
+const rest_fields = @import("rest_fields.zig");
 const route_app = @import("route_app.zig");
 
 pub const Options = struct {
@@ -50,7 +51,12 @@ pub const Options = struct {
 /// What a route keeps in its request's entry of the router pool. The request and the reply each
 /// have their own areas, so a response may point into its request.
 pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
-    const options = spec.options;
+    return StateOf(spec.options, dispatch.HandlerState(handler), dispatch.pulls(handler), if (spec.rest) rest_fields.Room else void);
+}
+
+/// A call's state. It names no method, so the rules that one REST route serves share one type
+/// (`rest.zig`).
+fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_messages: bool, comptime Rest: type) type {
     return struct {
         /// The route reads no more of the request. A route with no `next` has then written its
         /// whole response too.
@@ -77,13 +83,15 @@ pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
         room: call_file.Room = undefined,
         headers: call_file.RequestHeaders = undefined,
         query: call_file.RequestQuery = undefined,
-        handler_state: dispatch.HandlerState(handler) = .{},
+        handler_state: Handler = .{},
         /// How far a route with `next` wrote its response.
         outgoing: if (pulls) pull.Outgoing else struct {} = .{},
+        /// The fields a REST route read in the request's path and query (`rest_fields.zig`).
+        rest: Rest = undefined,
 
         const reply_room_bytes = (options.reply_bytes orelse options.message_bytes) + connect.constants.protocol.envelope_prefix_len;
         /// Whether the route asks the handler for each message of the response.
-        pub const pulls = dispatch.pulls(handler);
+        pub const pulls = pulls_messages;
     };
 }
 
@@ -149,37 +157,65 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     };
 }
 
-/// What a route's free functions need to know about it at compile time.
-pub const RouteSpec = struct { method: connect.Method, options: Options };
+/// What a route's free functions need to know about it at compile time. `rest` marks a route of
+/// a `google.api.http` rule (`rest.zig`).
+pub const RouteSpec = struct { method: connect.Method, options: Options, rest: bool = false };
 
 /// Reads the head: copies the headers and the query, accepts or refuses the request, and starts
 /// the call.
 fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), request: *const server.Request, response: *server.Response) !void {
-    const codings = route_app.codings_of(app);
-    state.limit = route_app.receive_limit_of(app, spec.options.message_bytes);
+    const query = copy_head(app, state, spec.options.message_bytes, request) catch |failure| return answer_status(state, response, head_status(failure));
+    const decision = connect.server.accept(request.method, query, state.headers.lookup(), &accept_options(spec.method, app));
+    return start(spec, handler, app, ctx, state, response, &decision, query);
+}
+
+/// Copies the request's headers and its query into the call's state, and returns the query's
+/// copy, which lasts until the call ends. An accepted GET's query points into it.
+pub fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, request: *const server.Request) call_file.HeadError!?[]const u8 {
+    state.limit = route_app.receive_limit_of(app, message_bytes);
     state.room.response_header_count = 0;
     state.room.metadata_count = 0;
-    state.headers.copy(request.headers) catch {
-        refuse(state);
+    try state.headers.copy(request.headers);
+    return state.query.copy(request.query);
+}
+
+/// The status that answers a head the route keeps no copy of.
+pub fn head_status(failure: call_file.HeadError) server.Status {
+    return switch (failure) {
         // RFC 6585 §5: headers larger than the server keeps get 431.
-        response.status = constants.status_headers_too_large;
-        return response.end();
-    };
-    // The accepted GET's query points into this copy, which lasts until the call ends.
-    const query = state.query.copy(request.query) catch {
-        refuse(state);
+        error.HeadersTooLarge => constants.status_headers_too_large,
         // RFC 9110 §15.5.15: a target longer than the server reads gets 414.
-        response.status = constants.status_uri_too_long;
-        return response.end();
+        error.QueryTooLong => constants.status_uri_too_long,
     };
-    const decision = connect.server.accept(request.method, query, state.headers.lookup(), &.{
-        .stream_type = spec.method.stream_type,
-        .idempotency = spec.method.idempotency,
-        .decoders = codings.decoders,
-        .encoders = codings.encoders,
-        .cpu_features = route_app.cpu_features_of(app),
-    });
-    const accepted = switch (decision) {
+}
+
+/// Answers a request the route refuses at its head with `status` and no body.
+pub fn answer_status(state: anytype, response: *server.Response, status: server.Status) !void {
+    refuse(state);
+    response.status = status;
+    return response.end();
+}
+
+/// Answers a request whose method the path does not take with 405, no body, and the methods it
+/// takes in `allow`. colibri copies the value.
+pub fn answer_not_allowed(state: anytype, response: *server.Response, allow: []const u8) !void {
+    refuse(state);
+    response.status = constants.status_method_not_allowed;
+    // RFC 9110 §15.5.6: the server must generate an Allow header in a 405 response.
+    try response.header("allow", allow);
+    return response.end();
+}
+
+/// What `connect.server` needs to accept a request of `method`: the program's codings and its
+/// CPU features.
+pub fn accept_options(comptime method: connect.Method, app: anytype) connect.server.Options {
+    const codings = route_app.codings_of(app);
+    return .{ .stream_type = method.stream_type, .idempotency = method.idempotency, .decoders = codings.decoders, .encoders = codings.encoders, .cpu_features = route_app.cpu_features_of(app) };
+}
+
+/// Starts the call of an accepted request, or answers a refused one.
+pub fn start(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), response: *server.Response, decision: *const connect.server.Decision, query: ?[]const u8) !void {
+    const accepted = switch (decision.*) {
         .accepted => |accepted| accepted,
         .refused => |refused| {
             refuse(state);
@@ -187,7 +223,7 @@ fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx:
         },
     };
     state.call = .{
-        .reply = .{ .accepted = accepted, .scratch = scratch_of(spec, handler, app, state, .reply), .encoders = codings.encoders },
+        .reply = .{ .accepted = accepted, .scratch = scratch_of(spec, handler, app, state, .reply), .encoders = route_app.codings_of(app).encoders },
         .response = response,
         .room = &state.room,
         .headers = &state.headers,
@@ -201,7 +237,7 @@ fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx:
 /// and serves the call at the body's end. colibri gives a piece only with a new octet, but for the
 /// last one, which holds the kept octets alone: that piece is the whole body, read in place
 /// (colibri's docs/usage.md, "Router"). A body past `request_body_bytes` gets 413 from colibri.
-fn serve_gathered(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler), body: *server.RequestBodyStream) !void {
+pub fn serve_gathered(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler), body: *server.RequestBodyStream) !void {
     for (0..constants.pieces_per_data_max) |_| {
         const piece = body.next() orelse break;
         if (state.kept > 0 and piece.len == state.kept) return serve_body(spec, handler, app, state, piece);

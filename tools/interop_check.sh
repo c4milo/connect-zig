@@ -2,8 +2,9 @@
 # Runs the example socket server and calls it with buf curl, whose client is connect-go's, in each
 # protocol, over h2 and h3, and with curl over h11 and h2, all over TLS under the test identity. It
 # requires each answer octet for octet, so connect-go checks the server as connect-zig's own client
-# checks it in the examples. OpenTelemetry's Go SDK exports spans to the OTLP receiver, and reads
-# them back (decision 40). It needs buf on the path, or BUF naming it, curl, python3 and go.
+# checks it in the examples. curl calls the REST routes of the library service (decision 57).
+# OpenTelemetry's Go SDK exports spans to the OTLP receiver, and reads them back (decision 40). It
+# needs buf on the path, or BUF naming it, curl, python3 and go.
 set -eu
 cd "$(dirname "$0")/.."
 buf="${BUF:-buf}"
@@ -225,6 +226,44 @@ for protocol in grpc grpcweb; do
         "$(timeout "${call_seconds}" "${buf}" curl --cacert "${ca}" ${schemas} --protocol "${protocol}" \
             -d '{}' "${account}/Whoami" 2>&1 | unlogged | tr -d ' \n')"
 done
+# REST: the `google.api.http` rules of the library service of examples/rest, which its generated
+# Routes serve beside Connect (decision 57). curl sends each request over h11 and over h2: a
+# variable of several segments, a query, a body that is one field, a verb, an error, and a
+# method that a path does not take.
+library="https://127.0.0.1:${port}/v1"
+rest() {
+    curl -sS -m 5 --cacert "${ca}" "$@"
+}
+for version in 1.1 2; do
+    # Each round makes a book of its own, so the second round finds the shelf as the first did.
+    book="shelves/2/books/h${version}"
+    expect "REST h${version}: GET reads a variable of several segments" \
+        '{"name":"shelves/1/books/dune","title":"Dune","author":"Frank Herbert","pages":412,"genre":"GENRE_FICTION"}' \
+        "$(rest "--http${version}" "${library}/shelves/1/books/dune")"
+    expect "REST h${version}: a query names a field, and response_body names the reply's field" \
+        '[{"name":"shelves/1/books/cosmos","title":"Cosmos","author":"Carl Sagan","pages":365,"genre":"GENRE_SCIENCE"}]' \
+        "$(rest "--http${version}" "${library}/shelves/1/books?genre=GENRE_SCIENCE")"
+    expect "REST h${version}: POST reads a body that is one field" "{\"name\":\"${book}\",\"title\":\"Emma\",\"pages\":474}" \
+        "$(rest "--http${version}" --json '{"title":"Emma","pages":474}' "${library}/shelves/2/books?bookId=h${version}")"
+    expect "REST h${version}: PATCH reads a path field of the body's message" "{\"name\":\"${book}\",\"title\":\"Emma\",\"author\":\"Jane Austen\"}" \
+        "$(rest "--http${version}" -X PATCH --json '{"title":"Emma","author":"Jane Austen"}' "${library}/${book}")"
+    expect "REST h${version}: a verb names the method" "{\"name\":\"${book}\",\"title\":\"Emma\",\"author\":\"Jane Austen\",\"reader\":\"ana\"}" \
+        "$(rest "--http${version}" --json '{"reader":"ana"}' "${library}/${book}:lend")"
+    expect "REST h${version}: DELETE" '{}' "$(rest "--http${version}" -X DELETE "${library}/${book}")"
+    # An error is a google.rpc.Status in JSON, under the HTTP status of its code.
+    expect "REST h${version}: an error" '404|content-type: application/json|{"code":5,"message":"the library holds no book of this name"}' \
+        "$(rest "--http${version}" -D - "${library}/${book}" | tr -d '\r' |
+            sed -n -e 's/^HTTP[^ ]* \([0-9]*\).*$/\1/p' -e '/^content-type:/Ip' -e '/^{/p' | tr '\n' '|' | sed 's/|$//')"
+    # The POST rule of a book's path needs a verb. Rules of GET, PATCH and DELETE take the path,
+    # so the route answers 405 and names their methods (RFC 9110 section 15.5.6).
+    expect "REST h${version}: a method that the path does not take" '405|allow: GET, HEAD, DELETE, PATCH' \
+        "$(rest "--http${version}" -D - -o /dev/null -X POST "${library}/shelves/1/books/dune" | tr -d '\r' |
+            sed -n -e 's/^HTTP[^ ]* \([0-9]*\).*$/\1/p' -e '/^allow:/Ip' | tr '\n' '|' | sed 's/|$//')"
+done
+# The same method answers a Connect call on the same server.
+expect "REST: the library service answers Connect too" \
+    '{"name":"shelves/1/books/dune","title":"Dune","author":"Frank Herbert","pages":412,"genre":"GENRE_FICTION"}' \
+    "$(rest --json '{"name":"shelves/1/books/dune"}' "https://127.0.0.1:${port}/library.v1.LibraryService/GetBook")"
 # Full duplex: Chat's answer to the first message must arrive while the client still holds its
 # stream open, before it sends the second.
 fifo="${log}.fifo"

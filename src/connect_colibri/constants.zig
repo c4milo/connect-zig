@@ -26,6 +26,13 @@ pub const request_headers_max = 32;
 /// The octets of a GET's query a route copies at its head: the request-line length RFC 9110 §4.1
 /// recommends that a server support, at least.
 pub const request_query_bytes = 8192;
+/// The octets of the path variables of one REST request, joined: each field's text, as a route
+/// keeps it for the request's decode (decision 57). A path with longer values gets 414.
+pub const rest_path_bytes = 2048;
+/// The branches the compiler may take for each method whose `google.api.http` rules it compiles
+/// into patterns (`rest_pattern.zig`). A rule's template, its fields and the patterns before it
+/// take a few thousand, and Zig allows 1,000 for a whole evaluation by default.
+pub const rest_eval_branches_per_method = 50_000;
 /// The messages one read of a streaming body passes on, at most. Each takes at least an
 /// envelope's 5-octet prefix, and a router entry holds far fewer octets than this many prefixes.
 pub const messages_per_read_max = 65_536;
@@ -36,6 +43,8 @@ pub const messages_per_writable_max = 65_536;
 /// The pieces of a body one `on_data` reads, at most. Each holds one new octet at least. With no
 /// middleware's `wrap_body`, colibri gives an event's octets in one piece.
 pub const pieces_per_data_max = 65_536;
+/// RFC 9110 §15.5.5: Not Found.
+pub const status_not_found: http.Status = .not_found;
 /// RFC 9110 §15.5.6: Method Not Allowed.
 pub const status_method_not_allowed: http.Status = .method_not_allowed;
 /// RFC 9110 §15.5.15: URI Too Long.
