@@ -1,0 +1,107 @@
+//! Tests of the `google.api.http` rules the plugin writes on each method (http.proto, HttpRule;
+//! decision 57; design §8 step 43).
+const std = @import("std");
+const testing = std.testing;
+const proto = @import("protobuf");
+const pb = @import("descriptor_pb.zig");
+const main = @import("main.zig");
+
+const protobuf_decoder: proto.Decoder = .init(.target());
+const protobuf_encoder: proto.Encoder = .init(.target());
+
+fn respond(arena: std.mem.Allocator, methods: []const pb.MethodDescriptorProto) !pb.CodeGeneratorResponse {
+    const file: pb.FileDescriptorProto = .{
+        .name = "demo/v1/demo.proto",
+        .package = "demo.v1",
+        .message_type = .of(&.{.{ .name = "Book" }}),
+        .service = .of(&.{.{ .name = "Library", .method = .of(methods) }}),
+        .syntax = "proto3",
+    };
+    const request: pb.CodeGeneratorRequest = .{ .file_to_generate = .of(&.{"demo/v1/demo.proto"}), .proto_file = .of(&.{file}) };
+    const bytes = try protobuf_encoder.encode(pb.CodeGeneratorRequest, &request, try arena.alloc(u8, try proto.encoded_len(pb.CodeGeneratorRequest, &request)), .{ .format = .binary });
+    return main.respond(arena, &protobuf_decoder, bytes);
+}
+
+fn generated(arena: std.mem.Allocator, methods: []const pb.MethodDescriptorProto) ![]const u8 {
+    const response = try respond(arena, methods);
+    if (response.@"error") |message| {
+        std.debug.print("{s}\n", .{message});
+        return error.GenerationFailed;
+    }
+    var files = response.file.iterator();
+    return (try files.next()).?.content.?;
+}
+
+fn method_of(name: []const u8, rule: ?pb.HttpRule) pb.MethodDescriptorProto {
+    return .{ .name = name, .input_type = ".demo.v1.Book", .output_type = ".demo.v1.Book", .options = if (rule) |http| .{ .http = http } else null };
+}
+
+fn expect_contains(text: []const u8, part: []const u8) !void {
+    if (std.mem.indexOf(u8, text, part) == null) {
+        std.debug.print("missing:\n{s}\nin:\n{s}\n", .{ part, text });
+        return error.TestExpectedContains;
+    }
+}
+
+test "each pattern of a rule is written with its HTTP method, its body and its response body" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const text = try generated(arena, &.{
+        method_of("GetBook", .{ .pattern = .{ .get = "/v1/{name=shelves/*/books/*}" } }),
+        method_of("ReplaceBook", .{ .pattern = .{ .put = "/v1/{book.name=shelves/*/books/*}" }, .body = "book" }),
+        method_of("CreateBook", .{ .pattern = .{ .post = "/v1/{parent=shelves/*}/books" }, .body = "*", .response_body = "book" }),
+        method_of("DeleteBook", .{ .pattern = .{ .delete = "/v1/{name=shelves/*/books/*}" } }),
+        method_of("UpdateBook", .{ .pattern = .{ .patch = "/v1/{book.name=shelves/*/books/*}" }, .body = "book" }),
+        method_of("HeadBook", .{ .pattern = .{ .custom = .{ .kind = "HEAD", .path = "/v1/books" } } }),
+    });
+    try expect_contains(text, "        .idempotency = .unknown,\n        .http = &.{\n" ++
+        "            .{ .method = \"GET\", .path = \"/v1/{name=shelves/*/books/*}\" },\n        },\n    };\n");
+    try expect_contains(text, "            .{ .method = \"PUT\", .path = \"/v1/{book.name=shelves/*/books/*}\", .body = \"book\" },\n");
+    try expect_contains(text, "            .{ .method = \"POST\", .path = \"/v1/{parent=shelves/*}/books\", .body = \"*\", .response_body = \"book\" },\n");
+    try expect_contains(text, "            .{ .method = \"DELETE\", .path = \"/v1/{name=shelves/*/books/*}\" },\n");
+    try expect_contains(text, "            .{ .method = \"PATCH\", .path = \"/v1/{book.name=shelves/*/books/*}\", .body = \"book\" },\n");
+    // http.proto, HttpRule.custom: the pattern's kind is the HTTP method.
+    try expect_contains(text, "            .{ .method = \"HEAD\", .path = \"/v1/books\" },\n");
+}
+
+test "a rule's additional bindings follow it, and a method with no option has no rules" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const bindings = [_]pb.HttpRule{
+        .{ .pattern = .{ .get = "/v1/users/{user_id}/messages/{message_id}" } },
+        .{ .pattern = .{ .post = "/v1/messages:get" }, .body = "*" },
+    };
+    const text = try generated(arena, &.{
+        method_of("GetMessage", .{ .pattern = .{ .get = "/v1/messages/{message_id}" }, .additional_bindings = .of(&bindings) }),
+        method_of("Plain", null),
+    });
+    try expect_contains(text, "        .http = &.{\n" ++
+        "            .{ .method = \"GET\", .path = \"/v1/messages/{message_id}\" },\n" ++
+        "            .{ .method = \"GET\", .path = \"/v1/users/{user_id}/messages/{message_id}\" },\n" ++
+        "            .{ .method = \"POST\", .path = \"/v1/messages:get\", .body = \"*\" },\n        },\n    };\n");
+    try expect_contains(text, "        .name = \"Plain\",\n        .Request = Book,\n        .Response = Book,\n" ++
+        "        .stream_type = .unary,\n        .idempotency = .unknown,\n    };\n");
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, ".http = "));
+}
+
+test "a rule with no pattern, an empty path or method, or nested bindings fails the generation" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const nested = [_]pb.HttpRule{.{ .pattern = .{ .get = "/v1/a" }, .additional_bindings = .of(&.{.{ .pattern = .{ .get = "/v1/b" } }}) }};
+    const refused = [_]pb.HttpRule{
+        .{ .body = "*" },
+        .{ .pattern = .{ .get = "" } },
+        .{ .pattern = .{ .custom = .{ .kind = "", .path = "/v1/a" } } },
+        .{ .pattern = .{ .custom = .{ .kind = "HEAD", .path = "" } } },
+        // http.proto, HttpRule.additional_bindings: the nesting may only be one level deep.
+        .{ .pattern = .{ .get = "/v1/a" }, .additional_bindings = .of(&nested) },
+        .{ .pattern = .{ .get = "/v1/a" }, .additional_bindings = .of(&.{.{ .body = "*" }}) },
+    };
+    for (refused) |rule| {
+        const response = try respond(arena, &.{method_of("GetBook", rule)});
+        try testing.expectEqualStrings("protoc-gen-connect-zig: InvalidHttpRule", response.@"error".?);
+    }
+}

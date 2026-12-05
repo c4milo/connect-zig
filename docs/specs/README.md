@@ -9,6 +9,11 @@ reads no file of this folder.
 | `cel/langdef.md` | The CEL language definition: `doc/langdef.md` of [google/cel-spec](https://github.com/google/cel-spec) at tag v0.25.3, commit `ba58ae5007845f3a1279b488cdeb79645ce958bb`. cel-go v0.33.2 builds on that release, and protovalidate-go v1.4.1 runs that cel-go. | The CEL rules of `protovalidate` (decision 47): the lexis and the grammar, the types, the checks of types, the operators, the macros and the functions. |
 | `cel/strings.md` | The CEL strings extension: `doc/extensions/strings.md` of the same cel-spec commit. | `format`, which protovalidate's libraries turn on and the messages of its predefined rules call: its text, its conversions and the text each type takes. |
 | `cel/LICENSE` | The license of cel-spec, Apache 2.0. | The terms of the copy. |
+| `google/api/http.proto` | gRPC transcoding: `google/api/http.proto` of [googleapis](https://buf.build/googleapis/googleapis) at the Buf Schema Registry's commit `c17df5b2beca46928cc87d5656bd5343`. Its comments state the rules. | The REST routes (decision 57): the path template's grammar, the fields of the path, the query and the body, and `response_body`. |
+| `google/api/annotations.proto` | The option `google.api.http` of a method, of the same commit. | The number of the option the plugin reads, 72295728. |
+| `google/rpc/code.proto` | The codes of `google.rpc.Code`, of the same commit. Each code's comment names its HTTP status. | The HTTP status of a REST error. |
+| `google/rpc/status.proto` | `google.rpc.Status`, of the same commit. | The body of a REST error, and gRPC's `grpc-status-details-bin`. |
+| `google/LICENSE` | The license of googleapis, Apache 2.0. | The terms of the copy. |
 
 protovalidate's own rules are in `src/protovalidate/proto/buf/validate/validate.proto`, which
 `tools/protovalidate_conformance_check.sh` holds to its release. `tools/cel_conformance_check.sh`
@@ -25,6 +30,21 @@ the grammar quotes its production, as `"INT_LIT ::= -? DIGIT+"`, and its section
 
 Read the section before a change to the code that cites it, and cite the section in the code
 that a new rule adds.
+
+## How the code cites http.proto
+
+The comments of `google/api/http.proto` state the rules of gRPC transcoding, under titles of
+their own. A comment on the line that does a check names the title, or the field of `HttpRule`
+whose comment states the rule:
+
+- `http.proto, "Rules for HTTP mapping"`: which fields the path, the query, and the body hold.
+- `http.proto, "Path template syntax"`: the grammar, and what `*`, `**`, and a variable match.
+- `http.proto, "Special notes"`: what a path variable and a query parameter may name.
+- `http.proto, HttpRule.body`, and the same for `response_body`, `additional_bindings`, and
+  `custom`.
+
+`tools/citations_check.sh` requires each title a citation quotes to be a line of the file's
+comments.
 
 ## Where the code follows cel-go and not the definition
 

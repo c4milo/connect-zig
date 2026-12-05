@@ -74,6 +74,11 @@ pub const limits = struct {
     pub const query_pairs_max = 32;
     /// The deepest JSON nesting an error body or end-stream message holds.
     pub const json_depth_max = 16;
+    /// The most segments a path template of `google.api.http` holds, its variables' segments
+    /// among them. The longest template of googleapis holds 12.
+    pub const template_segments_max = 16;
+    /// The most variables a path template of `google.api.http` holds.
+    pub const template_variables_max = 8;
 };
 
 /// The halves a writer splits one storage into, when it writes two values at once: a Status and

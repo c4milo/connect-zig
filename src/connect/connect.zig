@@ -18,6 +18,7 @@ const files = struct {
     pub const end_stream = @import("end_stream.zig");
     pub const trailers = @import("trailers.zig");
     pub const get = @import("get.zig");
+    pub const rest_template = @import("rest_template.zig");
     pub const message_codec = @import("message_codec.zig");
     pub const server_head = @import("server_head.zig");
     pub const server_request = @import("server_request.zig");
@@ -34,6 +35,8 @@ pub const Speaks = files.protocol.Speaks;
 pub const Method = files.method.Method;
 pub const StreamType = files.method.StreamType;
 pub const Idempotency = files.method.Idempotency;
+/// One rule of a method's `google.api.http` option (decision 57).
+pub const HttpRule = files.method.HttpRule;
 pub const Header = files.rpc_error.Header;
 pub const Detail = files.rpc_error.Detail;
 pub const RpcError = files.rpc_error.RpcError;
@@ -168,6 +171,14 @@ pub const get = struct {
     pub const Error = files.get.Error;
 };
 
+/// gRPC transcoding, which serves a method's `google.api.http` rules as REST (decision 57).
+pub const rest = struct {
+    pub const Template = files.rest_template.Template;
+    pub const Segment = files.rest_template.Segment;
+    pub const Variable = files.rest_template.Variable;
+    pub const TemplateError = files.rest_template.Error;
+};
+
 /// google.rpc.Status in binary.
 pub const status = struct {
     pub const encode = files.rpc_error.encode_status;
@@ -182,7 +193,7 @@ test "the root exports the names a program calls" {
         "GzipDecoder", "ZstdDecoder", "BrotliDecoder", "Envelope",    "EnvelopeFlags", "EnvelopeReader",
         "EndStream",   "envelope",    "protocol",      "timeout",     "compression",   "error_json",
         "end_stream",  "trailers",    "get",           "status",      "Scratch",       "Lookup",
-        "server",      "client",      "Client",
+        "server",      "client",      "Client",        "HttpRule",    "rest",
     });
 }
 

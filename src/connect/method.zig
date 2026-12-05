@@ -23,6 +23,23 @@ pub const Idempotency = enum {
     idempotent,
 };
 
+/// One rule of a method's `google.api.http` option: an HTTP method and a path template that
+/// reach the RPC as a REST call (http.proto, HttpRule; decision 57). The plugin writes each rule
+/// as data, and each of a rule's `additional_bindings` after it.
+pub const HttpRule = struct {
+    /// The HTTP method: "GET", "PUT", "POST", "DELETE" or "PATCH", or the kind of a `custom`
+    /// pattern, where "*" leaves the method open (http.proto, HttpRule.custom).
+    method: []const u8,
+    /// The path template, "/v1/{name=shelves/*/books/*}" (http.proto, "Path template syntax").
+    path: []const u8,
+    /// The request field the body holds, "*" for each field the path does not name, or empty
+    /// for a request with no body (http.proto, HttpRule.body).
+    body: []const u8 = "",
+    /// The response field the body holds, or empty for the whole response (http.proto,
+    /// HttpRule.response_body).
+    response_body: []const u8 = "",
+};
+
 pub const Method = struct {
     /// The service's full name, "connectrpc.eliza.v1.ElizaService".
     service: []const u8,
@@ -32,6 +49,8 @@ pub const Method = struct {
     Response: type,
     stream_type: StreamType,
     idempotency: Idempotency = .unknown,
+    /// The rules of the method's `google.api.http` option, which serve it as REST (decision 57).
+    http: []const HttpRule = &.{},
 
     /// The path, "/connectrpc.eliza.v1.ElizaService/Say".
     pub fn path(comptime method: Method) []const u8 {

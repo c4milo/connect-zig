@@ -202,10 +202,51 @@ pub const IdempotencyLevel = enum(i32) {
     pub const protobuf: proto.EnumDescriptor = .{ .full_name = "google.protobuf.MethodOptions.IdempotencyLevel", .values = &.{} };
 };
 
+/// google.api.CustomHttpPattern: an HTTP method that `HttpRule.pattern` has no name for
+/// (http.proto, HttpRule.custom).
+pub const CustomHttpPattern = struct {
+    kind: []const u8 = "",
+    path: []const u8 = "",
+    pub const FieldNumber = enum(u29) { kind = 1, path = 2 };
+    pub const protobuf: Descriptor = .{ .full_name = "google.api.CustomHttpPattern", .fields = &.{
+        field_of(FieldNumber.kind, .string, .{}), field_of(FieldNumber.path, .string, .{}),
+    } };
+};
+
+/// google.api.HttpRule: one REST mapping of a method (http.proto, HttpRule; decision 57). The
+/// file is proto3, so a field with no value is its default. `selector` is not read: it names a
+/// method in a service configuration, and an option sits on its method.
+pub const HttpRule = struct {
+    pattern: ?union(enum) {
+        get: []const u8,
+        put: []const u8,
+        post: []const u8,
+        delete: []const u8,
+        patch: []const u8,
+        custom: CustomHttpPattern,
+    } = null,
+    body: []const u8 = "",
+    additional_bindings: Repeated(HttpRule, .message) = .{},
+    response_body: []const u8 = "",
+    pub const FieldNumber = enum(u29) { get = 2, put = 3, post = 4, delete = 5, patch = 6, body = 7, custom = 8, additional_bindings = 11, response_body = 12 };
+    pub const protobuf: Descriptor = .{ .full_name = "google.api.HttpRule", .fields = &.{
+        field_of(FieldNumber.get, .string, .{ .oneof = "pattern" }),    field_of(FieldNumber.put, .string, .{ .oneof = "pattern" }),
+        field_of(FieldNumber.post, .string, .{ .oneof = "pattern" }),   field_of(FieldNumber.delete, .string, .{ .oneof = "pattern" }),
+        field_of(FieldNumber.patch, .string, .{ .oneof = "pattern" }),  field_of(FieldNumber.body, .string, .{}),
+        field_of(FieldNumber.custom, .message, .{ .oneof = "pattern" }), field_of(FieldNumber.additional_bindings, .message, .{}),
+        field_of(FieldNumber.response_body, .string, .{}),
+    } };
+};
+
 pub const MethodOptions = struct {
     idempotency_level: ?IdempotencyLevel = null,
-    pub const FieldNumber = enum(u29) { idempotency_level = 34 };
-    pub const protobuf: Descriptor = .{ .full_name = "google.protobuf.MethodOptions", .fields = &.{field_of(FieldNumber.idempotency_level, .@"enum", .{})} };
+    /// `(google.api.http)`: the extension of MethodOptions that maps the method to REST
+    /// (annotations.proto; decision 57).
+    http: ?HttpRule = null,
+    pub const FieldNumber = enum(u29) { idempotency_level = 34, http = 72295728 };
+    pub const protobuf: Descriptor = .{ .full_name = "google.protobuf.MethodOptions", .fields = &.{
+        field_of(FieldNumber.idempotency_level, .@"enum", .{}), field_of(FieldNumber.http, .message, .{}),
+    } };
 };
 
 pub const MethodDescriptorProto = struct {

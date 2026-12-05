@@ -8,6 +8,10 @@
 #   several sections names each in quotes: "Macros", "List Operators" and "Map Operators".
 # - Each citation `CEL strings extension, "<section>"` names a heading of
 #   docs/specs/cel/strings.md, the same way.
+# - Each citation `http.proto, "<title>"` in src/, build/ and tools/fixtures names a title of the
+#   comments of docs/specs/google/api/http.proto: a comment line that holds the title alone. The
+#   citation is in a comment, or in a string, where a backslash comes before each quote. Each
+#   citation `http.proto, HttpRule.<field>` names a field of the message `HttpRule`, or its oneof.
 #
 # It needs python3.
 set -eu
@@ -45,6 +49,27 @@ for path in sorted(paths):
                 count += 1
                 if name not in headings:
                     wrong.append(f"{path}: the {document} has no section \"{name}\"")
-print("\n".join(wrong) if wrong else f"{count} citations of the CEL specifications name a section of them")
-sys.exit(1 if wrong else 0)
+# gRPC transcoding's rules are the comments of http.proto (decision 57).
+http_text = pathlib.Path("docs/specs/google/api/http.proto").read_text(encoding="utf-8")
+http_titles = set(re.findall(r"^// (\S.*)$", http_text, re.M))
+rule_text = http_text[http_text.index("message HttpRule {") : http_text.index("message CustomHttpPattern {")]
+rule_fields = set(re.findall(r"^ +(?:repeated +)?[\w.]+ +(\w+) += +\d+;", rule_text, re.M))
+rule_fields |= set(re.findall(r"^ +oneof +(\w+) +\{", rule_text, re.M))
+http_count = 0
+http_paths = glob.glob("src/**/*.zig", recursive=True) + glob.glob("build/*.zig") + glob.glob("tools/fixtures/*.zig")
+for path in sorted(http_paths):
+    joined = re.sub(r"\n\s*//[/!]?\s*", " ", pathlib.Path(path).read_text(encoding="utf-8"))
+    for title in re.findall(r'http\.proto,\s*\\?"([^"\\]+)\\?"', joined):
+        http_count += 1
+        if title not in http_titles:
+            wrong.append(f"{path}: http.proto's comments have no title \"{title}\"")
+    for field in re.findall(r"http\.proto,\s*HttpRule\.(\w+)", joined):
+        http_count += 1
+        if field not in rule_fields:
+            wrong.append(f"{path}: http.proto's HttpRule has no field \"{field}\"")
+if wrong:
+    print("\n".join(wrong))
+    sys.exit(1)
+print(f"{count} citations of the CEL specifications name a section of them")
+print(f"{http_count} citations of http.proto name a title of its comments or a field of HttpRule")
 PYTHON

@@ -8,7 +8,12 @@ const names = @import("names.zig");
 const index_file = @import("index.zig");
 const Index = index_file.Index;
 
-pub const Error = index_file.Error || error{NameCollision};
+pub const Error = index_file.Error || error{
+    NameCollision,
+    /// A `google.api.http` rule with no pattern, with an empty method or path, or whose
+    /// `additional_bindings` hold bindings of their own (http.proto, HttpRule).
+    InvalidHttpRule,
+};
 
 /// The .proto files whose generated code connect-zig builds and `connect_zig` exports, under
 /// the module names the plugin gives them (decision 47).

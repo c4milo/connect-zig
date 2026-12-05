@@ -84,6 +84,43 @@ fn write_routes(out: *Out, service: pb.ServiceDescriptorProto) Error!void {
     , .{entries.items});
 }
 
+/// Writes the rules of a method's `google.api.http` option as `connect.HttpRule` data: the
+/// rule, then each of its `additional_bindings` (http.proto, HttpRule; decision 57). A method
+/// with no option writes nothing.
+fn write_http(out: *Out, method: pb.MethodDescriptorProto) Error!void {
+    const options = method.options orelse return;
+    const rule = options.http orelse return;
+    try out.print("        .http = &.{{\n", .{});
+    try write_http_rule(out, rule);
+    var bindings = rule.additional_bindings.iterator();
+    while (try bindings.next()) |binding| {
+        // http.proto, HttpRule.additional_bindings: the nesting may only be one level deep.
+        var nested = binding.additional_bindings.iterator();
+        if (try nested.next() != null) return error.InvalidHttpRule;
+        try write_http_rule(out, binding.*);
+    }
+    try out.print("        }},\n", .{});
+}
+
+fn write_http_rule(out: *Out, rule: pb.HttpRule) Error!void {
+    const pattern = rule.pattern orelse return error.InvalidHttpRule;
+    // http.proto, HttpRule.pattern: each of the five names is its HTTP method, and a `custom`
+    // pattern names its own in `kind`.
+    const method: []const u8, const path: []const u8 = switch (pattern) {
+        .get => |path| .{ "GET", path },
+        .put => |path| .{ "PUT", path },
+        .post => |path| .{ "POST", path },
+        .delete => |path| .{ "DELETE", path },
+        .patch => |path| .{ "PATCH", path },
+        .custom => |custom| .{ custom.kind, custom.path },
+    };
+    if (method.len == 0 or path.len == 0) return error.InvalidHttpRule;
+    try out.print("            .{{ .method = {s}, .path = {s}", .{ try names.string_literal(out.arena, method), try names.string_literal(out.arena, path) });
+    if (rule.body.len != 0) try out.print(", .body = {s}", .{try names.string_literal(out.arena, rule.body)});
+    if (rule.response_body.len != 0) try out.print(", .response_body = {s}", .{try names.string_literal(out.arena, rule.response_body)});
+    try out.print(" }},\n", .{});
+}
+
 /// Whether a method is served as a GET too: a unary method with no side effects (Connect
 /// protocol, "Unary-Get-Request"). A stream is never a GET, whatever its idempotency.
 fn no_side_effects(method: pb.MethodDescriptorProto) bool {
@@ -113,5 +150,7 @@ fn write_method(out: *Out, method: pb.MethodDescriptorProto) Error!void {
     try out.print("        .service = service_name,\n        .name = {s},\n", .{try names.string_literal(out.arena, method_name)});
     try out.print("        .Request = {s},\n", .{try out.reference(index_file.strip_dot(method.input_type orelse ""))});
     try out.print("        .Response = {s},\n", .{try out.reference(index_file.strip_dot(method.output_type orelse ""))});
-    try out.print("        .stream_type = .{s},\n        .idempotency = .{s},\n    }};\n", .{ stream_type_of(method), idempotency });
+    try out.print("        .stream_type = .{s},\n        .idempotency = .{s},\n", .{ stream_type_of(method), idempotency });
+    try write_http(out, method);
+    try out.print("    }};\n", .{});
 }
