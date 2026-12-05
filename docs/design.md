@@ -26,6 +26,10 @@ Each rule in the code cites the document that states it:
   <https://github.com/google/cel-spec> at v0.25.3, which `docs/specs/cel/langdef.md` holds as
   published. The code cites a rule by its section: `CEL language definition, "Equality"`.
   `docs/specs/README.md` lists where the code follows cel-go and not the definition.
+- For the REST routes: gRPC transcoding, which the comments of `google/api/http.proto` state,
+  and the HTTP status of each code, which the comments of `google/rpc/code.proto` state.
+  `docs/specs/google` holds both as published. The code cites a rule by the title of its
+  comment or by its field: `http.proto, "Path template syntax"` and `http.proto, HttpRule.body`.
 
 ## 2. Rules
 
@@ -103,7 +107,11 @@ Empty, FieldMask, Struct, Value, ListValue, and Any. An Any names its type from 
   `compression`, and `connect=v1`.
 - `compression`: the names of the codings and the choice of one, over stdx (decision 10).
 - `Method`: what generated code names for each RPC: the service, the method, the request and
-  response types, the stream type, and the idempotency.
+  response types, the stream type, the idempotency, and the rules of `google.api.http`.
+- `rest`: gRPC transcoding (decision 57). A path template parsed at compile time into its
+  segments, its variables, and its verb, and a query read into the fields it names. A REST
+  request is a unary call in JSON whose message comes from the body, the query, and the path,
+  and whose error is a `google.rpc.Status` as JSON.
 
 ## 7. connect_colibri
 
@@ -117,6 +125,11 @@ at colibri's `next`, so its stream may be longer than the router's response memo
 message with its `Sender` and reads each answer as its piece arrives, full-duplex over h2 and h3
 (decision 18 as amended). Interceptors wrap a route's handler and a client's exchange (decision
 19). The client speaks Connect, gRPC-Web, and gRPC (decision 11).
+
+`rest` maps the `google.api.http` rules of a service's unary methods onto routes of the same
+router (decision 57). Each path template becomes a colibri pattern at compile time, and the
+route joins the segments a variable took into the field's value. The rules that share an HTTP
+method and a pattern share one route, which reads the verb after the last segment.
 
 ## 8. Build plan
 
@@ -410,6 +423,92 @@ Each step names the check that proves it. A step is done when its check passes i
     `Decoder` and `Encoder` to `init` and their one call. `zig build options-check` compiles each
     set of options `call_options` refuses, and requires its message. `tools/perf_check.sh`
     requires each operation's count, against the tree before the step.
+
+43. **The rules of `google.api.http`, as data.** The plugin reads option 72295728 of each
+    method, and writes its rules on the method: the HTTP method, the path template, `body`, and
+    `response_body`, with each of `additional_bindings` after its rule (decision 57).
+    `connect.rest.Template` parses a path template at compile time into its segments, its
+    variables, and its verb. New public names: `connect.HttpRule`, the field
+    `connect.Method.http`, and `connect.rest` with `Template`, `Segment`, `Variable`, and
+    `TemplateError`. New limits: `template_segments_max` and `template_variables_max` of
+    `connect.constants`. A program that serves REST needs them, and so does one that matches a
+    path on another HTTP library. Check:
+    `zig build test-plugin` writes the rules of each pattern, of a `custom` one, and of
+    `additional_bindings`, and writes none for a method with no option. `zig build
+    test-connect` parses each template of http.proto's comments, and refuses each one the
+    grammar refuses. `tools/citations_check.sh` requires each title the code cites to be in
+    `docs/specs/google/api/http.proto`.
+
+44. **A REST request, decoded once.** `protobuf.Format` gains `rest`. A decode with it reads a
+    JSON body as the message or as one field of it, then each field a path or a query names,
+    as one binary that one decode reads (decision 57). An encode with it writes the message,
+    or one field of it, as JSON. New public names: the member `rest` of `protobuf.Format`;
+    `protobuf.FieldText`, a field's path and its value as text; `protobuf.RestEncodeError`; and
+    `protobuf.field_text_refusal` with `protobuf.FieldTextRefusal`, which tell at compile time
+    why a text cannot fill a field. New limits: `rest_fields_max` and `eval_branches_options`
+    of `protobuf.constants.limits`. `connect` and `connect_colibri` need them. Check:
+    `zig build test-protobuf` decodes a body, a body's field, and fields of each scalar kind,
+    of a nested message, of a repeated field, of a oneof, and of the well-known types that
+    JSON writes as a string. It requires a path value to win over a body's, and refuses a
+    field that names a map, a list of messages, or no field. `zig build options-check`
+    compiles each set of options that `call_options` refuses for the format.
+
+45. **REST in the protocol core.** `connect.Protocol` gains `rest`. `connect.server.accept_rest`
+    reads a REST request's head: the JSON content type, the request's coding, and the codings
+    the client accepts. `Messages` builds the request's one message from the body and the
+    fields, and `Reply` writes the message, or the field `response_body` names, and an error
+    as a `google.rpc.Status` in JSON (decision 57). `connect.rest.read_query` reads a query
+    into the fields it names. New public names: the member `rest` of `connect.Protocol`,
+    `connect.server.accept_rest`, `connect.server.RestRequest`, the field
+    `connect.server.Accepted.rest`, `connect.rest.read_query`, and `connect.rest.QueryError`.
+    A program with an exhaustive `switch` on `connect.Protocol` needs a new case.
+    `connect_colibri` needs
+    them, and so does a program that serves REST on another HTTP library. Check: `zig build
+    test-connect` accepts and refuses each head, reads a message from each part of a request,
+    writes a reply with and without `response_body`, and writes each code's status and body.
+
+46. **REST routes on colibri.** `connect_colibri.rest` takes a service's methods with their
+    handlers, and returns a route for each HTTP method and pattern their rules name (decision
+    57). The generated `Routes` lists them, so a service with rules serves REST as it serves
+    Connect. A route answers 405 with `Allow` for a path that its rules do not take and a rule
+    of another HTTP method of its pattern takes, and 404 when none takes it. `examples/rest`
+    serves a small service of books, the socket server serves it too, and
+    `tools/interop_check.sh` calls it with curl. New public name: `connect_colibri.rest`.
+    New limits: `rest_path_bytes` and `rest_eval_branches_per_method` of
+    `connect_colibri.constants`, with `status_not_found`. Generated code needs them, and so
+    does a program that lists its routes by hand. Check: `zig build test-connect-colibri`
+    serves each kind of template through colibri's router, a verb after a variable, two
+    methods on one pattern, a path that a rule of another HTTP method takes, and a path no
+    rule takes. `zig build rest-check` compiles each
+    set of rules that `connect_colibri.rest` refuses, and requires its message. `zig build
+    test-plugin` holds the generated `Routes`. `zig build example-rest` runs the example's
+    calls, and `tools/interop_check.sh` calls its server with curl over h11 and h2.
+
+47. **vanguard-go as the reference.** `tools/rest_differential_check.sh` starts the example's
+    service on connect-zig and on vanguard-go, sends both the requests of one list, and
+    requires the same status and the same JSON of each answer (decision 57). For an error it
+    requires the same status and the same code, since each library words its own refusals. A
+    request where the two differ on purpose is in the list with its reason, and the check
+    fails when such a request gets the same answers. A reason can state that the bodies alone
+    differ, and then the check requires the same status. `tools/ci.sh` runs it as
+    `rest-differential`. No public name. Check: the script itself, which needs buf, go, and
+    python3, and the tests of `tools/rest_differential/rest_compare.py` under
+    `tools/scripts_test.sh`.
+
+48. **Google's REST client as a second reference.** `tools/rest_showcase_check.sh` serves the
+    `Compliance` service of gapic-showcase v0.45.0 on connect-zig, and calls it with the Go REST
+    client that Google's generator wrote for the service (decision 57). gapic-showcase holds a
+    suite of 53 calls for each of Google's client generators. A call sends a message in a
+    body, in a query, or in a path, with each scalar kind, an enum, a nested message, and
+    optional fields. The server answers each request with the message it read. The check
+    requires that message to equal the one the client sent, as Google's own check of a
+    generator does. It runs the suite over h11 and over h2. A call that fails on purpose is in
+    `tools/rest_showcase/known_failing.txt` with its reason, and the check fails when such a
+    call passes. The server is `showcase-server`, of `tools/rest_showcase`, which `zig build
+    run-showcase-server -- [port]` starts. Its schema is a copy of gapic-showcase's
+    `compliance.proto`, and `tools/generate_check.sh` holds its generated code.
+    `tools/ci.sh` runs the check as `rest-showcase`. No public name. Check: the script itself,
+    which needs go.
 
 ### Step records
 
@@ -2780,8 +2879,72 @@ ran on Linux x86-64 with Zig 0.16.0.
     `tools/doc_snippets.py` passed on x86-64 Linux. `tools/perf_check.sh` passed: each of its 68
     counts was within 0.08% of `bench/instructions.txt`, and each routed call's count was equal.
 
+- **Steps 43 to 47, REST** (decision 57). These ran on macOS arm64 with Zig 0.16.0, buf 1.75.0,
+  and go 1.27.4, and not on Linux x86-64. CI runs each check on Linux.
+  - `zig build test` passed: 164 of 164 steps and 797 of 797 tests. It holds `zig build lint`,
+    `zig build rest-check`, and the example's check, which printed "rest: every call answered
+    as expected over h2 and h3" after 10 REST calls and 1 Connect call over each.
+  - Step 43. `zig build test-plugin` printed 39 of 39 tests passed, and `zig build test-connect`
+    122 of 122. Mutations, 27, each `CAUGHT`: 11 of the plugin's rules and 16 of the template,
+    one of them after a new test.
+  - Step 44. `zig build test-protobuf` printed 157 of 157 tests passed. Mutations, 52, each
+    `CAUGHT`, against that step and `zig build options-check`. One more was equivalent: after
+    a body's one value the JSON reader refuses each octet itself, so a comparison of its
+    answer changes nothing. The mutation that removes the read was `CAUGHT`.
+  - Step 45. Mutations, 37, each `CAUGHT`, against `zig build test-connect`.
+  - Step 46. `zig build test-connect-colibri` printed 112 of 112 tests passed. Mutations
+    against it, 67, each `CAUGHT`: 41 of the routes, one of them after a new test of the 431
+    status, and 26 of the 405 answer. 7 more against `zig build test-protobuf`, 11 against
+    `zig build rest-check`, and 2 of the generated `Routes` against `zig build test-plugin`
+    were each `CAUGHT`, one of the 2 after a new test. Two were `NOT CAUGHT`, and each has a
+    reason:
+    - A guard dropped the body of a request that the head refused. colibri runs `on_data` for
+      no route that ended its response (colibri decision 163 ruling 6), so no test reaches the
+      guard. It is an assertion now.
+    - `HandlerState` returns `NoState` for a handler with no state. A mutation that returns a
+      new `struct {}` is equivalent: Zig gives a struct that captures nothing one type.
+  - Step 46, two findings.
+    - Zig joins two tuples at compile time only when each field of both is a comptime field. A
+      tuple type from `@Tuple` has run-time fields, and the generated `Routes` did not compile
+      with it. `connect_colibri.rest` builds its tuple from literals, and a test joins it to a
+      Connect route as generated code does.
+    - On macOS, Zig 0.16's linker aligns a thread's block of thread-locals to the variables of
+      the section `__thread_data` alone. A test's thread-local of alignment 8 there put each
+      thread-local of alignment 16 after it 8 octets off. `route_fuzz_test.zig` gives that
+      variable the larger alignment. The library holds no thread-local.
+  - `tools/generate_check.sh` printed "matches buf generate" for each `gen/`, `examples/rest/gen`
+    included. `python3 tools/doc_snippets.py` passed.
+  - `tools/interop_check.sh` printed `ok` for each of its 17 REST lines: 8 calls over h11, the
+    same 8 over h2, and a Connect call of the same method. One call is a POST that gets 405
+    with `Allow: GET, HEAD, DELETE, PATCH`. Its two lines failed for each of 3 mutations of
+    the 405 answer. Two older lines failed, "zstd answer decodes" and "br answer decodes":
+    this Mac's curl 8.7.1 decodes gzip alone.
+  - Step 47. `tools/rest_differential_check.sh` printed "73 requests: 61 the same, 12 listed, 0
+    failed", against vanguard-go v0.6.0 on connect-go v2.0.2. The first run found one
+    difference that the list did not hold: vanguard-go drops an unknown member of a JSON
+    body. The reference now refuses it, as proto3 JSON does (decision 57 as amended). For 5
+    of the 12 listed requests the bodies alone differ, and the check requires the same status.
+    - `tools/scripts_test.sh tools/rest_differential/rest_compare_test.py` ran 15 tests.
+      Mutations of `rest_compare.py`, 43, each `CAUGHT`. One of them, a request sent with no
+      body, passed the whole check, since both servers refuse an empty body alike. A unit
+      test of `send` against a local HTTP server catches it now.
+    - The whole check failed for each of 16 changes made on purpose: a reason removed from the
+      list, a reason added to a request with the same answers, a `body differs:` mark on a
+      request whose statuses differ, another book in the reference, each of the reference's
+      two codec settings, no content type sent, both answers taken from one server, each way,
+      and 7 mutations of connect-zig.
+    - `tools/citations_check.sh` printed "54 citations of http.proto name a title of its
+      comments or a field of HttpRule". It failed for each of 4 wrong citations: a title and a
+      field in a comment, and a title in a string of the library and of the build.
+    - ruff 0.17.6's lint and format check, ShellCheck 0.11.0, complexipy, and gocognit passed
+      over the new Python, shell, and Go files.
+
 ### Work not done yet
 
+- For REST (decision 57): a client; a route for a stream method's rule; the body of a
+  `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
+  refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
+  vanguard-go reads `X-Server-Timeout`.
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
   colibri v0.16.0 left it out, as ruled on 2026-11-10. No release up to v0.17.0 holds it, and
   the issue is still open.

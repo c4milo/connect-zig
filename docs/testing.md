@@ -42,7 +42,16 @@ pull request. The benchmarks run on each tag instead (decision 44), and
   and Rust](../interop), 758 calls. `tools/interop_servers_check.sh` calls their servers with
   connect-zig's client, 831 calls. Each covers every protocol, codec, stream shape, and error.
 - `tools/interop_check.sh` calls the example server with `buf curl` and curl, and with
-  OpenTelemetry's Go SDK, which exports spans to the example trace receiver.
+  OpenTelemetry's Go SDK, which exports spans to the example trace receiver. curl also calls the
+  REST routes of the library service over h11 and h2.
+- `tools/rest_differential_check.sh` sends the 73 requests of
+  `tools/rest_differential/requests.txt` to the library service on connect-zig and on
+  [vanguard-go](https://github.com/connectrpc/vanguard-go) v0.6.0, connectrpc's REST transcoder
+  ([decision 57](decisions.md)). It requires the same status and the same JSON of each answer,
+  and for an error the same status and the same code. 61 requests get the same answers. The list
+  gives a reason for each of the other 12, and the check fails when such a request gets the same
+  answers. For 5 of the 12 the bodies alone differ, and the check requires the same status. No
+  official conformance suite exists for gRPC transcoding.
 - `tools/package_check.sh` builds `examples/quickstart` against connect-zig as `zig fetch` keeps
   it, and calls it over TLS on h11, h2, and h3.
 - `tools/perf_check.sh` counts each benchmark operation's instructions under callgrind, and
@@ -77,6 +86,7 @@ zig build test            # the lint, every module's tests and the examples
 tools/package_check.sh    # a project that fetches connect-zig builds against it
 tools/generate_check.sh   # buf generate still writes each gen/
 tools/interop_check.sh    # buf curl, curl and OpenTelemetry's SDK against the example server
+tools/rest_differential_check.sh  # the REST example's requests on connect-zig and on vanguard-go
 tools/coverage_check.sh   # every protobuf type against Go's runtime
 tools/conformance_check.sh  # the connectrpc conformance suite against the server and client
 tools/protovalidate_conformance_check.sh  # protovalidate's conformance harness

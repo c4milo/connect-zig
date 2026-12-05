@@ -1057,6 +1057,116 @@ first. Cite an entry by number in code and commits ("decision 6").
       One field of colibri's `client.Config` that its own pools read would cut that, and that
       change is colibri's.
 
+57. **A service's `google.api.http` rules are served as REST routes of the generated
+    `Routes`.** Ruled by the owner on 2026-12-05, in four parts
+    (https://github.com/c4milo/connect-zig/issues/11). REST here is gRPC transcoding as the
+    comments of `google/api/http.proto` state it: a JSON body, and fields in the path and in the
+    query (`docs/specs/google/api/http.proto`).
+    - The plugin reads the option `google.api.http` of each method and writes its rules on
+      `connect.Method`, as data: `.http = &.{.{ .method = "GET", .path =
+      "/v1/{name=shelves/*/books/*}" }}`. A rule names its HTTP method as a token, so a
+      `custom` pattern needs no second form. A rule's `additional_bindings` follow it in the
+      same list. `connect` parses each path template at compile time, as `protovalidate` reads
+      its tables (decision 47). So the generated file stays data, and a template the grammar
+      refuses stops the build.
+    - Ruling 1, the match. `connect_colibri` turns each template into a pattern of colibri's
+      router at compile time. A literal stays a literal. `*` and `{field}` become one
+      parameter. `{name=shelves/*/books/*}` becomes `/shelves/:p0/books/:p1`, and the route
+      joins the segments again for the field. A last `**` becomes colibri's last `*`. colibri
+      does not change, and it still answers 404 and 405 from its compiled table.
+    - A verb, as in `{name=shelves/*}:archive`, is no part of a colibri pattern when it follows
+      a variable. So the rules of one service that share an HTTP method and a pattern share one
+      route, which reads the verb and calls the method it names. A verb after a literal stays
+      in the literal.
+    - Ruling 2, the switch. The generated `Routes` also lists the REST routes, through
+      `transport.rest`. A service with rules serves REST with no change to the program. One
+      `RouteOptions` gives every route the same interceptors, so no REST route misses the
+      program's authentication.
+    - Ruling 3, the request. The JSON transcoder of decision 9 writes the body, then each
+      query value, then each path value, as the binary encoding, and one decode reads it.
+      Presence, oneofs, closed enums, and storage keep their one code path. A path value is
+      written last, so it wins ("Last One Wins"). `protobuf.Format` gains `rest`, with options
+      of its own, so no decode call that exists changes (decision 53).
+    - Ruling 4, the reference. `tools/rest_differential_check.sh` sends the same requests to
+      connect-zig and to a vanguard-go server on one schema, and compares each status and each
+      JSON body, as `tools/cel_differential_check.sh` compares with protovalidate-go
+      (decision 56). vanguard-go is connectrpc's own transcoder.
+    - `connect.Protocol` gains `rest`, so a handler and an interceptor see which protocol a
+      call spoke. A REST call is unary. Its reply is a Connect unary reply in JSON, but for two
+      things: `response_body` may name the one field the body holds, and an error is a
+      `google.rpc.Status` as JSON, under the HTTP status that `google/rpc/code.proto` gives
+      the code. That status is the one the Connect protocol's table gives it.
+    - What it costs. The package holds no REST client. A stream method's rule gets no route,
+      and `google.api.HttpBody` is a message like any other. A REST error holds its details
+      only when each is a well-known type, since a route names no other type of an Any
+      (decision 21). The service configuration's YAML rules are not read.
+    - Where colibri's router sets a limit. Its last `*` takes one segment or more, where `**`
+      takes none or more. It matches no segment that encodes "/", where http.proto leaves "%2F"
+      as it is in a variable of several segments. Two services whose rules share an HTTP method
+      and a pattern, and differ by a verb alone, do not compile into one router.
+    - Amended on 2026-12-05, from what the code and the differential check found. The owner
+      ruled on the same day on three of these points: the content type, the 405, and a second
+      reference.
+      - A singular field takes one value. A value of the path or of the query replaces the
+        body's value of the field. A request that names a field in the path and in the query,
+        or twice in the query, gets `invalid_argument`. vanguard-go v0.6.0 refuses the same
+        requests. Before: a path value won over a query value.
+      - A REST error holds its details when each type is a well-known type or a type of the
+        program's `protobuf_any_types` (decision 21). Before: a well-known type alone.
+      - Ruled, the content type. A request for a rule with a body states JSON's content type,
+        or it gets 415, as a Connect request does. A rule with no body takes a request with no
+        content type. vanguard-go reads a body of each content type as JSON.
+      - Ruled, the 405. colibri's router reads no verb, so it can give a route a path that no
+        rule of the route takes. One such request is `POST /v1/shelves/1/books/dune`, where
+        the POST rule ends with `:lend`. The route then reads the rules of the other HTTP
+        methods with its pattern. When one takes the path, the route answers 405 and names
+        those methods in `Allow` (RFC 9110 §15.5.6). When none takes it, the route answers
+        404. Before: 404 for each such path.
+      - The `Allow` value has the order of colibri's `Allow`, with HEAD after GET when no rule
+        of the pattern names HEAD. Neither answer has a body, as the answers of colibri's
+        router have none.
+      - The 405 has two limits. A route reads the rules of its own pattern alone. So a rule of
+        another HTTP method that takes the path under another pattern is in no `Allow`, and
+        does not change a 404. colibri's own `Allow` names each method with a route of the
+        pattern, since the router reads no verb. For `PUT /v1/shelves/1/books/dune` it names
+        POST.
+      - Ruled, a second reference. Step 48 serves the `Compliance` service of gapic-showcase,
+        and Google's generated Go REST client calls it (design §8 step 48). The server answers
+        each request with the message it read, and the check compares that message with the
+        one the client sent.
+      - The reference server changes two settings of vanguard-go's JSON codec, so that it
+        follows proto3 JSON as connect-zig does. It leaves out a field that holds its default
+        value. It refuses a member of a body that the message does not name (decision 38).
+      - `tools/rest_differential/requests.txt` lists each request whose two answers differ on
+        purpose, with its reason. A line `body differs:` marks a request whose two answers
+        hold the same status, and the check requires that. These are the reasons:
+        - colibri's router and connect-zig's route answer 404 and 405 with no body.
+          vanguard-go writes a `google.rpc.Status` under the same status.
+        - colibri's router gives a variable no empty segment, and matches no segment that
+          encodes "/". vanguard-go's `*` and `**` take an empty last segment.
+        - connect-zig reads a number's text as proto3 JSON reads a number in a string. It
+          takes `1.0` as an int32, which Go's `strconv` refuses. It refuses a space before a
+          number, which Go's JSON reader skips.
+        - connect-zig refuses a query with a malformed percent escape. vanguard-go drops the
+          pair.
+        - vanguard-go reads a body of each content type as JSON.
+      - Two more points differ, and the list holds no request for them. connect-zig reads no
+        `X-Server-Timeout` header, with which vanguard-go takes a timeout. A REST reply of
+        connect-zig holds no `trailer-` header.
+
+    Beaten: a change to colibri's router first, for variables of several segments and for
+    verbs, which makes the REST work wait on a colibri release; one wildcard route for each
+    HTTP method with a matcher of connect-zig's own, which takes REST out of colibri's compiled
+    table and makes connect-zig write the 404 and the 405 answers; a generated `RestRoutes`
+    that a program joins to its table, which lets a program pass it other interceptors than
+    its `Routes` took; a `RouteOptions.rest` that is false by default, which leaves an
+    annotated service without REST until the program asks; a decode of the body that then sets
+    each path and query field on the struct, which gives `connect` rules of its own for
+    presence, oneofs, and repeated fields, and storage of its own for a repeated query field;
+    a differential check against grpc-gateway, which differs from vanguard-go on an unknown
+    query parameter and on a stream's JSON; Envoy's test vectors copied into the tree, which
+    do not grow with new cases; and unit tests with a curl check alone.
+
 ## Validation
 
 47. **protovalidate's rules are checked in a module of their own, `protovalidate`, from tables

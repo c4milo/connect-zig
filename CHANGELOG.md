@@ -8,6 +8,48 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+### Added
+
+- **REST from the same schema.** A method with a `google.api.http` rule also answers plain HTTP
+  with JSON, as gRPC transcoding states it ([decision 57](docs/decisions.md)). The plugin writes
+  each rule on `connect.Method.http`, and the generated `Routes` lists a route for each rule. So
+  a service with rules serves REST with no change to its program, behind the same interceptors.
+  - A rule gives an HTTP method, a path template with variables, `body`, `response_body`, and
+    `additional_bindings`. A field that the path and the body do not hold comes from the query.
+  - An error is a `google.rpc.Status` in JSON, under the HTTP status of its code.
+  - A path that a rule takes under another HTTP method gets 405, with those methods in `Allow`.
+  - `ctx.protocol()` gives `.rest` for such a call, so a handler and an interceptor can tell.
+  - [examples/rest](examples/rest) serves a library of books, and calls each kind of rule.
+- `connect_colibri.rest` returns the REST routes of a service's methods, for a program that
+  lists its routes by hand.
+- `connect.rest` parses a path template (`Template`) and reads a query into fields
+  (`read_query`). `connect.server.accept_rest` reads a REST request's head. A program that
+  serves REST on another HTTP library uses them.
+- `protobuf.Format.rest`: a decode reads a JSON body together with the fields that a path and a
+  query name, each a `protobuf.FieldText`. An encode writes a message, or one field of it.
+- `tools/rest_differential_check.sh` sends the example's requests to connect-zig and to
+  [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder. It requires
+  the same status and the same JSON. A list names each request whose answers differ on purpose,
+  with its reason.
+
+### Changed
+
+- **Breaking:** `connect.Protocol` and `protobuf.Format` each gain the member `rest`. An
+  exhaustive `switch` on one of them needs a new case.
+- A schema that already holds `google.api.http` rules gets REST routes when its code is
+  generated again. A program that passes a transport of its own to a generated `Routes` then
+  needs a `rest` function on it.
+
+### Not in REST yet
+
+- No client writes a REST request.
+- A stream method's rule gets no route, and `google.api.HttpBody` is a message like any other.
+- A path with `%2F` in a segment matches no route, and a last `**` takes one segment or more.
+  colibri's router sets both limits.
+- A request names no timeout.
+
 ## v0.9.2 (2026-12-04)
 
 connect-zig v0.9.2 moves to colibri v0.26.2 and stdx v0.6.0. connect-zig's API does not change, so

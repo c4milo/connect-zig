@@ -75,6 +75,10 @@ Each protocol supports the same features:
     gRPC-Web keeps that request shape.
 [^duplex]: Over h11 a stream is half-duplex: the whole request goes before the response is read.
 
+A method with a `google.api.http` rule also answers REST: plain HTTP paths with JSON, from the
+same handler and behind the same interceptors. [examples/rest](examples/rest) shows each kind of
+rule.
+
 The protobuf runtime reads proto2, proto3, and editions 2023 and 2024, with every well-known type
 and its JSON form. A message keeps the fields its schema does not know.
 
@@ -226,7 +230,7 @@ var response = greet.call.read(state.reading.storage());
 const answer = try response.next(greet_v1.GreetResponse) orelse return error.CallWrong;
 ```
 
-[examples/](examples) holds fourteen projects to copy.
+[examples/](examples) holds fifteen projects to copy.
 
 ## Encode and decode messages
 
@@ -356,6 +360,9 @@ call, validation, and the receivers with protovalidate and with compression.
 - [protovalidate's conformance suite](https://github.com/bufbuild/protovalidate/blob/main/docs/conformance.md):
   all 2,872 cases.
 - Interop with clients and servers in Go, TypeScript, Python, and Rust, in every protocol.
+- REST against [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder:
+  73 requests to one service on both. 61 get the same status and the same JSON, and a list gives
+  the reason for each of the other 12.
 - Fuzz properties at each parser of network input: the binary and JSON codecs, the code the
   plugin generates, the three protocols' headers, envelopes, and bodies, bearer tokens, CEL's
   conversions, and protovalidate's rules on a decoded message. Each holds a parser to a reference
@@ -369,6 +376,8 @@ call, validation, and the receivers with protovalidate and with compression.
 
 - A function handler writes its whole stream in one call; a long stream needs a type handler.
 - The library does not report a missing `required` field.
+- REST serves unary methods alone, and has no client. A path with `%2F` in a segment matches no
+  route.
 - A server stream cannot yet wait for your program's own events once its request has ended
   ([colibri issue 130](https://github.com/c4milo/colibri/issues/130)).
 

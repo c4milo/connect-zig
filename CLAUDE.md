@@ -102,7 +102,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Test: `zig build test` runs the lint, every module's tests, the examples, and the check of the
   generated code. `zig build test-<module>` runs one module's tests alone. It also runs `zig build
   options-check`, which compiles each set of decode or encode options that `call_options`
-  refuses, and requires the compiler's message (decision 53).
+  refuses, and requires the compiler's message (decision 53). `zig build rest-check` does the
+  same for each set of `google.api.http` rules that `connect_colibri.rest` refuses
+  (decision 57).
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
   magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire,
@@ -128,7 +130,7 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `zig build examples` runs `zig build test` in each, with the root's package folder and cache;
   `zig build example-<name>` runs one project's check; `examples/README.md` lists them. The
   in-memory checks (`eliza`, `streaming`, `interceptors`, `errors`, `github`, `oidc`,
-  `validate`) run over `examples/harness`, whose h3 rounds use its test-only identity in
+  `validate`, `rest`) run over `examples/harness`, whose h3 rounds use its test-only identity in
   `examples/harness/tls` (decision 25). `validate`'s schema takes validate.proto from the Buf
   Schema Registry, at the commit its `proto/buf.lock` pins. In a project's folder, run `zig
   build test --system ../../zig-pkg --cache-dir ../../.zig-cache`, never a plain `zig build`,
@@ -163,7 +165,17 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Interop: `tools/interop_check.sh` calls the socket server with `buf curl` in Connect, gRPC, and
   gRPC-Web, over h2 and h3, with curl over h11 and h2, and with OpenTelemetry's Go SDK, which
   exports spans to the OTLP receiver and reads them back (decision 40), all over TLS with the
-  test CA, and checks that Chat answers full-duplex. It needs buf, curl, python3, and go.
+  test CA, and checks that Chat answers full-duplex. curl also calls the REST routes of the
+  library service of `examples/rest` over h11 and h2 (decision 57). It needs buf, curl, python3,
+  and go.
+- REST differential: `tools/rest_differential_check.sh` starts the socket server and
+  `tools/rest_differential/reference`, the library service of `examples/rest` on vanguard-go
+  v0.6.0. `tools/rest_differential/rest_compare.py` sends each request of
+  `tools/rest_differential/requests.txt` to both, and requires the same status and the same
+  JSON, or for an error the same status and the same code (decision 57). A request whose
+  answers differ on purpose has a line `differs: <reason>` before it, and fails when its
+  answers are the same. A line `body differs: <reason>` also requires the same status. It is
+  the check `rest-differential` of `tools/ci.sh`, and needs buf, go, and python3.
 - Benchmark: `zig build bench` times binary and JSON encode and decode, then, in a program of
   its own (`bench/call_main.zig`), a routed unary call of the small and the medium message in
   Connect and in gRPC, the small one also in tables of 16 and 256 routes, ReleaseFast;
@@ -238,7 +250,9 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `doc-snippets` of `tools/ci.sh`, and needs python3 and git.
 - Citations: `tools/citations_check.sh` requires each file of `docs/specs` to have the checksum
   of `docs/specs/SHA256SUMS`, and each citation `CEL language definition, "<section>"` in the
-  code to name a heading of `docs/specs/cel/langdef.md`. It is the check `citations` of
+  code to name a heading of `docs/specs/cel/langdef.md`. Each citation `http.proto, "<title>"`
+  names a title of the comments of `docs/specs/google/api/http.proto`, and each
+  `http.proto, HttpRule.<field>` a field of that message. It is the check `citations` of
   `tools/ci.sh`, and needs python3.
 - Scripts: `tools/scripts_check.sh` runs ruff's lint and format check over each tracked Python
   file, under `ruff.toml`. It runs ShellCheck over each tracked shell script, under
