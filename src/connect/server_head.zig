@@ -5,6 +5,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const platform = @import("stdx").platform;
+const proto = @import("protobuf");
 const protocol = @import("protocol.zig");
 const compression = @import("compression.zig");
 const method = @import("method.zig");
@@ -28,6 +29,16 @@ pub const Lookup = struct {
     }
 };
 
+/// A REST request as its route read it: the rule that matched, and the fields outside the body
+/// (http.proto, "Rules for HTTP mapping"; decision 57).
+pub const RestRequest = struct {
+    /// The rule of the method that the request's HTTP method and path matched.
+    rule: *const method.HttpRule,
+    /// Each field the path and the query name, at most `protobuf`'s `limits.rest_fields_max`.
+    /// `connect.rest.read_query` reads the query's.
+    fields: []const proto.FieldText = &.{},
+};
+
 pub const Accepted = struct {
     speaks: Speaks,
     request_coding: Coding,
@@ -36,6 +47,8 @@ pub const Accepted = struct {
     timeout_ns: ?u64,
     /// The query of a unary GET.
     query: ?get.Query = null,
+    /// The rule and the fields of a REST request, which `accept_rest` accepted.
+    rest: ?RestRequest = null,
     /// The program's CPU features, from the `Options` that accepted the request. The call's
     /// `Messages` and `Reply` decode, encode and code with them.
     cpu_features: platform.CpuFeatures,
@@ -86,6 +99,30 @@ pub fn accept(http_method: []const u8, query: ?[]const u8, headers: Lookup, opti
     return accept_post(speaks, headers, options);
 }
 
+/// Reads the head of a REST request that a route matched to `rest.rule` (decision 57). The
+/// route chose the method, so the head names no protocol: the request speaks REST. Its body is
+/// JSON, in the coding `Content-Encoding` names, and `Accept-Encoding` names the codings of
+/// the response (RFC 9110 §8.4 and §12.5.3). A REST request names no timeout.
+pub fn accept_rest(headers: Lookup, rest: *const RestRequest, options: *const Options) Decision {
+    // Decision 57: a REST call is unary.
+    assert(options.stream_type == .unary);
+    assert(rest.fields.len <= proto.constants.limits.rest_fields_max);
+    // http.proto, HttpRule.body: a rule with no body takes a request with none, so only a rule
+    // with one requires the body's type. "Rules for HTTP mapping": the body is JSON.
+    if (rest.rule.body.len != 0 and !names_json(headers.find("content-type"))) return refuse_status(status.unsupported_media_type, options);
+    const request_coding = coding_of(headers.find("content-encoding")) orelse return refuse(protocol.rest, .unimplemented, "unknown request compression", options);
+    if (!options.decoders.accepts(request_coding)) return refuse(protocol.rest, .unimplemented, "unsupported request compression", options);
+    const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
+    return .{ .accepted = .{ .speaks = protocol.rest, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = null, .rest = rest.*, .cpu_features = options.cpu_features } };
+}
+
+/// Whether a Content-Type names JSON, with any parameters and in any case (RFC 9110 §8.3.1).
+fn names_json(content_type: ?[]const u8) bool {
+    const speaks = protocol.of_content_type(content_type orelse return false) catch return false;
+    // Only "application/json" names JSON with no envelope: Connect's unary type.
+    return speaks.codec == .json and !speaks.enveloped;
+}
+
 const Names = struct { encoding: []const u8, accept: []const u8, timeout: []const u8 };
 
 fn names_of(speaks: Speaks) Names {
@@ -97,6 +134,8 @@ fn names_of(speaks: Speaks) Names {
         else
             .{ .encoding = "content-encoding", .accept = "accept-encoding", .timeout = "connect-timeout-ms" },
         .grpc, .grpc_web => .{ .encoding = "grpc-encoding", .accept = "grpc-accept-encoding", .timeout = "grpc-timeout" },
+        // No Content-Type names REST, so no POST that `accept` reads speaks it.
+        .rest => unreachable,
     };
 }
 
@@ -137,6 +176,8 @@ fn read_timeout(speaks: Speaks, value: ?[]const u8) timeout.Error!?u64 {
     return switch (speaks.protocol) {
         .connect => try timeout.parse_connect(text),
         .grpc, .grpc_web => try timeout.parse_grpc(text),
+        // A REST request names no timeout (decision 57).
+        .rest => null,
     };
 }
 
@@ -147,7 +188,11 @@ fn refuse_status(http_status: u16, options: *const Options) Decision {
 
 fn refuse(speaks: Speaks, code: @import("code.zig").Code, message: []const u8, options: *const Options) Decision {
     assert(code != .ok);
-    const http_status: u16 = if (speaks.protocol == .connect) code.http_status() else status.ok;
+    const http_status: u16 = switch (speaks.protocol) {
+        // google/rpc/code.proto names each code's HTTP status, which is the Connect protocol's.
+        .connect, .rest => code.http_status(),
+        .grpc, .grpc_web => status.ok,
+    };
     return .{ .refused = .{ .http_status = http_status, .failure = .{ .code = code, .message = message }, .speaks = speaks, .cpu_features = options.cpu_features } };
 }
 

@@ -5,7 +5,18 @@ const std = @import("std");
 const assert = std.debug.assert;
 const StreamType = @import("method.zig").StreamType;
 
-pub const Protocol = enum { connect, grpc, grpc_web };
+pub const Protocol = enum {
+    connect,
+    grpc,
+    grpc_web,
+    /// gRPC transcoding: a method's `google.api.http` rule served as REST (decision 57). No
+    /// Content-Type names it. A route that a rule made knows that its request speaks it.
+    rest,
+};
+
+/// What a REST request speaks: one JSON message, with no envelope (http.proto, "Rules for HTTP
+/// mapping").
+pub const rest: Speaks = .{ .protocol = .rest, .codec = .json, .enveloped = false };
 
 /// How a message is serialized.
 pub const Codec = enum {
@@ -81,6 +92,7 @@ const written = [_]Written{
     .{ .protocol = .grpc, .codec = .json, .enveloped = true, .value = "application/grpc+json" },
     .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true, .value = "application/grpc-web+proto" },
     .{ .protocol = .grpc_web, .codec = .json, .enveloped = true, .value = "application/grpc-web+json" },
+    .{ .protocol = .rest, .codec = .json, .enveloped = false, .value = "application/json" },
 };
 
 /// The Content-Type a protocol writes for a codec.
@@ -120,4 +132,10 @@ test "a protocol writes the content type it reads" {
     try testing.expectEqual(speaks, try of_content_type(content_type(speaks)));
     const unary: Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
     try testing.expectEqual(unary, try of_content_type(content_type(unary)));
+}
+
+test "REST writes JSON's content type, which reads as Connect's unary JSON" {
+    try testing.expectEqualStrings("application/json", content_type(rest));
+    // No Content-Type names REST: the route of a rule knows its request speaks it.
+    try testing.expectEqual(Protocol.connect, (try of_content_type(content_type(rest))).protocol);
 }

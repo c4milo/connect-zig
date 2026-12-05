@@ -1,8 +1,10 @@
 //! The messages of a request's body, decompressed and decoded one at a time (Connect protocol,
 //! "Unary-Request" and "Streaming-Request"; PROTOCOL-HTTP2.md, "Requests").
 //!
-//! A Connect unary body is the message itself, and a GET carries it in the query. Every other
-//! body is envelopes. A request's envelope may not carry the end-stream or trailers flag.
+//! A Connect unary body is the message itself, and a GET carries it in the query. A REST body is
+//! the message's JSON, or one field's, and the path and the query hold the other fields
+//! (decision 57). Every other body is envelopes. A request's envelope may not carry the
+//! end-stream or trailers flag.
 const std = @import("std");
 const assert = std.debug.assert;
 const compression = @import("compression.zig");
@@ -44,6 +46,8 @@ pub const Messages = struct {
     /// storage, which the next call overwrites.
     pub fn next(messages: *Messages, comptime T: type) Error!?T {
         const octets = try messages.next_octets() orelse return null;
+        // Decision 57: a REST request's one message is its body and the fields outside it.
+        if (messages.accepted.rest) |rest| return try message_codec.decode_rest(T, octets, rest.rule.body, rest.fields, messages.scratch, messages.accepted.cpu_features);
         return try message_codec.decode(T, messages.accepted.speaks.codec, octets, messages.scratch, messages.accepted.cpu_features);
     }
 

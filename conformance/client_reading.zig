@@ -91,6 +91,8 @@ fn trailers_of(speaks: *const connect.Speaks, sources: Sources, lines: []connect
         // PROTOCOL-WEB.md: gRPC-Web's are in its trailers frame, or in the head of a Trailers-Only
         // response.
         .grpc_web => web_trailers(sources.headers, sources.body),
+        // The package holds no REST client (decision 57), so no call of the suite speaks REST.
+        .rest => unreachable,
     };
 }
 

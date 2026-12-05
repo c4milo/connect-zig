@@ -19,6 +19,8 @@ const Coding = compression.Coding;
 
 /// What one call chooses. What the program's calls share is in `Client`.
 pub const Options = struct {
+    /// Connect, gRPC or gRPC-Web. The package holds no REST client (decision 57), so a call
+    /// that names `.rest` is a fault of the program.
     protocol: Protocol = .connect,
     codec: Codec = .proto,
     /// The timeout the server enforces, in nanoseconds.
@@ -92,6 +94,8 @@ pub fn request(client: *const Client, comptime method: method_file.Method, optio
     const single = method.stream_type == .unary or method.stream_type == .server_stream;
     assert(!single or messages.len == 1);
     assert(client.encoders.writes(options.request_coding));
+    // Decision 57: the package holds no REST client.
+    assert(options.protocol != .rest);
     const speaks = speaks_of(method, options.*);
     const get_allowed = method.stream_type == .unary and method.idempotency == .no_side_effects;
     if (options.use_get and options.protocol == .connect and get_allowed) return request_get(client, method, options.*, &messages[0], buffers.*);
@@ -151,6 +155,8 @@ fn add_protocol_headers(result: *Request, speaks: protocol.Speaks, client: *cons
     switch (speaks.protocol) {
         .connect => add_connect_headers(result, speaks, options, compressed, accept, timeout_room),
         .grpc, .grpc_web => add_grpc_headers(result, speaks, options, accept, timeout_room),
+        // `request` builds no REST call (decision 57).
+        .rest => unreachable,
     }
 }
 

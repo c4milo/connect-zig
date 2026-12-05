@@ -19,6 +19,8 @@ const files = struct {
     pub const trailers = @import("trailers.zig");
     pub const get = @import("get.zig");
     pub const rest_template = @import("rest_template.zig");
+    pub const rest_query = @import("rest_query.zig");
+    pub const rest_error = @import("rest_error.zig");
     pub const message_codec = @import("message_codec.zig");
     pub const server_head = @import("server_head.zig");
     pub const server_request = @import("server_request.zig");
@@ -66,6 +68,9 @@ pub const Lookup = files.server_head.Lookup;
 /// A server's side of a call: the head, the request's messages, and the reply.
 pub const server = struct {
     pub const accept = files.server_head.accept;
+    /// Reads the head of a REST request, which a route matched to a method's rule.
+    pub const accept_rest = files.server_head.accept_rest;
+    pub const RestRequest = files.server_head.RestRequest;
     pub const Options = files.server_head.Options;
     pub const Accepted = files.server_head.Accepted;
     pub const Refused = files.server_head.Refused;
@@ -177,6 +182,9 @@ pub const rest = struct {
     pub const Segment = files.rest_template.Segment;
     pub const Variable = files.rest_template.Variable;
     pub const TemplateError = files.rest_template.Error;
+    /// Reads a query's parameters as the fields of a REST request.
+    pub const read_query = files.rest_query.read_query;
+    pub const QueryError = files.rest_query.Error;
 };
 
 /// google.rpc.Status in binary.
@@ -201,4 +209,5 @@ test {
     std.testing.refAllDecls(files);
     _ = @import("exchange_test.zig");
     _ = @import("client_response_test.zig");
+    _ = @import("rest_test.zig");
 }

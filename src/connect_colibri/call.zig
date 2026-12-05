@@ -243,7 +243,9 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
                 // A Trailers-Only reply is one header section, which holds the trailers too
                 // (gRPC PROTOCOL-HTTP2.md, "Responses").
                 .grpc => for (call.room.metadata[0..call.room.metadata_count]) |trailer| try call.response.header(trailer.name, trailer.value),
-                .grpc_web => {},
+                // gRPC-Web's trailers go in the body's last frame. A REST reply has no place
+                // for a trailer (decision 57).
+                .grpc_web, .rest => {},
             }
             try call.reply.write_error_body(rpc_failure, call.response.body());
             return call.response.end();

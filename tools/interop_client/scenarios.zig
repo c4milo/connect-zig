@@ -274,6 +274,8 @@ fn trailer_of(protocol: connect.Protocol, call: anytype, response: *const connec
         .connect => exchange.header(call, connect_trailer_prefix ++ client_header),
         // PROTOCOL-WEB.md: gRPC-Web's trailers come in the body's trailers frame.
         .grpc_web => find(response.metadata, client_header),
+        // The package holds no REST client (decision 57), so no scenario speaks REST.
+        .rest => unreachable,
     };
 }
 

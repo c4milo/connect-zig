@@ -107,7 +107,12 @@ pub fn message_octets(query: Query, buffer: []u8, cpu_features: platform.CpuFeat
     return json_read.decode_base64(.either, text, buffer, cpu_features);
 }
 
-fn percent_decode(text: []const u8, buffer: []u8) Error![]const u8 {
+/// What `percent_decode` returns on a text it cannot read.
+pub const PercentError = error{ InvalidQuery, NoSpaceLeft };
+
+/// Decodes a query's name or value into `buffer`: each "%" escape is its octet, and "+" is a
+/// space (WHATWG URL, "application/x-www-form-urlencoded parsing").
+pub fn percent_decode(text: []const u8, buffer: []u8) PercentError![]const u8 {
     var len: usize = 0;
     var index: usize = 0;
     for (0..text.len) |_| {
@@ -122,7 +127,7 @@ fn percent_decode(text: []const u8, buffer: []u8) Error![]const u8 {
 }
 
 /// The octet `text` starts with, unescaped, and the octets it took.
-fn decode_one(text: []const u8) Error!struct { octet: u8, len: usize } {
+fn decode_one(text: []const u8) error{InvalidQuery}!struct { octet: u8, len: usize } {
     assert(text.len > 0);
     // WHATWG URL, application/x-www-form-urlencoded: "+" stands for a space.
     if (text[0] == '+') return .{ .octet = ' ', .len = 1 };
