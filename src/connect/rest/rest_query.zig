@@ -5,7 +5,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const proto = @import("protobuf");
-const get = @import("get.zig");
+const get = @import("../get.zig");
 const FieldText = proto.FieldText;
 
 pub const Error = get.PercentError || error{

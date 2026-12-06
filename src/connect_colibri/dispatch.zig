@@ -124,7 +124,7 @@ pub fn check(comptime method: connect.Method, comptime handler: anytype) void {
 }
 
 /// The state of a handler that keeps none. Each such handler has this one type, so the rules of
-/// one REST route share one `CallState` (`rest.zig`).
+/// one REST route share one `CallState` (`rest/rest.zig`).
 pub const NoState = struct {};
 
 /// The state a type handler keeps for one call: its `State`, or none.

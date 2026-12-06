@@ -5,7 +5,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
 const proto = @import("protobuf");
-const constants = @import("constants.zig");
+const constants = @import("../constants.zig");
 const pattern = @import("rest_pattern.zig");
 
 /// What a REST route keeps of one request's path and query.

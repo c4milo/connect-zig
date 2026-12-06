@@ -13,7 +13,7 @@
 //! joins the segments its variable holds. Each slice points into the template's text.
 const std = @import("std");
 const assert = std.debug.assert;
-const constants = @import("constants.zig");
+const constants = @import("../constants.zig");
 
 pub const Error = error{
     /// The text is no template of the grammar.

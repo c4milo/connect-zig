@@ -8,7 +8,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const http = @import("colibri").http;
-const constants = @import("constants.zig");
+const constants = @import("../constants.zig");
 const pattern = @import("rest_pattern.zig");
 
 /// RFC 9110 §10.2.1 makes `Allow` a list, and RFC 9110 §5.6.1.1 writes a list's elements with

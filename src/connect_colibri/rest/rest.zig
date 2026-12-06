@@ -10,13 +10,13 @@ const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
 const server = @import("colibri").server;
-const constants = @import("constants.zig");
-const dispatch = @import("dispatch.zig");
+const constants = @import("../constants.zig");
+const dispatch = @import("../dispatch.zig");
 const pattern = @import("rest_pattern.zig");
 const rest_allow = @import("rest_allow.zig");
 const rest_fields = @import("rest_fields.zig");
-const route = @import("route.zig");
-const route_app = @import("route_app.zig");
+const route = @import("../route.zig");
+const route_app = @import("../route_app.zig");
 
 /// The router entries that serve the `google.api.http` rules of `methods` as REST. `methods` is
 /// a tuple of `.{ method, handler }`, with the function that serves each method in the other

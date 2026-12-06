@@ -24,7 +24,7 @@ const call_file = @import("call.zig");
 const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const pull = @import("pull.zig");
-const rest_fields = @import("rest_fields.zig");
+const rest_fields = @import("rest/rest_fields.zig");
 const route_app = @import("route_app.zig");
 
 pub const Options = struct {
@@ -55,7 +55,7 @@ pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
 }
 
 /// A call's state. It names no method, so the rules that one REST route serves share one type
-/// (`rest.zig`).
+/// (`rest/rest.zig`).
 fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_messages: bool, comptime Rest: type) type {
     return struct {
         /// The route reads no more of the request. A route with no `next` has then written its
@@ -86,7 +86,7 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
         handler_state: Handler = .{},
         /// How far a route with `next` wrote its response.
         outgoing: if (pulls) pull.Outgoing else struct {} = .{},
-        /// The fields a REST route read in the request's path and query (`rest_fields.zig`).
+        /// The fields a REST route read in the request's path and query (`rest/rest_fields.zig`).
         rest: Rest = undefined,
 
         const reply_room_bytes = (options.reply_bytes orelse options.message_bytes) + connect.constants.protocol.envelope_prefix_len;
@@ -158,7 +158,7 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
 }
 
 /// What a route's free functions need to know about it at compile time. `rest` marks a route of
-/// a `google.api.http` rule (`rest.zig`).
+/// a `google.api.http` rule (`rest/rest.zig`).
 pub const RouteSpec = struct { method: connect.Method, options: Options, rest: bool = false };
 
 /// Reads the head: copies the headers and the query, accepts or refuses the request, and starts

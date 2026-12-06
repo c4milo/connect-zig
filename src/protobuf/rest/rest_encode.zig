@@ -5,10 +5,10 @@
 //! a message is left out: a body is one JSON value, so a field with no value has none to give.
 const std = @import("std");
 const json = @import("stdx").encoding.json;
-const descriptor = @import("descriptor.zig");
-const repeated = @import("repeated.zig");
-const json_scalar = @import("json_scalar.zig");
-const json_encode = @import("json_encode.zig");
+const descriptor = @import("../descriptor.zig");
+const repeated = @import("../repeated.zig");
+const json_scalar = @import("../json_scalar.zig");
+const json_encode = @import("../json_encode.zig");
 const Field = descriptor.Field;
 
 /// What a REST encode fails with: what a JSON encode fails with, and a `response_body` that

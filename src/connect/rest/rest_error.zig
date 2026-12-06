@@ -10,8 +10,8 @@ const std = @import("std");
 const assert = std.debug.assert;
 const proto = @import("protobuf");
 const platform = @import("stdx").platform;
-const rpc_error = @import("rpc_error.zig");
-const constants = @import("constants.zig");
+const rpc_error = @import("../rpc_error.zig");
+const constants = @import("../constants.zig");
 const RpcError = rpc_error.RpcError;
 const Status = rpc_error.Status;
 
@@ -49,7 +49,7 @@ fn detailed(failure: *const RpcError, encoder: *const proto.Encoder, storage: *c
 }
 
 const testing = std.testing;
-const test_cpu_features = @import("codec_test_support.zig").cpu_features;
+const test_cpu_features = @import("../codec_test_support.zig").cpu_features;
 const test_buffer_len = 512;
 
 const TestBuffers = struct {

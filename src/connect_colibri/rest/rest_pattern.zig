@@ -13,7 +13,7 @@ const assert = std.debug.assert;
 const connect = @import("connect");
 const proto = @import("protobuf");
 const http = @import("colibri").http;
-const constants = @import("constants.zig");
+const constants = @import("../constants.zig");
 
 /// One part of a variable's text.
 pub const Part = union(enum) {

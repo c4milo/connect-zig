@@ -1166,6 +1166,15 @@ first. Cite an entry by number in code and commits ("decision 6").
       - Two more points differ, and the list holds no request for them. connect-zig reads no
         `X-Server-Timeout` header, with which vanguard-go takes a timeout. A REST reply of
         connect-zig holds no `trailer-` header.
+      - Ruled, the layout. Each module keeps its REST files in a folder `rest/`:
+        `src/protobuf/rest`, `src/connect/rest`, and `src/connect_colibri/rest`, as
+        `src/protovalidate/cel` holds the CEL files. A reader finds the transcoding code in
+        three folders, and each module keeps its own layer of it. A file outside those
+        folders names REST only where it chooses between the protocols or the formats. No
+        public name changed. Before: the files stood beside the others of their module, with
+        the prefix `rest_`. Beaten: one module `rest` for all of it, which would hold the
+        protobuf layer, the protocol layer, and the colibri layer in one module, against the
+        module graph of design §3.
 
     Beaten: a change to colibri's router first, for variables of several segments and for
     verbs, which makes the REST work wait on a colibri release; one wildcard route for each

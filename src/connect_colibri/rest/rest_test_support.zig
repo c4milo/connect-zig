@@ -8,7 +8,7 @@ const proto = @import("protobuf");
 const platform = @import("stdx").platform;
 const server = @import("colibri").server;
 const http = @import("colibri").http;
-const rpc = @import("connect_colibri.zig");
+const rpc = @import("../connect_colibri.zig");
 
 pub const Book = struct {
     name: []const u8 = "",
@@ -76,7 +76,7 @@ pub const lock_book = method("LockBook", .unary, &.{.{ .method = "LOCK", .path =
 pub const peek_book = method("PeekBook", .unary, &.{.{ .method = "HEAD", .path = book_path ++ ":peek" }});
 
 pub const App = struct {
-    cpu_features: platform.CpuFeatures = @import("pull_test_support.zig").cpu_features,
+    cpu_features: platform.CpuFeatures = @import("../pull_test_support.zig").cpu_features,
     /// What the interceptor saw: the calls it let in, their protocol and method, and each end.
     calls: usize = 0,
     finishes: usize = 0,

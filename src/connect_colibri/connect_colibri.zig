@@ -15,10 +15,10 @@ const files = struct {
     pub const client_stream = @import("client_stream.zig");
     pub const dispatch = @import("dispatch.zig");
     pub const pull = @import("pull.zig");
-    pub const rest = @import("rest.zig");
-    pub const rest_pattern = @import("rest_pattern.zig");
-    pub const rest_allow = @import("rest_allow.zig");
-    pub const rest_fields = @import("rest_fields.zig");
+    pub const rest = @import("rest/rest.zig");
+    pub const rest_pattern = @import("rest/rest_pattern.zig");
+    pub const rest_allow = @import("rest/rest_allow.zig");
+    pub const rest_fields = @import("rest/rest_fields.zig");
 };
 
 /// The struct route that serves a method, and its router entries.
@@ -72,5 +72,5 @@ test {
     _ = @import("route_app_test.zig");
     _ = @import("client_fuzz_test.zig");
     _ = @import("route_fuzz_test.zig");
-    _ = @import("rest_test.zig");
+    _ = @import("rest/rest_test.zig");
 }

@@ -2,10 +2,10 @@
 //! message, and as the JSON value of the one field that `HttpRule.response_body` names.
 const std = @import("std");
 const testing = std.testing;
-const proto = @import("protobuf.zig");
-const support = @import("test_support.zig");
-const binary_test = @import("protobuf_test.zig");
-const rest_test = @import("protobuf_rest_test.zig");
+const proto = @import("../protobuf.zig");
+const support = @import("../test_support.zig");
+const binary_test = @import("../protobuf_test.zig");
+const rest_test = @import("rest_decode_test.zig");
 const All = binary_test.All;
 const Inner = binary_test.Inner;
 const Node = binary_test.Node;

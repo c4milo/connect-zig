@@ -18,9 +18,9 @@ const files = struct {
     pub const end_stream = @import("end_stream.zig");
     pub const trailers = @import("trailers.zig");
     pub const get = @import("get.zig");
-    pub const rest_template = @import("rest_template.zig");
-    pub const rest_query = @import("rest_query.zig");
-    pub const rest_error = @import("rest_error.zig");
+    pub const rest_template = @import("rest/rest_template.zig");
+    pub const rest_query = @import("rest/rest_query.zig");
+    pub const rest_error = @import("rest/rest_error.zig");
     pub const message_codec = @import("message_codec.zig");
     pub const server_head = @import("server_head.zig");
     pub const server_request = @import("server_request.zig");
@@ -209,5 +209,5 @@ test {
     std.testing.refAllDecls(files);
     _ = @import("exchange_test.zig");
     _ = @import("client_response_test.zig");
-    _ = @import("rest_test.zig");
+    _ = @import("rest/rest_test.zig");
 }

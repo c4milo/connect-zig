@@ -30,7 +30,7 @@ pub const request_query_bytes = 8192;
 /// keeps it for the request's decode (decision 57). A path with longer values gets 414.
 pub const rest_path_bytes = 2048;
 /// The branches the compiler may take for each method whose `google.api.http` rules it compiles
-/// into patterns (`rest_pattern.zig`). A rule's template, its fields and the patterns before it
+/// into patterns (`rest/rest_pattern.zig`). A rule's template, its fields and the patterns before it
 /// take a few thousand, and Zig allows 1,000 for a whole evaluation by default.
 pub const rest_eval_branches_per_method = 50_000;
 /// The messages one read of a streaming body passes on, at most. Each takes at least an

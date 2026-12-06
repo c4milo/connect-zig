@@ -30,8 +30,8 @@ const files = struct {
     pub const json_encode = @import("json_encode.zig");
     pub const json_decode = @import("json_decode.zig");
     pub const json_decode_wkt = @import("json_decode_wkt.zig");
-    pub const rest_decode = @import("rest_decode.zig");
-    pub const rest_encode = @import("rest_encode.zig");
+    pub const rest_decode = @import("rest/rest_decode.zig");
+    pub const rest_encode = @import("rest/rest_encode.zig");
     pub const any = @import("any.zig");
     pub const time_text = @import("time_text.zig");
     pub const wkt = @import("wkt.zig");
@@ -147,6 +147,6 @@ test {
     _ = @import("protobuf_fast_path_number_test.zig");
     _ = @import("protobuf_round_trip_test.zig");
     _ = @import("protobuf_json_round_trip_test.zig");
-    _ = @import("protobuf_rest_test.zig");
-    _ = @import("protobuf_rest_encode_test.zig");
+    _ = @import("rest/rest_decode_test.zig");
+    _ = @import("rest/rest_encode_test.zig");
 }
