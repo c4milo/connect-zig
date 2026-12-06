@@ -63,6 +63,10 @@ const status_max = 599;
 const status_weights = [_]testing.Smith.Weight{ .value(u16, status_ok, common_weight), .rangeAtMost(u16, status_min, status_max, 1) };
 const ending_weights = [_]testing.Smith.Weight{ .value(Ending, .arrived, common_weight), .rangeAtMost(Ending, .refused, .too_large, 1) };
 
+/// The protocols a client call speaks, in the order of `connect.Protocol`: the package holds no
+/// REST client (decision 57).
+const client_protocols = [_]connect.Protocol{ .connect, .grpc, .grpc_web };
+
 /// The values a header's draw names after `none` and `drawn`.
 const codings = [_][]const u8{ "identity", "gzip", "zstd", "GZIP " };
 const statuses = [_][]const u8{ "0", "5", "17" };
@@ -139,7 +143,7 @@ const Exchange = struct {
 
     fn draw(exchange: *Exchange, smith: *testing.Smith) void {
         exchange.stream_type = smith.value(connect.StreamType);
-        exchange.protocol = smith.value(connect.Protocol);
+        exchange.protocol = client_protocols[smith.index(client_protocols.len)];
         exchange.codec = smith.value(connect.Codec);
         exchange.status = smith.valueWeighted(u16, &status_weights);
         exchange.draw_sections(smith);
@@ -322,7 +326,8 @@ fn seed(comptime stream_type: connect.StreamType, comptime protocol: connect.Pro
     const none = comptime fuzz_input.value(0);
     const right_content_type = comptime fuzz_input.value(choices_before_fixed);
     const status = comptime if (trailer_status) |index| fuzz_input.value(index + choices_before_fixed) else none;
-    return comptime fuzz_input.value(@intFromEnum(stream_type)) ++ fuzz_input.value(@intFromEnum(protocol)) ++
+    const protocol_index = comptime std.mem.indexOfScalar(connect.Protocol, &client_protocols, protocol).?;
+    return comptime fuzz_input.value(@intFromEnum(stream_type)) ++ fuzz_input.value(protocol_index) ++
         fuzz_input.value(@intFromEnum(codec)) ++ fuzz_input.value(status_ok) ++ right_content_type ++ none ++ none ++ none ++
         status ++ none ++ fuzz_input.slice(body);
 }
