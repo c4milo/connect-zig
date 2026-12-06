@@ -2909,16 +2909,22 @@ ran on Linux x86-64 with Zig 0.16.0.
     answer changes nothing. The mutation that removes the read was `CAUGHT`.
   - Step 45. Mutations, 37, each `CAUGHT`, against `zig build test-connect`.
   - Step 46. `zig build test-connect-colibri` printed 112 of 112 tests passed. Mutations
-    against it, 67, each `CAUGHT`: 41 of the routes, one of them after a new test of the 431
-    status, and 26 of the 405 answer. 7 more against `zig build test-protobuf`, 11 against
+    against it, 67. 65 were `CAUGHT`: 40 of the routes, one of them after a new test of the 431
+    status, and 25 of the 405 answer. 7 more against `zig build test-protobuf`, 11 against
     `zig build rest-check`, and 2 of the generated `Routes` against `zig build test-plugin`
-    were each `CAUGHT`, one of the 2 after a new test. Two were `NOT CAUGHT`, and each has a
+    were each `CAUGHT`, one of the 2 after a new test. Four were `NOT CAUGHT`, and each has a
     reason:
     - A guard dropped the body of a request that the head refused. colibri runs `on_data` for
       no route that ended its response (colibri decision 163 ruling 6), so no test reaches the
       guard. It is an assertion now.
+    - Two mutations removed the mark of a request that the route refused at its head: by a
+      status, and with 405. Only `on_data` reads the mark, so no test reaches it, as for the
+      guard above.
     - `HandlerState` returns `NoState` for a handler with no state. A mutation that returns a
       new `struct {}` is equivalent: Zig gives a struct that captures nothing one type.
+    - Corrected on 2026-12-05, in step 50. The first record counted 11 mutations as `CAUGHT`,
+      but they did not compile, so no test caught them. In a form that compiles, 9 were
+      `CAUGHT`, and the 2 marks above were `NOT CAUGHT`.
   - Step 46, two findings.
     - Zig joins two tuples at compile time only when each field of both is a comptime field. A
       tuple type from `@Tuple` has run-time fields, and the generated `Routes` did not compile
@@ -2933,7 +2939,8 @@ ran on Linux x86-64 with Zig 0.16.0.
   - `tools/interop_check.sh` printed `ok` for each of its 17 REST lines: 8 calls over h11, the
     same 8 over h2, and a Connect call of the same method. One call is a POST that gets 405
     with `Allow: GET, HEAD, DELETE, PATCH`. Its two lines failed for each of 3 mutations of
-    the 405 answer. Two older lines failed, "zstd answer decodes" and "br answer decodes":
+    the 405 answer. 2 of the 3 did not compile at first, and each failed the two lines in a form
+    that compiles (step 50). Two older lines failed, "zstd answer decodes" and "br answer decodes":
     this Mac's curl 8.7.1 decodes gzip alone.
   - Step 47. `tools/rest_differential_check.sh` printed "73 requests: 61 the same, 12 listed, 0
     failed", against vanguard-go v0.6.0 on connect-go v2.0.2. The first run found one
@@ -2948,7 +2955,8 @@ ran on Linux x86-64 with Zig 0.16.0.
       list, a reason added to a request with the same answers, a `body differs:` mark on a
       request whose statuses differ, another book in the reference, each of the reference's
       two codec settings, no content type sent, both answers taken from one server, each way,
-      and 7 mutations of connect-zig.
+      and 7 mutations of connect-zig. One of the 7 did not compile at first, and the check
+      failed for it in a form that compiles (step 50).
     - `tools/citations_check.sh` printed "54 citations of http.proto name a title of its
       comments or a field of HttpRule". It failed for each of 4 wrong citations: a title and a
       field in a comment, and a title in a string of the library and of the build.
