@@ -42,6 +42,9 @@ change the public API, and the entry marks each change that does.
 - `tools/fuzz_check.sh` fuzzes REST too: a path template and a query in `connect`, a message
   written as a body and as a query in `protobuf`, and requests to the REST routes in
   `connect_colibri`.
+- [docs/rest.md](docs/rest.md) lists each form that a `google.api.http` rule can take, what
+  connect-zig does with it, and its tests. `tools/citations_check.sh` requires each of those
+  tests to exist.
 
 ### Changed
 

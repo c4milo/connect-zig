@@ -68,7 +68,10 @@ const cases = [_]Case{
     .{ .name = "variable_repeated", .first = .{ .method = "GET", .path = "/v1/{tags}" } },
     .{ .name = "variable_no_text", .first = .{ .method = "GET", .path = "/v1/{book}" } },
     .{ .name = "body_unknown", .first = .{ .method = "POST", .path = "/v1/{name}", .body = "missing" } },
+    .{ .name = "body_json_name", .first = .{ .method = "POST", .path = "/v1/{name}", .body = "volume" } },
+    .{ .name = "body_field_path", .first = .{ .method = "POST", .path = "/v1/{name}", .body = "book.title" } },
     .{ .name = "response_body_unknown", .first = .{ .method = "GET", .path = "/v1/{name}", .response_body = "missing" } },
+    .{ .name = "response_body_json_name", .first = .{ .method = "GET", .path = "/v1/{name}", .response_body = "heading" } },
     .{ .name = "handler_type", .first = .{ .method = "GET", .path = "/v1/{name}" } },
 };
 

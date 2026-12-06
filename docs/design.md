@@ -545,6 +545,22 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: `tools/fuzz_check.sh` for the three modules, and mutations of the
     code under each property, which the property alone must catch.
 
+51. **Each form of a `google.api.http` rule under a test.** The owner asked for a test of each
+    form that the annotation can define. `docs/rest.md` lists each form by the fields and the
+    titles of http.proto, with what connect-zig does and the tests that prove it. The forms
+    with no test get one.
+    - `protobuf`: a body that names a map or a well-known type, and a query that names two
+      members of one oneof. The last member stays, as protobuf's conformance suite requires of
+      a JSON object.
+    - `connect_colibri`: a `put` rule, and a query beside the body "*". The owner ruled that a
+      route takes such a query (decision 57 as amended).
+    - `zig build rest-check`: a body named by its JSON name or by a field path, and a response
+      body named by its JSON name, do not compile.
+    - `tools/citations_check.sh` reads the citations of http.proto in `docs/rest.md`, and
+      requires each test that the page names to exist.
+    No public name. Check: the tests, `zig build rest-check`, `tools/citations_check.sh`, and
+    mutations of the code under each new test.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -3078,6 +3094,29 @@ ran on Linux x86-64 with Zig 0.16.0.
       it. The property drew any protocol. It now draws the three that a client speaks.
   - `zig build lint` and `tools/citations_check.sh` passed. The second printed 55 citations of
     http.proto, one more than before.
+
+- **Step 51, each form of a rule under a test** (decision 57). It ran on macOS arm64 with Zig
+  0.16.0, and not on Linux x86-64.
+  - `zig build test-protobuf` printed 161 of 161 tests passed, and `zig build
+    test-connect-colibri` 117 of 117. `zig build rest-check` passed its 18 cases.
+  - `tools/citations_check.sh` printed 71 citations of http.proto, and "88 tests that
+    docs/rest.md names exist". It failed for each of 7 wrong inputs in `docs/rest.md`: a test
+    name, a file, a case, and a request that do not exist, a test name cut short, a title, and
+    a field of `HttpRule`.
+  - `tools/fuzz_check.sh 50K` printed "no failure" for `protobuf` after 506,787 runs, and for
+    `connect_colibri` after 152,878.
+  - Mutations, 7, each `CAUGHT` by its new test or case. Each mutated file passed `zig
+    ast-check` first, and the output named the test or the case that failed.
+    - `protobuf`: a oneof keeps its first member, a JSON map's key is written empty, and a
+      Timestamp's JSON is refused.
+    - `connect_colibri`: a route drops the query beside the body "*", and the route of a PUT
+      rule takes POST. The first form of the second did not compile, since the rule of kind
+      "*" then made a second POST route on one pattern.
+    - `zig build rest-check`: the check of a body's name takes a JSON name, or a field path.
+  - One finding. Five forms had no test: a `put` rule served end to end, a body that names a
+    map or a well-known type, two members of one oneof in a query, and a query beside the body
+    "*". The check of a body's name refused a JSON name and a field path, but no case held
+    them.
 
 ### Work not done yet
 

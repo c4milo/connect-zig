@@ -74,6 +74,8 @@ pub const head_book = method("HeadBook", .unary, &.{.{ .method = "HEAD", .path =
 pub const drop_book = method("DropBook", .unary, &.{.{ .method = "DELETE", .path = book_path ++ ":drop" }});
 pub const lock_book = method("LockBook", .unary, &.{.{ .method = "LOCK", .path = book_path }});
 pub const peek_book = method("PeekBook", .unary, &.{.{ .method = "HEAD", .path = book_path ++ ":peek" }});
+/// A PUT rule, on a pattern of its own.
+pub const replace_cover = method("ReplaceCover", .unary, &.{.{ .method = "PUT", .path = "/v1/covers/{name}", .body = "book" }});
 
 pub const App = struct {
     cpu_features: platform.CpuFeatures = @import("../pull_test_support.zig").cpu_features,
@@ -151,6 +153,7 @@ pub const methods = .{
     .{ any_book, answer("AnyBook") },
     .{ head_book, answer("HeadBook") },
     .{ drop_book, answer("DropBook") },
+    .{ replace_cover, answer("ReplaceCover") },
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

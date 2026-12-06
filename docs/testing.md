@@ -60,6 +60,8 @@ pull request. The benchmarks run on each tag instead (decision 44), and
   body, in a query, or in a path, and passes when the answer holds the same message. 51 calls
   pass. `tools/rest_showcase/known_failing.txt` gives the reason of the other 2, and the check
   fails when one of them passes.
+- [rest.md](rest.md) lists each form that a `google.api.http` rule can take, what connect-zig
+  does with it, and its tests. `tools/citations_check.sh` requires each of those tests to exist.
 - `tools/package_check.sh` builds `examples/quickstart` against connect-zig as `zig fetch` keeps
   it, and calls it over TLS on h11, h2, and h3.
 - `tools/perf_check.sh` counts each benchmark operation's instructions under callgrind, and

@@ -61,7 +61,7 @@ pub const Buffers = struct {
     tokens: [tokens_len]u8 = undefined,
 };
 
-fn decode(comptime T: type, text: []const u8, body: []const u8, fields: []const FieldText, buffers: *Buffers) proto.JsonDecodeError!T {
+pub fn decode(comptime T: type, text: []const u8, body: []const u8, fields: []const FieldText, buffers: *Buffers) proto.JsonDecodeError!T {
     return support.decoder.decode(T, text, .{ .format = .rest, .rest = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
 }
 

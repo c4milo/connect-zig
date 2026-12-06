@@ -1112,12 +1112,19 @@ first. Cite an entry by number in code and commits ("decision 6").
       as it is in a variable of several segments. Two services whose rules share an HTTP method
       and a pattern, and differ by a verb alone, do not compile into one router.
     - Amended on 2026-12-05, from what the code and the differential check found. The owner
-      ruled on the same day on three of these points: the content type, the 405, and a second
-      reference.
+      ruled on the same day on four of these points: the content type, the 405, a second
+      reference, and a query beside the body "*".
       - A singular field takes one value. A value of the path or of the query replaces the
         body's value of the field. A request that names a field in the path and in the query,
         or twice in the query, gets `invalid_argument`. vanguard-go v0.6.0 refuses the same
         requests. Before: a path value won over a query value.
+      - Ruled, a query beside the body "*" (design §8 step 51). http.proto, "Rules for HTTP
+        mapping", gives such a rule no query parameter. A route takes one anyway, and its
+        value replaces the body's value of the field, as above. vanguard-go v0.6.0 does the
+        same, and grpc-gateway drops the query.
+      - Two members of one oneof in a query keep the last. Protobuf's conformance suite,
+        "OneofFieldDuplicate", requires the same of a JSON object, and connect-zig's JSON
+        reader does it.
       - A REST error holds its details when each type is a well-known type or a type of the
         program's `protobuf_any_types` (decision 21). Before: a well-known type alone.
       - Ruled, the content type. A request for a rule with a body states JSON's content type,

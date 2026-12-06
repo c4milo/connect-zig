@@ -1,0 +1,99 @@
+# What a `google.api.http` rule can say, and the test of each
+
+connect-zig serves a method's `google.api.http` rules as REST routes
+([decision 57](decisions.md)). The comments of
+[http.proto](specs/google/api/http.proto) define gRPC transcoding, and no conformance suite exists
+for it. This page lists each form that a rule can take, what connect-zig does with it, and the
+tests that prove it. `tools/citations_check.sh` requires each test here to exist, and each
+citation of http.proto to name a title of its comments or a field of `HttpRule`.
+
+A test is a test of a Zig file, a case of `build/rest_check.zig`, or a request of
+`tools/rest_differential/requests.txt`. A case of `zig build rest-check` is a rule that must not
+compile. The plugin writes each rule, and the routes check it at compile time.
+
+## The pattern
+
+| What the rule says | What connect-zig does | Tests |
+| --- | --- | --- |
+| `get`, `put`, `post`, `delete`, or `patch` (http.proto, HttpRule.pattern) | The plugin writes the HTTP method and the path. A route takes that method alone. | `src/protoc_gen/http_test.zig`: "each pattern of a rule is written with its HTTP method, its body and its response body"; `src/connect_colibri/rest/rest_test.zig`: "a GET fills a variable of several segments, and the call's context names REST"; `src/connect_colibri/rest/rest_test.zig`: "a PUT rule takes PUT, and a query beside a body `*` fills its field"; `src/connect_colibri/rest/rest_test.zig`: "a body fills its field, and a field of the path wins over the body's"; `tools/rest_differential/requests.txt`: "DELETE /v1/shelves/5/books/walden" |
+| `custom` with a kind such as HEAD or LOCK (http.proto, HttpRule.custom) | The kind is the HTTP method, a token of its own. | `src/connect_colibri/rest/rest_pattern.zig`: "a custom rule of kind `*` takes each HTTP method, and another kind is its own token"; `src/connect_colibri/rest/rest_test.zig`: "a custom rule of kind `*` takes each HTTP method, and another kind takes its own" |
+| `custom` with the kind `*` | The route takes GET, PUT, POST, DELETE, and PATCH. | The two tests above |
+| No pattern, an empty path, or an empty kind | The plugin fails the generation. | `src/protoc_gen/http_test.zig`: "a rule with no pattern, an empty path or method, or nested bindings fails the generation" |
+| A rule on a stream method | The plugin writes the rule, and no route serves it. | `src/protoc_gen/http_test.zig`: "the Routes list a REST route for each unary method with rules, after the other routes"; `src/connect_colibri/rest/rest_pattern.zig`: "a last `**` is the pattern's wildcard, each binding of a rule is a group, and a stream has none" |
+| A path that a rule of another HTTP method takes | 405, and `Allow` names the methods whose rules take the path. Else 404. | `src/connect_colibri/rest/rest_test.zig`: "a path that a rule of another method takes gets 405 with Allow, and 404 when none takes it"; `src/connect_colibri/rest/rest_allow.zig`: "an Allow value names each group that takes the path, and HEAD after GET" |
+| Two rules that match the same requests | They do not compile. | `build/rest_check.zig`: "rules_same"; `build/rest_check.zig`: "verbs_same" |
+
+## The path template
+
+| What the rule says | What connect-zig does | Tests |
+| --- | --- | --- |
+| Literals, `*`, `**`, and a verb (http.proto, "Path template syntax") | The template parses into its segments and its verb. | `src/connect/rest/rest_template.zig`: "the templates of http.proto's comments parse into segments and variables"; `src/connect/rest/rest_template.zig`: "a template holds `*`, `**`, a verb, and a variable of several segments"; `src/connect/rest/rest_fuzz_test.zig`: "fuzz: a template of the grammar parses into its structure, and any text parses or is refused" |
+| `{var}`, `{var=*}`, and `{var=a/*/b/*}` | A variable takes the text of its segments. | `src/connect_colibri/rest/rest_test.zig`: "a GET fills a variable of several segments, and the call's context names REST"; `src/connect_colibri/rest/rest_fields.zig`: "a variable's text joins what its segments matched, and the query's fields come first" |
+| `{var=**}` at the end, before a verb or not | A last `**` takes the rest of the path. | `src/connect_colibri/rest/rest_test.zig`: "a last `**` takes the rest of the path, and an additional binding is a route of its own" |
+| `**` before the last segment, a variable in a variable, or other text the grammar refuses | It does not compile. | `src/connect/rest/rest_template.zig`: "a text the grammar refuses is no template"; `build/rest_check.zig`: "template_malformed" |
+| One field in two variables | It does not compile. | `src/connect/rest/rest_template.zig`: "a template that names one field in two variables is no template"; `build/rest_check.zig`: "field_twice" |
+| More segments or variables than `connect.constants.limits` allows | It does not compile. | `src/connect/rest/rest_template.zig`: "a template past the limits is too long, and one at them parses"; `build/rest_check.zig`: "template_too_long" |
+| A verb after a variable, or after a literal | The verb picks a rule among those that share a pattern. | `src/connect_colibri/rest/rest_test.zig`: "a verb after a variable names one of the rules that share a pattern"; `src/connect_colibri/rest/rest_test.zig`: "a verb after a literal is a part of the pattern, and a query fills a field"; `src/connect_colibri/rest/rest.zig`: "a path's verb names the rule, and a path with another verb names the rule with none" |
+| A literal or a verb with a percent escape | It does not compile: colibri's router matches no path with one. | `build/rest_check.zig`: "literal_escaped"; `build/rest_check.zig`: "verb_escaped" |
+| A variable's field path, such as `{book.name}` | The path opens each message on its way. | `src/protobuf/rest/rest_decode_test.zig`: "a path of several names opens each message on its way once"; `src/connect_colibri/rest/rest_test.zig`: "a body fills its field, and a field of the path wins over the body's" |
+| A variable that names no field | It does not compile. | `build/rest_check.zig`: "variable_unknown" |
+| A variable whose path goes through a field that is no message | It does not compile. | `build/rest_check.zig`: "variable_not_message"; `src/protobuf/rest/rest_decode_test.zig`: "a path variable names a singular field that a text fills, under messages alone" |
+| A variable that names a repeated field or a map (http.proto, "Special notes") | It does not compile. | `build/rest_check.zig`: "variable_repeated" |
+| A variable that names a message, which no text fills | It does not compile. | `build/rest_check.zig`: "variable_no_text" |
+| An escape in a segment's value (http.proto, "Path template syntax") | Each segment is decoded by itself. | `src/connect_colibri/rest/rest_test.zig`: "a GET fills a variable of several segments, and the call's context names REST" |
+| "%2F" in a variable of several segments | colibri's router matches no segment that encodes "/", so the request gets 404. http.proto leaves "%2F" as it is. | `tools/rest_differential/requests.txt`: "GET /v1/shelves/1/books/a%2Fb" |
+
+## The body
+
+| What the rule says | What connect-zig does | Tests |
+| --- | --- | --- |
+| No body (http.proto, HttpRule.body) | The request has no body. The path and the query fill each field. A body is refused. | `src/protobuf/rest/rest_decode_test.zig`: "a body field's null, a body where the rule has none, and a name of no field"; `src/connect/rest/rest_test.zig`: "a REST message with no body is its fields alone"; `src/connect/rest/rest_test.zig`: "a rule with a body requires JSON's content type, and a rule with none requires no type" |
+| The body `*` | The body is the message. A field of the path wins over the body's. | `src/protobuf/rest/rest_decode_test.zig`: "the body is the message, and a field of the path or the query wins over the body's"; `src/connect/rest/rest_test.zig`: "a REST message is the whole body, and a field of the path wins over the body's" |
+| The body `*`, with a query (http.proto, "Rules for HTTP mapping") | The rule has no query parameter. A route takes one anyway, as vanguard-go does, and its value wins over the body's. | `src/connect_colibri/rest/rest_test.zig`: "a PUT rule takes PUT, and a query beside a body `*` fills its field"; `tools/rest_differential/requests.txt`: "POST /v1/shelves/1/books/cosmos:lend?reader=ana {}" |
+| A message field | The body is that field. The path and the query fill each other field, and the fields under it. | `src/protobuf/rest/rest_decode_test.zig`: "the body is one field of the message, with the fields under it in its record"; `src/connect/rest/rest_test.zig`: "a REST message is the body's field, with the fields of the path and the query" |
+| A scalar, a repeated field, or a oneof's member | The body is the field's JSON value: an array for a repeated field. | `src/protobuf/rest/rest_decode_test.zig`: "the body is one field of the message, with the fields under it in its record" |
+| A map | The body is a JSON object. | `src/protobuf/rest/rest_forms_test.zig`: "a body that names a map is a JSON object, and a field of the query fills another field" |
+| A well-known type | The body is that type's JSON, such as a string for a Timestamp. | `src/protobuf/rest/rest_forms_test.zig`: "a body that names a well-known type is that type's JSON" |
+| A field by its JSON name, a field under another, or no field | It does not compile, and the decode refuses it. | `build/rest_check.zig`: "body_json_name"; `build/rest_check.zig`: "body_field_path"; `build/rest_check.zig`: "body_unknown"; `src/protobuf/rest/rest_decode_test.zig`: "a body field's null, a body where the rule has none, and a name of no field" |
+| A body that is no JSON of the field, or a content type that is not JSON | `invalid_argument`, or 415. | `src/connect_colibri/rest/rest_test.zig`: "a request no decode reads gets invalid_argument, and its handler does not run"; `src/connect/rest/rest_test.zig`: "a rule with a body requires JSON's content type, and a rule with none requires no type" |
+
+## The query
+
+| What the request says | What connect-zig does | Tests |
+| --- | --- | --- |
+| A field of each scalar kind (http.proto, "Rules for HTTP mapping") | The text is the field's value. An enum is its name or its number. | `src/protobuf/rest/rest_decode_test.zig`: "a text of the path or the query fills a field of each scalar kind"; `src/protobuf/rest/rest_decode_test.zig`: "a text that is not its field's value is refused" |
+| A field by its .proto name or by its JSON name | Either names the field. | `src/protobuf/rest/rest_decode_test.zig`: "a field is named by its .proto name or by its JSON name" |
+| A repeated scalar, as `?a=1&a=2` | Each text is one element. | `src/protobuf/rest/rest_decode_test.zig`: "a repeated field takes one element from each text that names it" |
+| A field under a message, as `?a.b=c` | The texts under one message go into one record of it. | `src/protobuf/rest/rest_decode_test.zig`: "the fields that go through one message field are written as one record of it" |
+| A well-known type that JSON writes as one scalar | The text is that scalar. | `src/protobuf/rest/rest_decode_test.zig`: "a well-known type that JSON writes as one scalar takes that scalar's text" |
+| A repeated message, a map, a message, or a Value (http.proto, "Special notes") | Refused: no text fills it. | `src/protobuf/rest/rest_decode_test.zig`: "a text that names no field, or a field that no text fills, is refused" |
+| A name of no field | Refused. | `src/protobuf/rest/rest_decode_test.zig`: "a text that names no field, or a field that no text fills, is refused" |
+| A singular field twice, or in the path and in the query | `invalid_argument`. | `src/protobuf/rest/rest_decode_test.zig`: "a field that is not repeated takes one text, under either of its names"; `tools/rest_differential/requests.txt`: "GET /v1/shelves/1/books/dune?name=shelves/1/books/cosmos" |
+| Two members of one oneof | The last one stays, as in a JSON object. | `src/protobuf/rest/rest_forms_test.zig`: "a query that names two members of one oneof keeps the last, as a JSON object does" |
+| Escapes, "+", and pairs with no "=" | Each pair is decoded. A bad escape is refused. | `src/connect/rest/rest_query.zig`: "a query's parameters are fields, in order, percent-decoded"; `src/connect/rest/rest_query.zig`: "an empty pair is skipped, and a pair with no '=' has an empty value"; `src/connect/rest/rest_query.zig`: "a bad escape, a parameter too many and octets too many are refused"; `src/connect/rest/rest_fuzz_test.zig`: "fuzz: fields written as a query read back as the fields, and any query reads or is refused" |
+| A message as a JSON body and as a query | Both decode into one message. | `src/protobuf/rest/rest_fuzz_test.zig`: "fuzz: a message's JSON body and its query's texts decode into one message" |
+
+## The response body
+
+| What the rule says | What connect-zig does | Tests |
+| --- | --- | --- |
+| No `response_body` (http.proto, HttpRule.response_body) | The reply is the message's JSON. | `src/protobuf/rest/rest_encode_test.zig`: "a response with no response_body is the message in JSON"; `src/connect/rest/rest_test.zig`: "a REST reply is the message's JSON, or the JSON of the field response_body names" |
+| A scalar or a well-known type | The reply is its JSON, at its default too. | `src/protobuf/rest/rest_encode_test.zig`: "a response_body names a scalar field, which is written at its default too" |
+| A repeated field or a map | The reply is its array or its object, empty too. | `src/protobuf/rest/rest_encode_test.zig`: "a response_body names a repeated field or a map, which is written when it is empty too" |
+| A message field | The reply is its JSON, or `{}`. | `src/protobuf/rest/rest_encode_test.zig`: "a response_body names a message field, which is {} when it is absent"; `src/connect_colibri/rest/rest_test.zig`: "response_body names the one field the reply holds" |
+| A oneof's member | Its value when set, and its default otherwise. | `src/protobuf/rest/rest_encode_test.zig`: "a response_body names a oneof's member: its value when set, and its default otherwise" |
+| A field by its JSON name, or no field of the response | It does not compile, and the reply fails. | `build/rest_check.zig`: "response_body_json_name"; `build/rest_check.zig`: "response_body_unknown"; `src/protobuf/rest/rest_encode_test.zig`: "a response_body that names no field, or a buffer with no room, fails the encode"; `src/connect/rest/rest_test.zig`: "a response_body that names no field of the message fails the reply" |
+
+## Additional bindings
+
+| What the rule says | What connect-zig does | Tests |
+| --- | --- | --- |
+| Bindings one level deep (http.proto, HttpRule.additional_bindings) | Each binding is a route of its own, with its own body. | `src/protoc_gen/http_test.zig`: "a rule's additional bindings follow it, and a method with no option has no rules"; `src/connect_colibri/rest/rest_test.zig`: "a last `**` takes the rest of the path, and an additional binding is a route of its own" |
+| A binding with bindings of its own | The plugin fails the generation. | `src/protoc_gen/http_test.zig`: "a rule with no pattern, an empty path or method, or nested bindings fails the generation" |
+
+## What the option cannot say
+
+- `selector` (http.proto, HttpRule.selector) names a method in a service configuration. An option
+  sits on its method, so the plugin does not read it.
+- The message `Http`, with its `rules` and `fully_decode_reserved_expansion`, is a service
+  configuration. connect-zig reads no service configuration (decision 57).

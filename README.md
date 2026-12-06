@@ -270,7 +270,8 @@ The path fills the field `name`, and the answer is the message in JSON:
 [The guide](docs/guide.md#8-serve-rest) describes each part of a rule. Two checks hold the routes
 to other implementations: [vanguard-go](https://github.com/connectrpc/vanguard-go) answers the
 same requests, and Google's generated REST client calls the routes
-([tools/rest_showcase](tools/rest_showcase)).
+([tools/rest_showcase](tools/rest_showcase)). [docs/rest.md](docs/rest.md) lists each form that a
+rule can take, with its tests.
 
 ## Encode and decode messages
 

@@ -34,7 +34,10 @@ const cases = [_]Case{
     .{ .name = "variable_repeated", .message = "has the variable {tags}, which names a repeated field or a map (http.proto, \"Special notes\")" },
     .{ .name = "variable_no_text", .message = "has the variable {book}, which names a message that no text fills" },
     .{ .name = "body_unknown", .message = "has the body \"missing\", which names no field at the top of the request" },
+    .{ .name = "body_json_name", .message = "has the body \"volume\", which names no field at the top of the request" },
+    .{ .name = "body_field_path", .message = "has the body \"book.title\", which names no field at the top of the request" },
     .{ .name = "response_body_unknown", .message = "has the response_body \"missing\", which names no field at the top of the response" },
+    .{ .name = "response_body_json_name", .message = "has the response_body \"heading\", which names no field at the top of the response" },
     .{ .name = "handler_type", .message = "a unary method takes a function handler" },
 };
 

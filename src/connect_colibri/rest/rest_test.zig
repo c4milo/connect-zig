@@ -132,6 +132,15 @@ test "a body fills its field, and a field of the path wins over the body's" {
     try expect_reply(&fixture, .{ .method = "PATCH", .path = "/v1/shelves/1/books/2", .content_type = json, .body = "{\"name\":\"other\",\"title\":\"T\"}" }, "{\"name\":\"shelves/1/books/2\",\"title\":\"T\"}");
 }
 
+test "a PUT rule takes PUT, and a query beside a body `*` fills its field" {
+    var fixture: Fixture = .{};
+    // http.proto, HttpRule.put.
+    try expect_reply(&fixture, .{ .method = "PUT", .path = "/v1/covers/a", .content_type = json, .body = "{\"title\":\"T\"}" }, "{\"name\":\"a\",\"title\":\"T\"}");
+    // http.proto, "Rules for HTTP mapping": a rule whose body is "*" has no query parameter.
+    // A route takes one anyway, as vanguard-go does. Its value wins over the body's (decision 57).
+    try expect_reply(&fixture, .{ .method = "POST", .path = "/v1/shelves/1/books/2:archive", .query = "pageSize=3", .content_type = json, .body = "{\"pageSize\":1,\"book\":{\"pages\":4}}" }, "{\"name\":\"shelves/1/books/2\",\"title\":\"ArchiveBook\",\"pages\":7}");
+}
+
 test "response_body names the one field the reply holds" {
     var fixture: Fixture = .{};
     try expect_reply(&fixture, .{ .path = "/v1/shelves/1/books/2/title" }, "\"TitleOf\"");
