@@ -103,7 +103,9 @@ start() {
             DOTNET_PROCESSOR_COUNT=1 ${server_pin} "${dotnet}" "${aspnet_dll}" "${aspnet_port}" >"${log}" 2>&1 &
             ;;
         envoy)
-            GOMAXPROCS="${upstream_procs}" ${upstream_pin} "${go_server}" upstream "${upstream_port}" \
+            # One P: with six, the upstream's goroutines woke each other on other CPUs, and each
+            # call waited 2 ms in it while Envoy's core was 60% busy (decision 58 as amended).
+            GOMAXPROCS=1 ${upstream_pin} "${go_server}" upstream "${upstream_port}" \
                 >"${work}/upstream.log" 2>&1 &
             upstream_pid=$!
             wait_ready "${upstream_port}" "${upstream_pid}" || {

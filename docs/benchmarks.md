@@ -175,12 +175,20 @@ and the same five books:
   another.
 - Each round sends each call once to each server first, and requires status 200 and the same
   message as JSON. The times report and never gate.
-- The peak: h2load with `--h1` on 64 connections, for 10 s after 5 s of warm load. The chart
-  draws the median of three rounds.
+- Each server takes 15 s of saturated load of each call after it starts, before the check
+  measures it. ASP.NET Core serves about a quarter of its steady rate for its first 25 s, until
+  .NET's tiered JIT compiles its code again.
+- The peak: h2load with `--h1` on 64 connections, for 10 s after 5 s of warm load. The order of
+  the servers and the order of the calls turn by one each round. The chart draws the median of
+  three rounds.
+- The report flags a result that breaks a rule of the method: a peak whose core ran less than
+  90% of each second, a peak whose two halves differ by more than 10%, and a rate held above 1.05
+  times its peak.
 - The climb: oha sends each call at shares of the peak, 5 s a step, with its latency correction,
   until p99 passes 100 ms. The run's summary gives the highest rate that each server holds.
 - Each handler does almost no work. CreateBook answers the book that it names, and does not keep
   it. So a call costs the HTTP server, the router, and the transcoder.
-- Envoy runs on one core, and sends each call over gRPC to connect-go on cores of its own. Its
-  transcoder takes a `response_body` only for a field of type `google.api.HttpBody`, so Envoy
-  serves no list call.
+- Envoy runs on one core, and sends each call over gRPC to connect-go on cores of its own, with
+  one P (`GOMAXPROCS=1`). With six, the upstream's goroutines woke each other on other CPUs, and
+  Envoy's core waited for them. Its transcoder takes a `response_body` only for a field of type
+  `google.api.HttpBody`, so Envoy serves no list call.

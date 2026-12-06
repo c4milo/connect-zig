@@ -10,19 +10,22 @@
 #   tools/rest_bench_check.sh [quick] > report.md
 #
 # Each round starts each server again, in an order that turns by one each round, and sends each
-# call once: the check fails unless each answer is status 200 with the call's message. Then, for
-# each call:
+# call once: the check fails unless each answer is status 200 with the call's message. Then h2load
+# sends each call for 15 s as fast as the server answers, so that each server runs in its steady
+# state: ASP.NET Core served about 45,000 calls a second for 25 s, then about 185,000, as .NET's
+# tiered JIT compiled its code again (decision 58 as amended). Then, for each call, in an order
+# that turns by one each round:
 #
-# - the peak: h2load sends the call on 64 connections as fast as the server answers, for 5 s that
-#   warm the server, then for 10 s that count. .NET's JIT needs the 5 s: ASP.NET Core's peak rose
-#   by 20% over its first 20 s of load;
+# - the peak: h2load sends the call on 64 connections as fast as the server answers, for 5 s
+#   more, then for 10 s that count;
 # - the climb, after three rounds of peaks and the same warm load: oha sends the call at fixed
 #   rates, shares of the server's median peak, with its latency correction, 5 s a step, until a
 #   step fails (tools/rest_bench/rest_bench_step.py). oha asks for no coding: by default it asks
 #   for gzip, and connect-go then compresses each answer.
 #
-# The report (tools/rest_bench/rest_bench_report.py) gives the median of three rounds, with their
-# range. The times report and never gate. `quick` runs one round of short runs, to try the check.
+# The report (tools/rest_bench/rest_bench_report.py) gives the median of three rounds, with each
+# round, and flags a result that breaks a rule of the method (rest_bench_method.py). The times
+# report and never gate. `quick` runs one round of short runs, to try the check.
 #
 # It runs on Linux, where /proc gives a process's CPU time and peak memory. It needs h2load
 # (nghttp2-client), buf, go, python3 and curl; H2LOAD and BUF name the first two. It downloads
@@ -61,9 +64,9 @@ buf="${BUF:-buf}"
 servers="connect-zig vanguard-go grpc-gateway aspnet envoy"
 # 64 connections, each with one call in flight, as HTTP/1.1 allows.
 connections=64
-rounds=3 warm_seconds=5 peak_seconds=10 step_seconds=5
+rounds=3 settle_seconds=15 warm_seconds=5 peak_seconds=10 step_seconds=5
 if [ "${1:-}" = quick ]; then
-    rounds=1 warm_seconds=2 peak_seconds=3 step_seconds=2
+    rounds=1 settle_seconds=2 warm_seconds=2 peak_seconds=3 step_seconds=2
 elif [ -n "${1:-}" ]; then
     echo "rest_bench: no mode named $1" >&2
     exit 2
@@ -82,10 +85,9 @@ PLACEMENT
 if [ "${server_cpu}" != - ]; then
     server_pin="taskset -c ${server_cpu}" load_pin="taskset -c ${load_cpus}"
     upstream_pin="taskset -c ${upstream_cpus}" load_threads=2
-    upstream_procs="$(echo "${upstream_cpus}" | tr ',' '\n' | wc -l)"
     placement="each server on CPU ${server_cpu}, with ${core_threads} thread(s) a core; the load on CPUs ${load_cpus}; Envoy's upstream on CPUs ${upstream_cpus}"
 else
-    server_pin="" load_pin="" upstream_pin="" load_threads=1 upstream_procs=1
+    server_pin="" load_pin="" upstream_pin="" load_threads=1
     placement="no core pinned: the machine has fewer than 4 CPUs"
 fi
 
@@ -183,6 +185,7 @@ fi
 python3 tools/rest_bench/rest_bench_calls.py write "${work}"
 calls="$(python3 tools/rest_bench/rest_bench_calls.py names)"
 . tools/rest_bench/servers.sh
+. tools/rest_bench/rest_bench_order.sh
 : >"${work}/results"
 
 # Why server $1 serves no call $2, or nothing when it serves it.
@@ -197,14 +200,6 @@ skipped_of() {
     for call in ${calls}; do
         [ -z "$(skip_reason "$1" "${call}")" ] || printf '%s ' "${call}"
     done
-}
-
-# The servers in the order of round $1: turned by one each round, so a drift of the machine
-# does not fall on one server alone.
-servers_of_round() {
-    echo "${servers}" | awk -v turn="$(($1 - 1))" '{
-        for (i = 1; i <= NF; i++) printf "%s%s", $((i - 1 + turn) % NF + 1), (i < NF ? " " : "\n")
-    }'
 }
 
 # h2load's calls of one call to one server for $3 seconds, with its report on standard output,
@@ -254,7 +249,26 @@ peak_measure() {
     rate="$(awk '/^finished in/ { print $4 }' "${work}/load.txt")"
     upstream_ticks=-1
     [ -z "${up_before}" ] || upstream_ticks=$((up_after - up_before))
-    echo "peak $3 $1 $2 ${rate} ${answered} ${latency} $((after - before)) ${upstream_ticks} $(peak_kb "${server_pid}")"
+    # The calls that started in each half of the round, from the start of each call in
+    # microseconds since the epoch: a server that changes its speed during the round is not in
+    # its steady state.
+    halves="$(cut -f1 "${work}/calls.log" | sort -n | awk '
+        { at[NR] = $1 }
+        END {
+            middle = at[1] + (at[NR] - at[1]) / 2
+            for (i = 1; i <= NR; i++) if (at[i] < middle) first++
+            print first + 0, NR - first
+        }')"
+    echo "peak $3 $1 $2 ${rate} ${answered} ${latency} $((after - before)) ${upstream_ticks} $(peak_kb "${server_pid}") ${halves}"
+}
+
+# Saturated load of each call that server $1 serves, in the order of round $2, after it starts and
+# before the check measures it: .NET's tiered JIT compiles its code again about 30 s after its
+# process starts (decision 58 as amended).
+settle() {
+    for call in $(of_round "$2" "${calls}"); do
+        [ -n "$(skip_reason "$1" "${call}")" ] || peak_load "$1" "${call}" "${settle_seconds}" >"${work}/settle.txt"
+    done
 }
 
 # The climb of a server and a call in round $3: a line of the results for each step.
@@ -263,8 +277,8 @@ climb() {
     peak="$(python3 tools/rest_bench/rest_bench_report.py peak "${work}/results" "$1" "$2")"
     # A server with no peak of the call failed it, and the check fails already.
     [ -n "${peak}" ] || return 0
-    # The server started again for its climbs. The peak's warm load runs first, so that .NET's JIT
-    # compiles before the first step, as it does before the peak.
+    # The server started again for its climbs, and took its 15 s of each call (settle). The peak's
+    # warm load runs too, so that each step finds the server as the peak found it.
     peak_load "$1" "$2" "${warm_seconds}" >"${work}/warm.txt"
     sleep 1
     while rate="$(python3 tools/rest_bench/rest_bench_step.py next "${work}/results" "$3" "$1" "$2" "${peak}")" &&
@@ -298,7 +312,7 @@ climb() {
 status=0
 for part in peak climb; do
     for round in $(seq 1 "${rounds}"); do
-        for server in $(servers_of_round "${round}"); do
+        for server in $(of_round "${round}" "${servers}"); do
             echo "rest_bench: ${part}, round ${round}, ${server}" >&2
             start "${server}" || { stop; status=1; continue; }
             # shellcheck disable=SC2046 # one call's name a word
@@ -308,7 +322,8 @@ for part in peak climb; do
                 status=1
                 continue
             fi
-            for call in ${calls}; do
+            settle "${server}" "${round}"
+            for call in $(of_round "${round}" "${calls}"); do
                 reason="$(skip_reason "${server}" "${call}")"
                 if [ -n "${reason}" ]; then
                     [ "${part}.${round}" != peak.1 ] || echo "skip ${server} ${call} ${reason}" >>"${work}/results"

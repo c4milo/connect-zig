@@ -7,13 +7,16 @@
 
 The results hold a line for each peak: "peak", the round, the server, the call, the calls a
 second, the calls answered 2xx, p50 and p99 in microseconds, the server's CPU ticks, the
-upstream's CPU ticks or -1, and the server's peak memory in KiB. They hold a line for each step of
-a climb: "step", the round, the server, the call, the rate, then the fields of
+upstream's CPU ticks or -1, the server's peak memory in KiB, and the calls that started in each
+half of the round. They hold a line for each step of a climb: "step", the round, the server, the call, the rate, then the fields of
 tools/rest_bench/rest_bench_step.py's `measure`, and the server's CPU ticks. A line "skip", the
 server, the call, and a reason names a call that the server does not serve.
 
 `peak` prints the median of a server's peaks of a call, in calls a second, or nothing with none.
-`report` prints a table for each call, and the ratio of connect-zig's peak to each other server's.
+`report` prints connect-zig's ratio over each other server's peak, a table for each call, and each
+result that breaks a rule of the method (tools/rest_bench/rest_bench_method.py). A ratio is the
+median of the ratios of the rounds: the servers of one round ran close in time, so a change of the
+machine falls on both peaks of a ratio.
 """
 
 import pathlib
@@ -23,6 +26,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "fullstack"))
 
 import machine
+import rest_bench_method
 
 microseconds = 1_000_000
 milliseconds = 1000
@@ -49,6 +53,7 @@ def read(path):
                         "ticks": int(fields[8]),
                         "upstream": int(fields[9]),
                         "memory": int(fields[10]) / kib,
+                        "halves": tuple(int(field) for field in fields[11:13]) if len(fields) > 12 else None,
                     }
                 )
             elif fields[0] == "step":
@@ -113,8 +118,7 @@ def held_summary(steps):
         return None
     middle = statistics.median_low(best["per_second"] for best, _ in results)
     best, mark = next((best, mark) for best, mark in results if best["per_second"] == middle)
-    rates = [best["per_second"] for best, _ in results]
-    return {"best": best, "mark": mark, "low": min(rates), "high": max(rates)}
+    return {"best": best, "mark": mark, "rates": [best["per_second"] for best, _ in results]}
 
 
 def held_text(steps):
@@ -123,19 +127,18 @@ def held_text(steps):
     summary = held_summary(steps)
     if summary is not None:
         best = summary["best"]
-        rate = spread(best["per_second"], summary["low"], summary["high"])
-        return f"{summary['mark']}{rate}, p99 {best['p99']:.1f} ms"
+        return f"{summary['mark']}{rounds_text(best['per_second'], summary['rates'])}, p99 {best['p99']:.1f} ms"
     if not steps:
         return "no step"
     lowest = min(steps, key=lambda step: step["rate"])
     return f"none: {lowest['rate']:,.0f} a second ended as {lowest['verdict']}"
 
 
-def spread(value, low, high):
-    """A median with its range, when the rounds differ."""
-    if low == high:
-        return f"{value:,.0f}"
-    return f"{value:,.0f} ({low:,.0f} to {high:,.0f})"
+def rounds_text(middle, values):
+    """A median, then the value of each round from the least, when the rounds differ."""
+    if min(values) == max(values):
+        return f"{middle:,.0f}"
+    return f"{middle:,.0f} (" + " / ".join(f"{value:,.0f}" for value in sorted(values)) + ")"
 
 
 def row(server, peaks, steps, ticks):
@@ -151,7 +154,7 @@ def row(server, peaks, steps, ticks):
         cpu_text += f", and {upstream:.1f} µs on the upstream"
     memory = max(each["memory"] for each in peaks)
     return (
-        f"| {server} | {spread(peak['rate'], min(rates), max(rates))} | {peak['p50']:.2f} / {peak['p99']:.2f} ms "
+        f"| {server} | {rounds_text(peak['rate'], rates)} | {peak['p50']:.2f} / {peak['p99']:.2f} ms "
         f"| {cpu_text} | {held_text(steps)} | {memory:.1f} MiB |"
     )
 
@@ -172,23 +175,76 @@ def calls_of(peaks):
     return found
 
 
+def by_round(rows):
+    """The calls a second of each round."""
+    return {row["round"]: row["rate"] for row in rows}
+
+
+def ratio_text(values):
+    """The median of the ratios of the rounds, with their range when they differ, or "none"."""
+    if not values:
+        return "none"
+    middle = statistics.median(values)
+    if min(values) == max(values):
+        return f"{middle:.2f}x"
+    return f"{middle:.2f}x ({min(values):.2f}x to {max(values):.2f}x)"
+
+
+def next_fastest(peaks, servers, call, skipped):
+    """The other server with the greatest median peak of a call, and connect-zig's ratio over the
+    fastest other server of each round. (None, []) when no other server serves the call."""
+    ours = by_round(of(peaks, reference, call))
+    others = {
+        server: by_round(of(peaks, server, call))
+        for server in servers
+        if server != reference and (server, call) not in skipped and of(peaks, server, call)
+    }
+    if not others:
+        return None, []
+    name = max(others, key=lambda server: median_peak(of(peaks, server, call))["rate"])
+    values = []
+    for number in sorted(ours):
+        theirs = [rates[number] for rates in others.values() if number in rates]
+        if theirs:
+            values.append(ours[number] / max(theirs))
+    return name, values
+
+
+def ratio_cell(peaks, server, call, skipped):
+    """connect-zig's ratio over one server's peak of a call."""
+    if (server, call) in skipped:
+        return "not served"
+    ours, theirs = by_round(of(peaks, reference, call)), by_round(of(peaks, server, call))
+    return ratio_text([ours[number] / theirs[number] for number in sorted(ours) if number in theirs])
+
+
 def ratios(peaks, servers, calls, skipped):
-    """The ratio of connect-zig's median peak to each other server's, by call."""
-    lines = ["| Call | " + " | ".join(server for server in servers if server != reference) + " |"]
-    lines.append("|---" * len(servers) + "|")
+    """connect-zig's ratio over the next fastest server, and over each other server, by call."""
+    others = [server for server in servers if server != reference]
+    lines = ["| Call | Next fastest | " + " | ".join(others) + " |", "|---" * (len(others) + 2) + "|"]
     for call in calls:
-        ours = median_peak(of(peaks, reference, call))
-        cells = []
-        for server in servers:
-            if server == reference:
-                continue
-            theirs = median_peak(of(peaks, server, call))
-            if (server, call) in skipped:
-                cells.append("not served")
-            else:
-                cells.append(f"{ours['rate'] / theirs['rate']:.2f}x" if ours and theirs else "none")
+        name, values = next_fastest(peaks, servers, call, skipped)
+        cells = [f"{name}, {ratio_text(values)}" if values else "none"]
+        cells += [ratio_cell(peaks, server, call, skipped) for server in others]
         lines.append(f"| {call} | " + " | ".join(cells) + " |")
     return lines
+
+
+def flag_lines(peaks, steps, calls, skipped, numbers):
+    """Each result that breaks a rule of the method, a line each, or a line that says none does.
+    `numbers` holds the CPU ticks a second and the seconds of a peak's round."""
+    ticks, seconds = numbers
+    lines = []
+    for call in calls:
+        for server in servers_of(peaks):
+            if (server, call) in skipped or not of(peaks, server, call):
+                continue
+            summary = held_summary(of(steps, server, call))
+            held_rate = summary["best"]["per_second"] if summary else None
+            median_rate = median_peak(of(peaks, server, call))["rate"]
+            for text in rest_bench_method.flags(of(peaks, server, call), held_rate, median_rate, ticks, seconds):
+                lines.append(f"- {server} {call}: {text}.")
+    return lines or ["No result breaks a rule of the method."]
 
 
 def report(path, ticks, arguments):
@@ -207,11 +263,11 @@ def report(path, ticks, arguments):
             "fails past p99 100 ms."
         ),
         (
-            f"- Each cell gives the median of {rounds} round(s), with the range when the rounds differ. "
-            "A rate held marked ≥ is a floor: no step above it failed on the server."
+            f"- Each cell gives the median of {rounds} round(s), then each round from the least when the "
+            "rounds differ. A rate held marked ≥ is a floor: no step above it failed on the server."
         ),
         "",
-        "connect-zig's peak over each other server's:",
+        "connect-zig's peak over each other server's: the median of the ratios of the rounds, then their range.",
         "",
         *ratios(peaks, servers, calls, skipped),
     ]
@@ -231,6 +287,8 @@ def report(path, ticks, arguments):
                 lines.append(f"| {server} | not served: {skipped[(server, call)]} | | | | |")
             else:
                 lines.append(row(server, of(peaks, server, call), of(steps, server, call), ticks))
+    lines += ["", "### Checks of the method", ""]
+    lines += flag_lines(peaks, steps, calls, skipped, (ticks, int(peak_seconds)))
     return "\n".join(lines)
 
 

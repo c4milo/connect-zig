@@ -47,8 +47,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # A full-stack check climbs one server after another: the compression checks run 12 climbs,
     # about 45 minutes, and the margin keeps a slow runner from ending one. The REST benchmark
-    # runs 15 peaks and 15 climbs in each of three rounds, about an hour.
-    timeout-minutes: ${{ (startsWith(matrix.check, 'fullstack') || matrix.check == 'rest-bench') && 90 || 60 }}
+    # runs 15 peaks and 15 climbs in each of three rounds, each server after 45 s of load. Its
+    # whole run took 64 minutes on a Mac (design §8 step 54), and CI builds its servers first.
+    timeout-minutes: ${{ matrix.check == 'rest-bench' && 120 || startsWith(matrix.check, 'fullstack') && 90 || 60 }}
     strategy:
       fail-fast: false
       # tools/ci.sh names each job's check and runner, the arm64 ones included.

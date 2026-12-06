@@ -3222,6 +3222,48 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Two findings. Three of the mutations above were `NOT CAUGHT` first, and each has its test
     now. No test required each check of `--list` to have its case in `check()`; one does now.
 
+- **Step 54, the REST benchmark in each server's steady state** (decision 58 as amended). It
+  ran in an ubuntu:26.04 container under OrbStack on macOS arm64, with Zig 0.16.0. Other work
+  shared the Mac, so its times are no measure.
+  - The whole run, three rounds, exited 0 after 64 minutes. It gave these median peaks, in calls
+    a second:
+
+    | Call | connect-zig | vanguard-go | grpc-gateway | ASP.NET Core | Envoy |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | get | 271,542 | 91,364 | 84,278 | 163,712 | 25,019 |
+    | list | 277,507 | 65,152 | 70,939 | 151,147 | not served |
+    | create | 189,185 | 72,938 | 51,643 | 145,087 | 21,136 |
+
+  - After its 45 s of load, ASP.NET Core served 1.6 to 4.1 times its peaks of step 52. So it is
+    the next fastest server of each call. connect-zig's median ratios over it are 1.48 for get,
+    1.76 for list, and 1.29 for create. ASP.NET Core's CPU a call is 5.5 to 6.9 µs, and
+    connect-zig's 3.6 to 5.0 µs.
+  - With one P in its upstream, Envoy's get rose from 15,099 to 25,019 calls a second.
+  - The report flagged 17 results: 1 of round 1, 11 of round 2, and 5 of round 3. In each, the
+    server's core ran less than 90% of the peak, or its calls changed by more than 10% between
+    the halves. The mutation tests of this step ran on the Mac during round 2. So the check of
+    this step, a report with no flag, waits for a run in CI.
+  - `quick` exited 0 after 8 minutes, with the order of each round from
+    `tools/rest_bench/rest_bench_order.sh`. Its 2 s of each call left ASP.NET Core cold, and the
+    report flagged its three calls again.
+  - With step 55, `tools/scripts_test.sh` ran 289 tests of 33 files and skipped 2. ruff 0.17.6
+    and ShellCheck 0.11.0 found nothing, and `tools/complexity_check.sh` found each function at
+    15 or less. On this Mac, `charts_release_test.py` waits for the commit signer, and
+    `fuzz_check_test.py` fails one test with no change in the tree.
+  - CI gives `rest-bench` 120 minutes, since the whole run took 64 minutes and CI builds the
+    servers first. actionlint 1.7.12 found nothing in the workflow.
+  - Mutations, 19, each `CAUGHT`:
+    - The Python scripts, 14, each by its unit test: each rule of the method off; the change of
+      the halves and the busy share misread; the ratio over the slowest server, of the medians,
+      or of rounds not paired; the next fastest misnamed; no range of a ratio; no rounds in a
+      cell; the halves not read; no flag listed; and no rate held under the rules.
+    - The order of a round, 4, by `rest_bench_order_test.py`: no turn, a turn of two, no wrap,
+      and round 1 turned.
+    - The whole script, 1: `quick`, with 2 s of each call, flagged ASP.NET Core's three calls.
+  - Two findings. No test checked that the report reads the halves of a peak; one does now. No
+    test held the order of a round, since the main script held it.
+    `tools/rest_bench/rest_bench_order.sh` holds it now, with its test.
+
 ### Work not done yet
 
 - For REST (decision 57): a client; a route for a stream method's rule; the body of a

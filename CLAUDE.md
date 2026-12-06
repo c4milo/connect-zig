@@ -381,11 +381,12 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   ASP.NET Core's gRPC JSON transcoding, `tools/rest_bench/aspnet`; and Envoy's
   `grpc_json_transcoder`, whose upstream runs on cores of its own. It fails when a server answers
   a call with another status or message. h2load gives each server's peak, and oha climbs at shares
-  of it until p99 passes 100 ms, in three rounds. `quick` runs one round of short runs. It runs on
-  Linux and needs h2load, buf, go, python3, and curl. It downloads Envoy v1.40.2, oha v1.17.0, and
-  the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`, `OHA`, and `DOTNET` name them.
-  `tools/ci.sh` runs it on each tag as `rest-bench`, and `tools/rest_chart.py` draws its chart for
-  `docs/benchmarks.md` and the README.
+  of it until p99 passes 100 ms, in three rounds. Each server first takes 15 s of each call, and
+  the report flags a result that breaks a rule of the method. `quick` runs one round of short
+  runs. It runs on Linux and needs h2load, buf, go, python3, and curl. It downloads Envoy v1.40.2,
+  oha v1.17.0, and the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`, `OHA`, and
+  `DOTNET` name them. `tools/ci.sh` runs it on each tag as `rest-bench`, and `tools/rest_chart.py`
+  draws its chart for `docs/benchmarks.md` and the README.
 - Performance: `tools/perf_check.sh` counts each benchmark operation's instructions under
   callgrind against `bench/instructions.txt` and fails past 2%; `--write` records a new baseline,
   which the commit that pays for it explains. It needs valgrind.
@@ -398,7 +399,7 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `fullstack-compression`, `validate-compare`, and `rest-bench` run a second time on an arm64
   runner: `test` because an aarch64 Linux link can fail where x86-64's passes, `validate-compare`
   for its hardware counters, which GitHub's x86-64 runners do not expose, and the others for the
-  arm64 charts. A `fullstack` check and `rest-bench` have 90 minutes, and every other check 60.
+  arm64 charts. A `fullstack` check has 90 minutes, `rest-bench` 120, and every other check 60.
   The benchmarks draw the charts of `docs/benchmarks.md` and the README into `ci-charts/`, which
   CI keeps with the run as `charts-<check>-<arch>`. On a tag, once every benchmark passed, the
   job `charts` attaches each chart to the tag's GitHub release and writes them to the branch
