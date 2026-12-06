@@ -33,6 +33,10 @@ change the public API, and the entry marks each change that does.
   [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder. It requires
   the same status and the same JSON. A list names each request whose answers differ on purpose,
   with its reason.
+- `tools/rest_showcase_check.sh` calls the `Compliance` service of
+  [gapic-showcase](https://github.com/googleapis/gapic-showcase) on connect-zig with Google's
+  generated Go REST client. It runs the 53 calls of Google's compliance suite over h11, h2, and
+  h3. 51 pass, and a list gives the reason of the other 2.
 
 ### Changed
 

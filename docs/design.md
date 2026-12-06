@@ -502,13 +502,14 @@ Each step names the check that proves it. A step is done when its check passes i
     body, in a query, or in a path, with each scalar kind, an enum, a nested message, and
     optional fields. The server answers each request with the message it read. The check
     requires that message to equal the one the client sent, as Google's own check of a
-    generator does. It runs the suite over h11 and over h2. A call that fails on purpose is in
+    generator does. It runs the suite over h11, over h2, and over h3 with quic-go's transport,
+    since Go's standard client holds no HTTP/3. A call that fails on purpose is in
     `tools/rest_showcase/known_failing.txt` with its reason, and the check fails when such a
     call passes. The server is `showcase-server`, of `tools/rest_showcase`, which `zig build
     run-showcase-server -- [port]` starts. Its schema is a copy of gapic-showcase's
     `compliance.proto`, and `tools/generate_check.sh` holds its generated code.
     `tools/ci.sh` runs the check as `rest-showcase`. No public name. Check: the script itself,
-    which needs go.
+    which needs go, and the tests of `tools/rest_showcase/client`, which the script runs first.
 
 ### Step records
 
@@ -2938,6 +2939,38 @@ ran on Linux x86-64 with Zig 0.16.0.
       field in a comment, and a title in a string of the library and of the build.
     - ruff 0.17.6's lint and format check, ShellCheck 0.11.0, complexipy, and gocognit passed
       over the new Python, shell, and Go files.
+
+- **Step 48, Google's REST client** (decision 57). It ran on macOS arm64 with Zig 0.16.0, buf
+  1.75.0, and go 1.27.4, and not on Linux x86-64. CI runs the check on Linux.
+  - `tools/rest_showcase_check.sh` printed "53 calls: 51 passed, 2 listed, 0 failed" for each
+    of h11, h2, and h3, with gapic-showcase v0.45.0 and quic-go v0.66.0. A first run with an
+    empty list failed the same 2 calls and no other.
+  - The baseline is Google's client against Google's own showcase server v0.45.0. It passed
+    52 of the 53 calls. "Binding testing additional binding" failed there too, with 400.
+  - `go test` of `tools/rest_showcase/client` ran 12 tests. One runs each of the suite's 8
+    methods against a local server over each HTTP version, and reads the version of each
+    request. Mutations of the client, 29, each `CAUGHT`. Each mutant compiles, so no result
+    is a compile error.
+  - The whole check failed for each of 6 changes made on purpose. Four change the list: a
+    reason removed, a call added that passes, another status, and a call that the suite does
+    not hold. Two change the server: an answer with an empty request, and an answer with
+    another name. They ran with the client over the three versions.
+  - The whole check failed for each of 11 mutations of connect-zig: 5 of the REST decode, 4 of
+    the path's variables, one of a query's "+", and one of the body `*`. They ran with the
+    client over h11 and h2. The h3 run adds calls and removes none, so each result holds.
+  - Two mutations of connect-zig passed the whole check. Each has a reason, and a unit test
+    catches each:
+    - A text that starts with "-" is read as an enum's name. The suite sends no enum as a
+      negative number. `zig build test-protobuf` catches the mutation (step 44).
+    - A REST decode with no storage reads each body as the whole message. The server decodes
+      into storage, so it does not run that path. `zig build test-connect` catches the
+      mutation (step 45), and the same mutation of the storage path failed the whole check.
+  - One finding. colibri sends one ALTSVC frame on each h2 connection (RFC 7838 §4). Go's
+    HTTP/2 transport logs each frame of a type it does not handle. The client drops the
+    standard log, so the check's output holds the calls alone.
+  - `tools/generate_check.sh` printed "matches buf generate" for `tools/rest_showcase/gen`.
+    `zig build lint` passed with the server, and gocognit and ShellCheck passed over the
+    client and the script.
 
 ### Work not done yet
 

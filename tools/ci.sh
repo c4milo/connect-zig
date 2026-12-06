@@ -13,7 +13,7 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers rest-differential coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
+checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers rest-differential rest-showcase coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
@@ -214,6 +214,9 @@ check() {
         # The REST example's requests on connect-zig and on vanguard-go, connectrpc's transcoder:
         # each status and each JSON body (decision 57).
         rest-differential) tools/rest_differential_check.sh ;;
+        # gapic-showcase's compliance suite, with Google's generated Go REST client against
+        # the Compliance service on connect-zig (decision 57).
+        rest-showcase) tools/rest_showcase_check.sh ;;
         coverage) tools/coverage_check.sh ;;
         # Each module's share of lines that its tests run, under kcov: the README's badge takes the
         # total from this report.

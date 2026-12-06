@@ -5,6 +5,8 @@
 //!   against, and `zig build run-interop-server -- [port]` starts;
 //! - `interop-client`, connect-zig's client against the servers of interop/, which
 //!   `tools/interop_servers_check.sh` runs;
+//! - `showcase-server`, which `tools/rest_showcase_check.sh` calls with Google's Go REST client,
+//!   and `zig build run-showcase-server -- [port]` starts;
 //! - `zig build test-generated`, which compiles the generated code and runs its round trips;
 //! - `zig build test-generated-fuzz`, the fuzz properties of the generated code and of its rules.
 //!
@@ -39,6 +41,7 @@ pub fn add(b: *std.Build, graph: Graph) *std.Build.Step {
     if (graph.oidc == null) return step;
     const test_identity = b.createModule(.{ .root_source_file = b.path("examples/harness/tls/identity.zig"), .target = graph.target, .optimize = graph.optimize });
     add_interop_server(b, graph, schemas, test_identity);
+    add_showcase_server(b, graph, test_identity);
     step.dependOn(add_interop_client(b, graph, schemas));
     return step;
 }
@@ -135,6 +138,32 @@ fn add_interop_server(b: *std.Build, graph: Graph, schemas: Schemas, test_identi
     const serve = b.addRunArtifact(exe);
     if (b.args) |args| serve.addArgs(args);
     b.step("run-interop-server", "Serve interop.v1 on a TCP socket: zig build run-interop-server -- [port]").dependOn(&serve.step);
+}
+
+/// The server of the REST showcase check (design §8 step 48): gapic-showcase's Compliance service,
+/// from the generated code of tools/rest_showcase/gen.
+fn add_showcase_server(b: *std.Build, graph: Graph, test_identity: *std.Build.Module) void {
+    const exe = b.addExecutable(.{
+        .name = "showcase-server",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/rest_showcase/main.zig"),
+            .target = graph.target,
+            .optimize = graph.optimize,
+            .imports = &.{
+                // stdx's type of CPU features, which the server's context holds.
+                .{ .name = "stdx", .module = graph.stdx },
+                .{ .name = "connect", .module = graph.connect },
+                .{ .name = "connect_colibri", .module = graph.connect_colibri },
+                .{ .name = "colibri", .module = graph.colibri.module("colibri") },
+                .{ .name = "test_identity", .module = test_identity },
+                .{ .name = "showcase", .module = generated(b, graph, "tools/rest_showcase/gen/google/showcase/v1beta1/compliance.pb.zig", &.{}) },
+            },
+        }),
+    });
+    b.installArtifact(exe);
+    const serve = b.addRunArtifact(exe);
+    if (b.args) |args| serve.addArgs(args);
+    b.step("run-showcase-server", "Serve gapic-showcase's Compliance service on a TCP socket: zig build run-showcase-server -- [port]").dependOn(&serve.step);
 }
 
 /// `zig build interop-client` installs connect-zig's client against the servers of interop/, which

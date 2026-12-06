@@ -1,0 +1,6 @@
+# The schema of the REST showcase check: gapic-showcase's compliance.proto, one buf module
+# (decision 41). Its rules are options of Google's google/api/annotations.proto, which buf fetches
+# from the Buf Schema Registry. buf.lock pins the commit that examples/rest pins.
+version: v2
+deps:
+  - buf.build/googleapis/googleapis

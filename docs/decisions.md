@@ -1133,7 +1133,20 @@ first. Cite an entry by number in code and commits ("decision 6").
       - Ruled, a second reference. Step 48 serves the `Compliance` service of gapic-showcase,
         and Google's generated Go REST client calls it (design §8 step 48). The server answers
         each request with the message it read, and the check compares that message with the
-        one the client sent.
+        one the client sent. The suite runs over h11, over h2, and over h3. The owner ruled
+        the h3 run on the same day: Go's standard client holds no HTTP/3, so Google's client
+        takes the transport of quic-go. 51 of the suite's 53 calls pass over each version. Two
+        fail on purpose, and `tools/rest_showcase/known_failing.txt` lists them:
+        - One request holds a "/" in the value of a variable of one segment, and Google's Go
+          client writes the "/" as it is. http.proto, "Path template syntax", gives such a
+          variable one segment, so no rule takes the path. Google's showcase server matches
+          each variable with a pattern that takes a "/".
+        - Google's Go client writes the path of a method's first rule alone. One request fits
+          the second rule and not the first, so no rule takes its path. Google's showcase
+          server refuses that call too.
+      - A handler does not learn which rule took its request. So the server of step 48 leaves
+        the `binding_uri` of its answer empty, and does not compare a request's
+        `intended_binding_uri` with the rule. Google's showcase server does both.
       - The reference server changes two settings of vanguard-go's JSON codec, so that it
         follows proto3 JSON as connect-zig does. It leaves out a field that holds its default
         value. It refuses a member of a body that the message does not name (decision 38).

@@ -176,6 +176,15 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   answers differ on purpose has a line `differs: <reason>` before it, and fails when its
   answers are the same. A line `body differs: <reason>` also requires the same status. It is
   the check `rest-differential` of `tools/ci.sh`, and needs buf, go, and python3.
+- REST showcase: `tools/rest_showcase_check.sh` starts `showcase-server`, the `Compliance`
+  service of gapic-showcase v0.45.0 on connect-zig, which `zig build run-showcase-server --
+  [port]` starts too. `tools/rest_showcase/client` runs the 53 calls of gapic-showcase's
+  compliance suite through Google's generated Go REST client, over h11, h2, and h3 with
+  quic-go's transport, and requires each answer to hold the request it sent (decision 57). A
+  call that fails on purpose is in
+  `tools/rest_showcase/known_failing.txt` with its status and its reason, and fails the check
+  when it passes. The script runs the client's `go test` first. It is the check
+  `rest-showcase` of `tools/ci.sh`, and needs go.
 - Benchmark: `zig build bench` times binary and JSON encode and decode, then, in a program of
   its own (`bench/call_main.zig`), a routed unary call of the small and the medium message in
   Connect and in gRPC, the small one also in tables of 16 and 256 routes, ReleaseFast;

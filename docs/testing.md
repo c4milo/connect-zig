@@ -52,6 +52,14 @@ pull request. The benchmarks run on each tag instead (decision 44), and
   gives a reason for each of the other 12, and the check fails when such a request gets the same
   answers. For 5 of the 12 the bodies alone differ, and the check requires the same status. No
   official conformance suite exists for gRPC transcoding.
+- `tools/rest_showcase_check.sh` calls connect-zig with a REST client that Google wrote
+  ([decision 57](decisions.md)). It serves the `Compliance` service of
+  [gapic-showcase](https://github.com/googleapis/gapic-showcase) v0.45.0, the API that each of
+  Google's client generators proves its code against. Google's generated Go client runs the 53
+  calls of gapic-showcase's compliance suite, over h11, h2, and h3. A call sends a message in a
+  body, in a query, or in a path, and passes when the answer holds the same message. 51 calls
+  pass. `tools/rest_showcase/known_failing.txt` gives the reason of the other 2, and the check
+  fails when one of them passes.
 - `tools/package_check.sh` builds `examples/quickstart` against connect-zig as `zig fetch` keeps
   it, and calls it over TLS on h11, h2, and h3.
 - `tools/perf_check.sh` counts each benchmark operation's instructions under callgrind, and
@@ -87,6 +95,7 @@ tools/package_check.sh    # a project that fetches connect-zig builds against it
 tools/generate_check.sh   # buf generate still writes each gen/
 tools/interop_check.sh    # buf curl, curl and OpenTelemetry's SDK against the example server
 tools/rest_differential_check.sh  # the REST example's requests on connect-zig and on vanguard-go
+tools/rest_showcase_check.sh      # Google's compliance suite, with Google's Go REST client
 tools/coverage_check.sh   # every protobuf type against Go's runtime
 tools/conformance_check.sh  # the connectrpc conformance suite against the server and client
 tools/protovalidate_conformance_check.sh  # protovalidate's conformance harness
