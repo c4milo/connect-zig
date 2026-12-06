@@ -3263,6 +3263,25 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Two findings. No test checked that the report reads the halves of a peak; one does now. No
     test held the order of a round, since the main script held it.
     `tools/rest_bench/rest_bench_order.sh` holds it now, with its test.
+  - CI ran the whole check twice on commit 0f45050, three rounds each time: run 364 on main, and
+    run 365 on the tag v0.10.0. Each cell gives connect-zig's median ratio over the next fastest
+    server, then that server:
+
+    | Run | Machine | get | list | create | Flags |
+    | --- | --- | --- | --- | --- | ---: |
+    | 364 | AMD EPYC 9V45, 2 threads a core | 1.66, ASP.NET Core | 1.77, ASP.NET Core | 1.63, ASP.NET Core | 3 |
+    | 364 | Neoverse-N2, 1 thread a core | 3.06, vanguard-go | 3.79, grpc-gateway | 3.47, vanguard-go | 7 |
+    | 365 | AMD EPYC 9V45, 2 threads a core | 1.70, ASP.NET Core | 1.73, ASP.NET Core | 1.63, ASP.NET Core | 1 |
+    | 365 | Neoverse-N2, 1 thread a core | 3.44, vanguard-go | 3.75, ASP.NET Core | 3.27, ASP.NET Core | 8 |
+
+  - Each flag of the two runs is of one rule: the server held a rate above 1.05 times its peak.
+    No flag is of the busy share or of the halves, so the 45 s of load did their work. The Go
+    servers have the fault too, and Go does not compile its code again under load. So a warm-up
+    is not its cause. h2load keeps 64 calls in flight, and oha sends at fixed rates.
+  - So the check of this step, a report with no flag, failed in CI. The owner ruled on 2026-12-06
+    to release v0.10.0 with each flag marked †, and to find the cause after it.
+  - On the Neoverse-N2, connect-zig served 87% to 98% of its peaks on the EPYC, and each other
+    server 42% to 64%. The cause is not known.
 
 - **Step 55, the REST chart of each round** (decision 58 as amended). It ran on macOS arm64
   with Zig 0.16.0.
@@ -3290,6 +3309,12 @@ ran on Linux x86-64 with Zig 0.16.0.
   Oxidizer project, writes a tonic service's REST routes at build time, and its JSON with pbjson.
   The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own. tonic-rest
   0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
+- The cause of step 54's flags in CI: each server held a rate above its peak with h2load, on
+  both machines. Step 56 looks for it, beside the Rust server above.
+- Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
+  Neoverse-N2, while connect-zig serves about 90% (step 54).
+- The REST chart prints each ratio with one decimal. When the two ends of a range round to the
+  same value, the label reads "(1.6 to 1.6)", as v0.10.0's chart of x86-64 does.
 - For REST (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and

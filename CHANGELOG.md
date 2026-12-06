@@ -67,7 +67,8 @@ exhaustive `switch` on one of them needs a new case.
 
 ### Not in REST yet
 
-- No client writes a REST request.
+- connect-zig's client calls a method over Connect, gRPC, or gRPC-Web only. It cannot call a
+  method over REST yet. Any HTTP client can call a connect-zig server's REST routes.
 - A stream method's rule gets no route, and `google.api.HttpBody` is a message like any other.
 - A path with `%2F` in a segment matches no route, and a last `**` takes one segment or more.
   colibri's router sets both limits.
