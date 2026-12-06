@@ -39,6 +39,9 @@ change the public API, and the entry marks each change that does.
   [gapic-showcase](https://github.com/googleapis/gapic-showcase) on connect-zig with Google's
   generated Go REST client. It runs the 53 calls of Google's compliance suite over h11, h2, and
   h3. 51 pass, and a list gives the reason of the other 2.
+- `tools/fuzz_check.sh` fuzzes REST too: a path template and a query in `connect`, a message
+  written as a body and as a query in `protobuf`, and requests to the REST routes in
+  `connect_colibri`.
 
 ### Changed
 

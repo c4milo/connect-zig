@@ -526,6 +526,25 @@ Each step names the check that proves it. A step is done when its check passes i
     callgrind, beside those of the commit before REST, and `zig build test-connect` and `zig
     build test-connect-colibri`.
 
+50. **REST under the fuzzer.** Three modules gain fuzz properties of REST (decisions 54 and
+    57), and `tools/fuzz_check.sh` runs them with the others.
+    - `connect`: a template drawn from http.proto's grammar is written as text and parsed. The
+      parser must give back its segments, its variables, and its verb. A text of any octets
+      parses into a template of the grammar, or is refused. Fields written as a query, with
+      each octet escaped or as it is, read back as the fields. A query of any octets reads or
+      is refused.
+    - `protobuf`: a message's drawn values are written as a JSON body, and as the texts of a
+      query with the field `inner` as the body or not. Both requests decode into one message,
+      or each is refused with the same error. Step 44's property holds the rest: a request of
+      any octets decodes or is refused, and the binary that the transcoder writes is whole.
+    - `connect_colibri`: a request of any method, path, query, body, and content type gets one
+      answer, which ends. Each call that a route starts ends, and a 2xx comes from a call
+      alone. Then, on the same router, a request written from a drawn rule and drawn values
+      reaches that rule's handler, and the reply holds the values it read.
+    A test draws each seed, and requires the template, the message, or the requests it names.
+    No public name. Check: `tools/fuzz_check.sh` for the three modules, and mutations of the
+    code under each property, which the property alone must catch.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -3027,6 +3046,38 @@ ran on Linux x86-64 with Zig 0.16.0.
       gives no octet of the head back (`response_ring.zig`, `select`). So a unary reply that
       `write_direct_rest` cannot hold, `write_message` cannot hold either, and each version
       answers 500. A Connect unary reply has the same bound.
+
+- **Step 50, REST under the fuzzer** (decisions 54 and 57). It ran on macOS arm64 with Zig
+  0.16.0, and not on Linux x86-64.
+  - `zig build test-protobuf` printed 158 of 158 tests passed, `zig build test-connect` 124 of
+    124, and `zig build test-connect-colibri` 116 of 116. Each seed of the four new properties
+    draws what it names.
+  - `tools/fuzz_check.sh 50K` printed "no failure" for each module: `protobuf` after 512,082
+    runs, `connect` after 454,030, and `connect_colibri` after 156,056.
+  - Mutations, 27, each judged by its property alone: a mutation was `CAUGHT` when the output
+    named that property's test as failed. Each mutated file passed `zig ast-check` first.
+    - `protobuf`, 5 of `rest_decode.zig`, each `CAUGHT`. One, an enum's negative number read as
+      a name, was `NOT CAUGHT` first, since no seed held a negative enum number. One seed does
+      now.
+    - `connect`, 9 of `rest_template.zig` and 7 of `rest_query.zig`. 15 were `CAUGHT`. One, a
+      field path of one identifier, stops the compile, since a test of `rest_template.zig`
+      parses a template at compile time. The query's writer leaves the marks that a query holds
+      as they are, so a pair can hold two "=", and a reader that splits at the last one fails.
+    - `connect_colibri`, 6 of the REST route. 5 were `CAUGHT`. One is `NOT CAUGHT`, and
+      equivalent: a route that refused a request at its head does not mark it done. Only
+      `on_data` reads the mark, and colibri runs it for no route that ended its response
+      (colibri decision 163 ruling 6).
+  - Two findings.
+    - The runner of the mutations counted each build that failed as `CAUGHT`, a build that did
+      not compile among them. A mutation that removes the only use of a name does not compile,
+      since Zig refuses an unused name. 22 mutations of steps 44 to 49 were such. Each ran
+      again in a form that compiles, such as `_ = name;` or `name and false`. 20 were `CAUGHT`,
+      and 2 of step 46 are `NOT CAUGHT`, as its record says now.
+    - The first run for `connect_colibri` failed after 20 runs, in the client's property. Step
+      45 added `rest` to `connect.Protocol`, and the client asserts that a call does not speak
+      it. The property drew any protocol. It now draws the three that a client speaks.
+  - `zig build lint` and `tools/citations_check.sh` passed. The second printed 55 citations of
+    http.proto, one more than before.
 
 ### Work not done yet
 

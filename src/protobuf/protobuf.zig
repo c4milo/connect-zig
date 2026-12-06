@@ -149,4 +149,5 @@ test {
     _ = @import("protobuf_json_round_trip_test.zig");
     _ = @import("rest/rest_decode_test.zig");
     _ = @import("rest/rest_encode_test.zig");
+    _ = @import("rest/rest_fuzz_test.zig");
 }

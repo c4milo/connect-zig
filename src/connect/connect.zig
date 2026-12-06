@@ -210,4 +210,5 @@ test {
     _ = @import("exchange_test.zig");
     _ = @import("client_response_test.zig");
     _ = @import("rest/rest_test.zig");
+    _ = @import("rest/rest_fuzz_test.zig");
 }
