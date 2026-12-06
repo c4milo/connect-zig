@@ -4,13 +4,17 @@ decision 58).
 
     tools/rest_chart.py <report.md> <run> <commit> <version> [out.svg] [--previous <rest-vs-others.json>]
 
-<report.md> holds the job's output. The chart draws the table of each call: each server's peak in
-calls a second, on one core, over HTTP/1.1 in cleartext, and a tick at the highest rate that the
-server held with p99 at 100 ms or less as oha climbed. A server that does not serve a call gets
-no bar, and the chart says why. The axis is linear, from zero. <run> names the run in the
-subtitle, as docs/performance.md asks of a published number, and the first line under the title
-names <version> and <commit> (tools/chart_version.py). connect-zig's bars mark their change since
-the previous tag against vanguard-go's peak in the same run (tools/chart_change.py).
+<report.md> holds the job's output. The chart draws the table of each call: each server's median
+peak in calls a second, on one core, over HTTP/1.1 in cleartext, a dot at each round's peak, and a
+tick at the highest rate that the server held with p99 at 100 ms or less as oha climbed, with an
+arrow when that rate is a floor. A server that does not serve a call gets no bar, and the chart
+says why. connect-zig's label names the next fastest server, with the report's ratio: the median
+of the ratios of the rounds, and their range (decision 58 as amended). A † marks a result that
+breaks a rule of the method. The axis is linear, from zero. <run> names the run in the subtitle,
+as docs/performance.md asks of a published number, and the first line under the title names
+<version> and <commit> (tools/chart_version.py). The chart stops when the report measured another
+commit. connect-zig's bars mark their change since the previous tag against vanguard-go's peak in
+the same run (tools/chart_change.py).
 """
 
 import math
@@ -38,51 +42,95 @@ servers = [
     ("envoy", "--envoy", r"Envoy ([0-9.]+[0-9])"),
 ]
 names = {"aspnet": "ASP.NET Core", "envoy": "Envoy"}
+# The heading of the report's list of results that break a rule of the method.
+checks_heading = "Checks of the method"
+# The mark of a result that breaks a rule of the method.
+flag_mark = "†"
+# The room between a bar's last mark, a dot, a tick, or an arrow, and its label.
+label_gap = 5
+# The radius of a round's dot.
+dot_r = 2.5
 # The calls a second between two ticks of the axis.
 tick_step = 50_000
 
 
+def number(text):
+    return int(text.replace(",", ""))
+
+
+def cells_of(line):
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
 class Report:
-    """What the chart reads of the report: each server's peak of each call, the rate it held, the
-    reason of each call a server does not serve, the machine, the rounds, and the servers'
-    versions."""
+    """What the chart reads of the report: each server's median peak of each call and the peak of
+    each round, the rate it held and whether that rate is a floor, connect-zig's ratio over the next
+    fastest server, the reason of each call a server does not serve, each result that breaks a rule
+    of the method, the machine, the rounds, the commit measured, and the servers' versions."""
 
     def __init__(self):
-        self.peaks = {}
-        self.held = {}
-        self.skips = {}
-        self.machine = None
-        self.rounds = None
+        self.peaks, self.rounds_of, self.held, self.floors = {}, {}, {}, set()
+        self.next, self.skips, self.flags = {}, {}, {}
+        self.machine = self.rounds = self.commit = self.call = None
         self.versions = {}
-        self.call = None
 
     def read_line(self, line):
         if line.startswith("- Machine: "):
-            text = line[len("- Machine: ") :].split(";")[0]
-            self.machine = ", ".join(part.strip() for part in text.split(",")[:2])
+            # The model and the count of CPUs, but a model that the machine did not name.
+            parts = [part.strip() for part in line[len("- Machine: ") :].split(";")[0].split(",")[:2]]
+            self.machine = ", ".join(part for part in parts if part not in ("", "-")) or None
         elif line.startswith("- Servers: "):
-            for server, _, pattern in servers:
-                match = pattern and re.search(pattern, line)
-                if match:
-                    self.versions[server] = match.group(1)
+            self.read_servers(line)
         elif match := re.search(r"the median of (\d+) round", line):
             self.rounds = int(match.group(1))
         elif line.startswith("### "):
             self.call = line[len("### ") :].strip()
         elif line.startswith("|") and self.call in calls:
             self.read_row(line)
+        elif line.startswith("|") and self.call is None:
+            self.read_ratio(line)
+        elif self.call == checks_heading and (match := re.match(r"- (\S+) (\S+): (.*)", line)):
+            self.flags.setdefault((match.group(1), match.group(2)), []).append(match.group(3))
+
+    def read_servers(self, line):
+        if match := re.search(r"connect-zig (\S+?);", line):
+            self.commit = match.group(1)
+        for server, _, pattern in servers:
+            match = pattern and re.search(pattern, line)
+            if match:
+                self.versions[server] = match.group(1)
+
+    def read_ratio(self, line):
+        """A row of the table of ratios: the next fastest server, and the median ratio over the
+        fastest other server of each round, with their range when the rounds differ."""
+        cells = cells_of(line)
+        if cells[0] not in calls or len(cells) < 2:
+            return
+        if match := re.match(r"(\S+), ([0-9.]+)x(?: \(([0-9.]+)x to ([0-9.]+)x\))?", cells[1]):
+            name, ratio, low, high = match.groups()
+            self.next[cells[0]] = {
+                "name": name,
+                "ratio": float(ratio),
+                "low": float(low or ratio),
+                "high": float(high or ratio),
+            }
 
     def read_row(self, line):
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        cells = cells_of(line)
         server, peak = cells[0], cells[1] if len(cells) > 1 else ""
+        key = (server, self.call)
         if peak.startswith("not served: "):
-            self.skips[(server, self.call)] = peak[len("not served: ") :]
-        elif match := re.match(r"([0-9,]+)", peak):
-            self.peaks[(server, self.call)] = int(match.group(1).replace(",", ""))
+            self.skips[key] = peak[len("not served: ") :]
+        elif match := re.match(r"([0-9,]+)(?: \(([^)]*)\))?", peak):
+            self.peaks[key] = number(match.group(1))
+            each = match.group(2)
+            self.rounds_of[key] = [number(value) for value in each.split(" / ")] if each else [self.peaks[key]]
             # The rate held, "≥ " before it when it is a floor, or "none" when no step held.
             held = cells[4] if len(cells) > 4 else ""
-            if match := re.match(r"(?:≥ )?([0-9,]+)", held):
-                self.held[(server, self.call)] = int(match.group(1).replace(",", ""))
+            if match := re.match(r"(≥ )?([0-9,]+)", held):
+                self.held[key] = number(match.group(2))
+                if match.group(1):
+                    self.floors.add(key)
 
 
 def read(path):
@@ -95,18 +143,29 @@ def read(path):
 
 
 def missing(report):
-    """The first server and call with neither a peak nor a reason, or None."""
+    """The first server and call with neither a peak nor a reason, or the first call with no
+    ratio, or None."""
     for call in calls:
         for server, _, _ in servers:
             if (server, call) not in report.peaks and (server, call) not in report.skips:
                 return f"{server} {call}"
+        if call not in report.next:
+            return f"the ratio of {call}"
     return None
 
 
 def times_next(report, call):
-    """connect-zig's peak of a call over the peak of the fastest other server that serves it."""
-    others = [report.peaks[(server, call)] for server, _, _ in servers[1:] if (server, call) in report.peaks]
-    return report.peaks[(reference, call)] / max(others)
+    """connect-zig's ratio over the next fastest server of a call: the median of the rounds'."""
+    return report.next[call]["ratio"]
+
+
+def ratio_label(report, call):
+    """connect-zig's ratio of a call, the server it counts over, and the range of the rounds."""
+    found = report.next[call]
+    text = f"{found['ratio']:.1f}× {names.get(found['name'], found['name'])}"
+    if found["low"] != found["high"]:
+        text += f" ({found['low']:.1f} to {found['high']:.1f})"
+    return text
 
 
 def legend_name(report, server):
@@ -131,6 +190,8 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 .tick { font-size: 11px; fill: var(--muted); }
 .legend { font-size: 12.5px; fill: var(--ink2); }
 .held { stroke: var(--ink); stroke-width: 2; }
+.floor { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.round { fill: var(--ink); stroke: var(--surface); stroke-width: 1; }
 """
     + chart_change.style
     + "\n</style>"
@@ -148,15 +209,20 @@ class Layout:
     def __init__(self, report, change, lines):
         """`lines` counts the lines under the title."""
         self.legend_y = 40 + 18 * lines + chart_version.line_h
-        # The legend's second row explains the tick of the rate held.
-        self.top = self.legend_y + 52
+        # The legend's second row explains the tick of the rate held, and its third the dots of the
+        # rounds, when there is more than one.
+        self.dots = (report.rounds or 1) > 1
+        self.top = self.legend_y + 52 + (20 if self.dots else 0)
         self.group_h = len(servers) * self.bar_h + (len(servers) - 1) * self.bar_gap
         self.row_h = self.group_h + self.group_gap
         self.bottom = self.top + self.row_h * len(calls) - self.group_gap
-        # The longest label, connect-zig's, takes room for its change since the previous tag too.
-        self.plot_w = self.width - self.pad_l - self.label_w - 140 - (40 if change.previous is not None else 0)
-        # The axis holds each peak, and the previous tag's line on each of connect-zig's bars.
-        drawn = [*report.peaks.values(), *report.held.values(), *(change.was(call) or 0 for call in calls)]
+        # The longest label, connect-zig's, takes room for its ratio, the server it counts over and
+        # their range, and for its change since the previous tag too.
+        self.plot_w = self.width - self.pad_l - self.label_w - 240 - (40 if change.previous is not None else 0)
+        # The axis holds each round's peak, each rate held, and the previous tag's line on each of
+        # connect-zig's bars.
+        rounds = [value for values in report.rounds_of.values() for value in values]
+        drawn = [*rounds, *report.held.values(), *(change.was(call) or 0 for call in calls)]
         self.high = math.ceil(max(drawn) / tick_step) * tick_step
         self.x0 = self.pad_l + self.label_w
 
@@ -184,18 +250,30 @@ def headings(report, run, commit, version):
     title = (
         f"connect-zig serves {min(ratios):.1f} to {max(ratios):.1f} times the REST calls of the next fastest transcoder"
     )
-    rounds = "one round" if (report.rounds or 1) == 1 else f"the median of {report.rounds} rounds"
+    many = (report.rounds or 1) > 1
+    rounds = f"the median of {report.rounds} rounds, with a dot for each" if many else "one round"
     lines = [
         chart_version.line(version, commit),
         f"The peak of each server on one core, over HTTP/1.1 in cleartext: h2load on 64 connections, {rounds}.",
-        "Each server answered each call with the same JSON. Envoy's core alone counts: its gRPC upstream ran on other cores.",
     ]
+    if many:
+        lines.append(
+            "A ratio is the median of the ratios of the rounds, each over the fastest other server of its round, "
+            "then their range."
+        )
+    lines.append(
+        "Each server answered each call with the same JSON. Envoy's core alone counts: its gRPC upstream ran on other cores."
+    )
     lines += [
         f"{names.get(server, server)} serves no {call} call: {reason}."
         for (server, call), reason in report.skips.items()
     ]
+    if report.flags:
+        lines.append(f"{flag_mark} marks a result that breaks a rule of the method: the report says which, and why.")
     where = f", {report.machine}" if report.machine else ""
-    lines.append(f"One CI job ran all five: run {run}{where}.")
+    lines.append(
+        f"One local run ran all five{where}." if run == "local" else f"One CI job ran all five: run {run}{where}."
+    )
     return title, lines
 
 
@@ -210,8 +288,12 @@ def draw_legend(a, report, layout):
     a(f'<line class="held" x1="{layout.pad_l + 6}" y1="{y - 11}" x2="{layout.pad_l + 6}" y2="{y + 3}"/>')
     a(
         f'<text class="legend" x="{layout.pad_l + 18}" y="{y}">The highest rate held with p99 at 100 ms or less, '
-        "as oha climbed at shares of the peak</text>"
+        "as oha climbed at shares of the peak; an arrow marks a floor</text>"
     )
+    if layout.dots:
+        y += 20
+        a(f'<circle class="round" cx="{layout.pad_l + 6}" cy="{y - 4}" r="{dot_r}"/>')
+        a(f'<text class="legend" x="{layout.pad_l + 18}" y="{y}">The peak of one round</text>')
 
 
 def draw_axis(a, layout):
@@ -227,8 +309,38 @@ def draw_axis(a, layout):
     )
 
 
+def draw_rounds(a, report, layout, place):
+    """A dot at each round's peak, on the bar's middle, when the rounds differ. Gives the right
+    edge of the dots, or the axis's start with none."""
+    key, y = place
+    values = report.rounds_of.get(key, [])
+    if len(set(values)) < 2:
+        return layout.x0
+    middle = y + layout.bar_h / 2
+    for value in values:
+        a(f'<circle class="round" cx="{layout.x(value):.1f}" cy="{middle:.1f}" r="{dot_r}"/>')
+    return layout.x(max(values)) + dot_r
+
+
+def draw_held(a, report, layout, place):
+    """The tick at the rate held, with an arrow after it when that rate is a floor. Gives the
+    right edge of the two, or the axis's start with no tick."""
+    key, y = place
+    held = report.held.get(key)
+    if held is None:
+        return layout.x0
+    x = layout.x(held)
+    a(f'<line class="held" x1="{x:.1f}" y1="{y - 2}" x2="{x:.1f}" y2="{y + layout.bar_h + 2}"/>')
+    if key not in report.floors:
+        return x + 1
+    middle = y + layout.bar_h / 2
+    a(f'<path class="floor" d="M{x + 2:.1f},{middle - 3:.1f} l3,3 l-3,3"/>')
+    return x + 6
+
+
 def draw_bar(a, report, change, layout, place):
-    """One server's bar of one call, with its label, or the words "not served"."""
+    """One server's bar of one call, with its dots, its tick and its label, or the words "not
+    served". The label starts past the bar, its dots, and its tick."""
     call, server, fill, y = place
     value = report.peaks.get((server, call))
     if value is None:
@@ -236,19 +348,21 @@ def draw_bar(a, report, change, layout, place):
         return
     width = max(layout.x(value) - layout.x0, 1)
     a(bar(layout.x0, y, width, layout.bar_h, fill))
-    text, end = f"{value:,}", layout.x0 + width
-    held = report.held.get((server, call))
-    if held is not None:
-        x = layout.x(held)
-        a(f'<line class="held" x1="{x:.1f}" y1="{y - 2}" x2="{x:.1f}" y2="{y + layout.bar_h + 2}"/>')
-        end = max(end, x + 1)
+    end = max(
+        layout.x0 + width,
+        draw_rounds(a, report, layout, ((server, call), y)),
+        draw_held(a, report, layout, ((server, call), y)),
+    )
+    text = f"{value:,}"
     if server == reference:
         others = {"label": baseline, "value": report.peaks[(baseline, call)]}
         mark, end = change.bar(
             a, call, f"{call}, peak in calls a second", value, (layout.x, y, layout.bar_h, end), reference=others
         )
-        text = f"{value:,}, {times_next(report, call):.1f}×{mark}"
-    a(f'<text class="val" x="{end + 5:.1f}" y="{y + layout.bar_h - 2}">{text}</text>')
+        text = f"{value:,}, {ratio_label(report, call)}{mark}"
+    if (server, call) in report.flags:
+        text += f" {flag_mark}"
+    a(f'<text class="val" x="{end + label_gap:.1f}" y="{y + layout.bar_h - 2}">{text}</text>')
 
 
 def draw(report, run, commit, version, change=None):
@@ -258,7 +372,7 @@ def draw(report, run, commit, version, change=None):
     title, lines = headings(report, run, commit, version)
     layout = Layout(report, change, len(lines))
     describe = "; ".join(
-        f"{call}: "
+        f"{call}: connect-zig {ratio_label(report, call)}, "
         + ", ".join(
             f"{legend_name(report, server)} {report.peaks[(server, call)]:,}"
             + (f", held {report.held[(server, call)]:,}" if (server, call) in report.held else "")
@@ -311,6 +425,9 @@ def main():
     absent = missing(report)
     if absent:
         sys.exit(f"{report_path}: no peak and no reason for {absent}")
+    measured = report.commit
+    if measured not in (None, "unknown") and not (measured.startswith(commit) or commit.startswith(measured)):
+        sys.exit(f"{report_path}: the report measured connect-zig {measured}, not {commit}")
     change = chart_change.Change(previous, report.machine)
     pathlib.Path(out).write_text(draw(report, run, commit, version, change))
     change.write(out, "rest-vs-others", run, commit)

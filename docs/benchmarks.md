@@ -180,7 +180,9 @@ and the same five books:
   .NET's tiered JIT compiles its code again.
 - The peak: h2load with `--h1` on 64 connections, for 10 s after 5 s of warm load. The order of
   the servers and the order of the calls turn by one each round. The chart draws the median of
-  three rounds.
+  three rounds, with a dot for each round. connect-zig's label gives the median of its ratios
+  over the fastest other server of each round, with their range. The chart marks with † a result
+  that the report flags.
 - The report flags a result that breaks a rule of the method: a peak whose core ran less than
   90% of each second, a peak whose two halves differ by more than 10%, and a rate held above 1.05
   times its peak.

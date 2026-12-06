@@ -3264,8 +3264,32 @@ ran on Linux x86-64 with Zig 0.16.0.
     test held the order of a round, since the main script held it.
     `tools/rest_bench/rest_bench_order.sh` holds it now, with its test.
 
+- **Step 55, the REST chart of each round** (decision 58 as amended). It ran on macOS arm64
+  with Zig 0.16.0.
+  - `tools/rest_chart.py` drew step 54's run. Its title reads "connect-zig serves 1.3 to 1.8
+    times the REST calls of the next fastest transcoder", with ASP.NET Core the next fastest of
+    each call. `chart_text` found no text past an edge, over another, or over a bar, and a line
+    under the title explains the mark † of each flagged result.
+  - `tools/scripts_test.sh`, ruff, ShellCheck, and `tools/complexity_check.sh` ran with step 54,
+    as its record says. `rest_chart_test.py` holds 19 tests, and `ci_test.py` draws the chart
+    through `tools/ci.sh`.
+  - Mutations, 18, each `CAUGHT` by `rest_chart_test.py`: no dots, and no rounds read; a label
+    over its dots, its tick, or its arrow; no arrow, and no floor read; no mark, no line for it,
+    and no flag read; no range drawn, and none read; no name of the next fastest; a model of
+    "-"; no line of a local run; no stop on another commit; no legend row for the dots; and no
+    check of a missing ratio.
+  - Four findings. A render showed a tick over two labels, which `chart_text` does not see: a
+    tick is a line, not a bar. Each label now starts past its tick and its arrow. Two mutations
+    were `NOT CAUGHT` first, a label 1 px past its arrow and a call with no ratio, and each has
+    its test now. `ci_test.py` drew no REST chart, since its report named another commit than
+    the checkout's, which `tools/ci.sh` names. Its report names the checkout's commit now.
+
 ### Work not done yet
 
+- A Rust server in the REST benchmark (decision 58). rest_over_grpc 0.3.2, of Microsoft's
+  Oxidizer project, writes a tonic service's REST routes at build time, and its JSON with pbjson.
+  The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own. tonic-rest
+  0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
 - For REST (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and

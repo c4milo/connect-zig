@@ -50,7 +50,8 @@ change the public API, and the entry marks each change that does.
   Envoy. Each server answers the same three calls, and the check requires the same message from
   each. It gives each server's peak in its steady state, and the highest rate that it holds with
   p99 at 100 ms or less. It flags a result that breaks a rule of its method. CI runs it on each
-  tag, and the README and `docs/benchmarks.md` show its chart of each server's peak.
+  tag, and the README and `docs/benchmarks.md` show its chart of each server's peak, with a dot
+  for each round.
 
 ### Changed
 

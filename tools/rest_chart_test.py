@@ -44,24 +44,32 @@ steps = [
 ]
 
 
-def results_text(rounds=3):
-    """The results of `rounds` rounds, each with the same peaks, as tools/rest_bench_check.sh
-    writes them."""
+# The SVG prints each coordinate to a tenth of a pixel, so a coordinate read back is off by half
+# of that at most.
+printed = 0.05
+# connect-zig's peak in each round, as a share of its median: the other servers' stay the same.
+spread = (0.9, 1.0, 1.1)
+
+
+def results_text(rounds=3, shares=None):
+    """The results of `rounds` rounds, as tools/rest_bench_check.sh writes them: each round with
+    the same peaks, or connect-zig's at `shares` of them."""
     lines = []
     for round_number in range(1, rounds + 1):
         for server, rates in peaks.items():
+            share = shares[round_number - 1] if shares and server == "connect-zig" else 1
             for call, rate in zip(rest_chart.calls, rates, strict=True):
                 if rate is not None:
-                    lines.append(rest_bench_report_test.peak_line(round_number, server, call, rate))
+                    lines.append(rest_bench_report_test.peak_line(round_number, server, call, round(rate * share)))
         lines += [rest_bench_report_test.step_line(round_number, *step) for step in steps]
     return "".join(lines) + f"skip envoy list {reason}\n"
 
 
-def report_text(rounds=3):
+def report_text(rounds=3, shares=None):
     """What tools/rest_bench/rest_bench_report.py prints of those results."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "results")
-        pathlib.Path(path).write_text(results_text(rounds))
+        pathlib.Path(path).write_text(results_text(rounds, shares))
         arguments = ["h2load 1", "oha 1", versions, "a placement", str(rounds), "64", "10", "5"]
         with unittest.mock.patch.object(rest_bench_report.machine, "machine", return_value=f"{machine}, 4 CPUs"):
             return rest_bench_report.report(path, rest_bench_report_test.ticks, arguments)
@@ -97,12 +105,77 @@ class RestChartTest(unittest.TestCase):
         x = rest_chart.Layout(report, rest_chart.chart_change.Change(None, machine), 5).x(250_000)
         self.assertIn(f'<line class="held" x1="{x:.1f}"', svg)
 
-    def test_a_label_starts_past_a_tick_beyond_its_bar(self):
-        report = read(report_text())
+    def test_a_label_starts_past_its_bar_its_dots_and_its_tick(self):
+        report = read(report_text(shares=spread))
         svg = rest_chart.draw(report, "7", "abc1234", "v0.9.2")
-        tick = rest_chart.Layout(report, rest_chart.chart_change.Change(None, machine), 5).x(60_000)
-        label = re.search(r'<text class="val" x="([0-9.]+)"[^>]*>52,000<', svg)
-        self.assertGreater(float(label.group(1)), tick)
+        layout = rest_chart.Layout(report, rest_chart.chart_change.Change(None, machine), 7)
+        # grpc-gateway's create held 60,000, past its bar of 52,000.
+        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>52,000 †<', svg).group(1))
+        self.assertGreaterEqual(label, layout.x(60_000) + 1 + rest_chart.label_gap - printed)
+        # ASP.NET Core's list held a floor of 35,000: the label starts past the arrow too, which
+        # runs 3 px past its start.
+        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>30,000 †<', svg).group(1))
+        arrow = re.search(r'<path class="floor" d="M([0-9.]+),', svg)
+        self.assertGreaterEqual(label, float(arrow.group(1)) + 3 + rest_chart.label_gap - 2 * printed)
+        # connect-zig's get: its label starts past its last dot, at 308,000.
+        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>280,000, ', svg).group(1))
+        self.assertGreater(label, layout.x(308_000) + rest_chart.dot_r)
+
+    def test_a_dot_marks_each_round_when_the_rounds_differ(self):
+        svg = rest_chart.draw(read(report_text(shares=spread)), "7", "abc1234", "v0.9.2")
+        # The legend's dot, then three on each of connect-zig's three bars.
+        self.assertEqual(svg.count('<circle class="round"'), 1 + 3 * 3)
+        self.assertIn("The peak of one round</text>", svg)
+        # One round has no dot, and no legend row for one.
+        one = rest_chart.draw(read(report_text(rounds=1)), "7", "abc1234", "v0.9.2")
+        self.assertNotIn("<circle", one)
+        self.assertNotIn("The peak of one round", one)
+
+    def test_the_label_names_the_next_fastest_server_and_the_range_of_the_rounds(self):
+        svg = rest_chart.draw(read(report_text(shares=spread)), "7", "abc1234", "v0.9.2")
+        # 252,000, 280,000, and 308,000 over vanguard-go's 90,000.
+        self.assertIn(">280,000, 3.1× vanguard-go (2.8 to 3.4)<", svg)
+        self.assertIn(">286,000, 4.1× grpc-gateway (3.7 to 4.5)<", svg)
+
+    def test_a_floor_of_the_rate_held_has_an_arrow(self):
+        report = read(report_text())
+        self.assertEqual(report.floors, {("aspnet", "list")})
+        self.assertEqual(rest_chart.draw(report, "7", "abc1234", "v0.9.2").count('<path class="floor"'), 1)
+
+    def test_a_result_that_breaks_a_rule_has_a_mark_that_a_line_explains(self):
+        report = read(report_text())
+        # Each held more than its peak: ASP.NET Core's list 35,000 over 30,000, and grpc-gateway's
+        # create 60,000 over 52,000.
+        self.assertEqual(set(report.flags), {("aspnet", "list"), ("grpc-gateway", "create")})
+        svg = rest_chart.draw(report, "7", "abc1234", "v0.9.2")
+        self.assertEqual(svg.count(" †</text>"), 2)
+        self.assertEqual(chart_text.unexplained_marks(svg, ["†"]), [])
+
+    def test_a_local_run_says_so_and_names_no_model_the_machine_did_not_give(self):
+        text = report_text().replace(f"- Machine: {machine}, 4 CPUs", "- Machine: -, 10 CPUs, 1 thread a core")
+        report = read(text)
+        self.assertEqual(report.machine, "10 CPUs")
+        self.assertIn("One local run ran all five, 10 CPUs.", rest_chart.draw(report, "local", "abc1234", "v0.9.2"))
+
+    def test_a_call_with_no_ratio_stops_the_chart(self):
+        # connect-zig failed its get, so the report gives no ratio of it.
+        text = report_text().replace("| get | vanguard-go, 3.11x |", "| get | none |")
+        self.assertNotEqual(text, report_text())
+        self.assertEqual(rest_chart.missing(read(text)), "the ratio of get")
+        self.assertIsNone(rest_chart.missing(read(report_text())))
+
+    def test_a_report_of_another_commit_stops_the_chart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "report.md")
+            pathlib.Path(path).write_text(report_text())
+            arguments = ["rest_chart.py", path, "1", "def5678", "v0.9.2", os.path.join(folder, "out.svg")]
+            with unittest.mock.patch.object(sys, "argv", arguments), self.assertRaises(SystemExit) as stop:
+                rest_chart.main()
+            self.assertIn("measured connect-zig abc1234, not def5678", str(stop.exception))
+            arguments[3] = "abc1234"
+            with unittest.mock.patch.object(sys, "argv", arguments):
+                rest_chart.main()
+            self.assertTrue(os.path.exists(arguments[5]))
 
     def test_the_axis_holds_the_previous_tag_value(self):
         report = read(report_text())
@@ -132,8 +205,9 @@ class RestChartTest(unittest.TestCase):
 
     def test_a_ratio_is_over_the_fastest_other_server_that_serves_the_call(self):
         report = read(report_text())
-        self.assertAlmostEqual(rest_chart.times_next(report, "get"), 280_000 / 90_000)
-        self.assertAlmostEqual(rest_chart.times_next(report, "list"), 286_000 / 70_000)
+        self.assertAlmostEqual(rest_chart.times_next(report, "get"), 280_000 / 90_000, places=2)
+        self.assertAlmostEqual(rest_chart.times_next(report, "list"), 286_000 / 70_000, places=2)
+        self.assertEqual(report.next["list"]["name"], "grpc-gateway")
 
     def test_the_chart_gives_the_range_of_ratios_and_why_a_bar_is_absent(self):
         svg = rest_chart.draw(read(report_text()), "7", "abc1234", "v0.9.2")

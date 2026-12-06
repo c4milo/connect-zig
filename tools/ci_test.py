@@ -103,8 +103,19 @@ class DrawChartsTest(unittest.TestCase):
             self.assertTrue((second / "speed-vs-go.json").exists())
 
     def test_the_rest_benchmark_draws_its_chart(self):
+        # The chart stops on a report that measured another commit than the checkout's, which
+        # ci.sh names.
+        head = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=script.parent.parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        report = rest_chart_test.report_text().replace("connect-zig abc1234;", f"connect-zig {head};")
+        self.assertIn(f"connect-zig {head};", report)
         with tempfile.TemporaryDirectory() as work:
-            draw_charts(rest_chart_test.report_text(), pathlib.Path(work), check="rest-bench")
+            draw_charts(report, pathlib.Path(work), check="rest-bench")
             # An arm64 runner's chart takes the name's "-arm64" form.
             drawn = sorted(path.name for path in pathlib.Path(work).glob("rest-vs-others*.svg"))
             self.assertEqual(len(drawn), 1)
