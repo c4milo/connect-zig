@@ -430,10 +430,10 @@ test "the transcoder writes binary that decode accepts whole, so a REST decode c
 
 /// The fields a fuzzed request draws from: each kind, valid and not.
 const drawn = [_]FieldText{
-    .{ .path = "int32_field", .text = "1" },   .{ .path = "inner.tags", .text = "x" }, .{ .path = "inner.a", .text = "2" },
+    .{ .path = "int32_field", .text = "1" },     .{ .path = "inner.tags", .text = "x" }, .{ .path = "inner.a", .text = "2" },
     .{ .path = "string_field", .text = "\xff" }, .{ .path = "numbers", .text = "3" },    .{ .path = "node.next.value", .text = "4" },
-    .{ .path = "sub.tags", .text = "y" },      .{ .path = "name", .text = "n" },       .{ .path = "counts", .text = "{}" },
-    .{ .path = "bytes_field", .text = "AP8" },  .{ .path = "color", .text = "2" },      .{ .path = "inner", .text = "" },
+    .{ .path = "sub.tags", .text = "y" },        .{ .path = "name", .text = "n" },       .{ .path = "counts", .text = "{}" },
+    .{ .path = "bytes_field", .text = "AP8" },   .{ .path = "color", .text = "2" },      .{ .path = "inner", .text = "" },
 };
 const bodies = [_][]const u8{ "*", "", "inner", "numbers", "inners", "string_field", "node", "nope" };
 

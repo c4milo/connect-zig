@@ -230,9 +230,9 @@ pub const HttpRule = struct {
     response_body: []const u8 = "",
     pub const FieldNumber = enum(u29) { get = 2, put = 3, post = 4, delete = 5, patch = 6, body = 7, custom = 8, additional_bindings = 11, response_body = 12 };
     pub const protobuf: Descriptor = .{ .full_name = "google.api.HttpRule", .fields = &.{
-        field_of(FieldNumber.get, .string, .{ .oneof = "pattern" }),    field_of(FieldNumber.put, .string, .{ .oneof = "pattern" }),
-        field_of(FieldNumber.post, .string, .{ .oneof = "pattern" }),   field_of(FieldNumber.delete, .string, .{ .oneof = "pattern" }),
-        field_of(FieldNumber.patch, .string, .{ .oneof = "pattern" }),  field_of(FieldNumber.body, .string, .{}),
+        field_of(FieldNumber.get, .string, .{ .oneof = "pattern" }),     field_of(FieldNumber.put, .string, .{ .oneof = "pattern" }),
+        field_of(FieldNumber.post, .string, .{ .oneof = "pattern" }),    field_of(FieldNumber.delete, .string, .{ .oneof = "pattern" }),
+        field_of(FieldNumber.patch, .string, .{ .oneof = "pattern" }),   field_of(FieldNumber.body, .string, .{}),
         field_of(FieldNumber.custom, .message, .{ .oneof = "pattern" }), field_of(FieldNumber.additional_bindings, .message, .{}),
         field_of(FieldNumber.response_body, .string, .{}),
     } };

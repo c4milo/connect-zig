@@ -117,10 +117,10 @@ pub const map_get = files.repeated.map_get;
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",       "Kind",            "Field",        "Descriptor",   "EnumValue", "EnumDescriptor",
-        "View",            "Unknown",         "Repeated",     "Lazy",         "Error",     "EncodeError",
-        "Decoder",         "Encoder",         "StorageUsage", "encoded_len",  "Format",    "map_get",
-        "JsonEncodeError", "JsonDecodeError", "wkt",          "FieldOptions", "field_of",  "WireType",
+        "constants",       "Kind",            "Field",              "Descriptor",       "EnumValue", "EnumDescriptor",
+        "View",            "Unknown",         "Repeated",           "Lazy",             "Error",     "EncodeError",
+        "Decoder",         "Encoder",         "StorageUsage",       "encoded_len",      "Format",    "map_get",
+        "JsonEncodeError", "JsonDecodeError", "wkt",                "FieldOptions",     "field_of",  "WireType",
         "FieldText",       "RestEncodeError", "field_text_refusal", "FieldTextRefusal",
     });
 }

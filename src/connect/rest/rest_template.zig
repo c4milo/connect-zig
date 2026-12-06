@@ -265,11 +265,11 @@ test "a segment's variable is found by the segment's index" {
 
 test "a text the grammar refuses is no template" {
     const refused = [_][]const u8{
-        "",             "v1/books",    "/",             "/v1/",       "/v1//books", "/{a={b}}",
-        "/{a",          "/{=x}",       "/{a.}",         "/{.a}",      "/{1a}",      "/**/x",
-        "/{a=**}/x",    "/v1:",        "/v1:a/b",       "/v1:a:b",    "/a%2",       "/a%zz",
-        "/v1/{a=b/}",   "/v1/{a}}",    "/v1/a b",       "/v1/{a=}",   "/v1/a=b",    "/v1/***",
-        "/v1/{a b}",    "/v1?x=1",     "/v1#x",         "/v1/{a=*}x", "/x*",        "/{a}{b}",
+        "",           "v1/books", "/",       "/v1/",       "/v1//books", "/{a={b}}",
+        "/{a",        "/{=x}",    "/{a.}",   "/{.a}",      "/{1a}",      "/**/x",
+        "/{a=**}/x",  "/v1:",     "/v1:a/b", "/v1:a:b",    "/a%2",       "/a%zz",
+        "/v1/{a=b/}", "/v1/{a}}", "/v1/a b", "/v1/{a=}",   "/v1/a=b",    "/v1/***",
+        "/v1/{a b}",  "/v1?x=1",  "/v1#x",   "/v1/{a=*}x", "/x*",        "/{a}{b}",
     };
     for (refused) |text| {
         if (Template.parse(text)) |_| {
