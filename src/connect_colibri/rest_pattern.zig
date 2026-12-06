@@ -199,8 +199,8 @@ fn check_fields(comptime method: connect.Method, comptime rule: *const connect.H
         }
     }
     // http.proto, HttpRule.body: "*", or a field at the top level of the request message.
-    const whole = std.mem.eql(u8, rule.body, "*");
-    if (rule.body.len != 0 and !whole and !names_field(method.Request, rule.body)) refuse(method, rule, "has the body \"" ++ rule.body ++ "\", which names no field at the top of the request");
+    const is_wildcard = std.mem.eql(u8, rule.body, "*");
+    if (rule.body.len != 0 and !is_wildcard and !names_field(method.Request, rule.body)) refuse(method, rule, "has the body \"" ++ rule.body ++ "\", which names no field at the top of the request");
     // http.proto, HttpRule.response_body: omitted, or a field at the top level of the response.
     if (rule.response_body.len != 0 and !names_field(method.Response, rule.response_body)) refuse(method, rule, "has the response_body \"" ++ rule.response_body ++ "\", which names no field at the top of the response");
 }

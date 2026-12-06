@@ -37,8 +37,9 @@ pub const FieldText = struct {
     text: []const u8,
 };
 
-/// The body that is the whole message (http.proto, HttpRule.body).
-pub const whole = "*";
+/// The `HttpRule.body` that makes the HTTP body the message itself, with each field that the
+/// path does not name (http.proto, HttpRule.body).
+pub const body_wildcard = "*";
 
 /// A set of a request's fields: bit `index` stands for `fields[index]`.
 const Mask = std.meta.Int(.unsigned, constants.limits.rest_fields_max);
@@ -93,7 +94,7 @@ fn bit(index: usize) Mask {
 /// field that the body is.
 fn write_body(comptime T: type, transcoder: *Transcoder, body: []const u8, fields: []const FieldText, comptime registry: []const type) Error!Mask {
     const value = try transcoder.next();
-    if (std.mem.eql(u8, body, whole)) {
+    if (std.mem.eql(u8, body, body_wildcard)) {
         try json_decode.message_body(T, transcoder, value, constants.limits.json_depth_max, registry);
         return 0;
     }
