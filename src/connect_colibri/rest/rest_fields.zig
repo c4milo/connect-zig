@@ -12,6 +12,8 @@ const pattern = @import("rest_pattern.zig");
 pub const Room = struct {
     /// The index of the rule the request named, among the rules its route serves.
     member: usize,
+    /// The rule and the fields of the request, which the call's decode and its reply read.
+    request: connect.server.RestRequest,
     fields: [proto.constants.limits.rest_fields_max]proto.FieldText,
     /// The query's names and values, percent-decoded, then the text of each path variable.
     octets: [constants.request_query_bytes + constants.rest_path_bytes]u8,

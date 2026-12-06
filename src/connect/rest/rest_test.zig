@@ -20,6 +20,7 @@ const Header = rpc_error.Header;
 const Coding = compression.Coding;
 const Messages = server_request.Messages;
 const Reply = server_reply.Reply;
+const RestRequest = server_head.RestRequest;
 const cpu_features = support.cpu_features;
 
 const Book = struct {
@@ -80,19 +81,20 @@ const Buffers = struct {
     }
 };
 
-fn accepted_for(rule: *const HttpRule, fields: []const proto.FieldText) server_head.Accepted {
-    return server_head.accept_rest(json_type.lookup(), &.{ .rule = rule, .fields = fields }, &unary).accepted;
+fn accepted_for(rule: *const HttpRule) server_head.Accepted {
+    return server_head.accept_rest(json_type.lookup(), &.{ .rule = rule }, &unary).accepted;
 }
 
 fn read(comptime T: type, rule: *const HttpRule, body: []const u8, fields: []const proto.FieldText, buffers: *Buffers) server_request.Error!T {
-    var messages = Messages.init(&accepted_for(rule, fields), body, &buffers.scratch(), &.{});
-    const message = (try messages.next(T)).?;
+    const rest: RestRequest = .{ .rule = rule, .fields = fields };
+    var messages = Messages.init(&accepted_for(rule), body, &buffers.scratch(), &.{});
+    const message = (try messages.next_rest(T, &rest)).?;
     // A REST request holds one message.
-    std.debug.assert(try messages.next(T) == null);
+    std.debug.assert(try messages.next_rest(T, &rest) == null);
     return message;
 }
 
-test "a REST head is accepted with its rule, its fields and its codings, and no timeout" {
+test "a REST head is accepted with its codings and no timeout, and holds nothing of its rule" {
     const headers: Headers = .{ .entries = &.{
         .{ .name = "Content-Type", .value = "Application/JSON; charset=utf-8" },
         .{ .name = "Content-Encoding", .value = "gzip" },
@@ -106,15 +108,16 @@ test "a REST head is accepted with its rule, its fields and its codings, and no 
     const accepted = server_head.accept_rest(headers.lookup(), &.{ .rule = &rule_create, .fields = &fields }, &options).accepted;
     try testing.expectEqual(protocol.rest, accepted.speaks);
     try testing.expectEqual(protocol.Protocol.rest, accepted.speaks.protocol);
-    try testing.expectEqual(&rule_create, accepted.rest.?.rule);
-    try testing.expectEqualStrings("shelves/1", accepted.rest.?.fields[0].text);
+    // The route keeps the rule and the fields. A call of another protocol carries the same
+    // `Accepted`, so it has no member for them (design §8 step 49).
+    try testing.expect(!@hasField(server_head.Accepted, "rest"));
     try testing.expectEqual(Coding.gzip, accepted.request_coding);
     try testing.expectEqual(Coding.gzip, accepted.response_coding);
     // A REST request names no timeout, whatever another protocol's header says.
     try testing.expectEqual(@as(?u64, null), accepted.timeout_ns);
     try testing.expectEqual(program_features, accepted.cpu_features);
     // With no codings named, the body and the reply are plain.
-    const plain = accepted_for(&rule_create, &.{});
+    const plain = accepted_for(&rule_create);
     try testing.expectEqual(Coding.identity, plain.request_coding);
     try testing.expectEqual(Coding.identity, plain.response_coding);
 }
@@ -211,9 +214,10 @@ test "a gzip REST body is inflated, then read with its fields" {
     } };
     const fields = [_]proto.FieldText{.{ .path = "parent", .text = "shelves/9" }};
     const options: server_head.Options = .{ .stream_type = .unary, .decoders = support.decoders(), .cpu_features = cpu_features };
-    const accepted = server_head.accept_rest(headers.lookup(), &.{ .rule = &rule_create, .fields = &fields }, &options).accepted;
+    const rest: RestRequest = .{ .rule = &rule_create, .fields = &fields };
+    const accepted = server_head.accept_rest(headers.lookup(), &rest, &options).accepted;
     var messages = Messages.init(&accepted, body, &buffers.scratch(), &support.decoders());
-    const request = (try messages.next(BookRequest)).?;
+    const request = (try messages.next_rest(BookRequest, &rest)).?;
     try testing.expectEqualStrings("Dune", request.book.?.title);
     try testing.expectEqualStrings("shelves/9", request.parent);
 }
@@ -244,8 +248,8 @@ test "a REST request larger than the server's buffers is resource_exhausted" {
     var buffers: Buffers = .{};
     var tokens: [4]u8 = undefined;
     const scratch: message_codec.Scratch = .{ .message = &buffers.message, .work = &buffers.work, .tokens = &tokens };
-    var messages = Messages.init(&accepted_for(&rule_create, &.{}), "{\"title\":\"a long title\"}", &scratch, &.{});
-    if (messages.next(BookRequest)) |_| return error.TestExpectedError else |failure| {
+    var messages = Messages.init(&accepted_for(&rule_create), "{\"title\":\"a long title\"}", &scratch, &.{});
+    if (messages.next_rest(BookRequest, &.{ .rule = &rule_create })) |_| return error.TestExpectedError else |failure| {
         try testing.expectEqual(Code.resource_exhausted, server_request.failure_of(failure).code);
     }
 }
@@ -258,23 +262,24 @@ test "a REST message's lists go into storage, and a short storage is counted" {
     scratch.storage = &storage;
     scratch.storage_short = &short;
     const fields = [_]proto.FieldText{ .{ .path = "tags", .text = "a" }, .{ .path = "tags", .text = "b" } };
-    var messages = Messages.init(&accepted_for(&rule_get, &fields), "", &scratch, &.{});
-    const book = (try messages.next(Book)).?;
+    const rest: RestRequest = .{ .rule = &rule_get, .fields = &fields };
+    var messages = Messages.init(&accepted_for(&rule_get), "", &scratch, &.{});
+    const book = (try messages.next_rest(Book, &rest)).?;
     var tags = book.tags.iterator();
     try testing.expectEqualStrings("a", (try tags.next()).?);
     try testing.expectEqualStrings("b", (try tags.next()).?);
     try testing.expectEqual(@as(u64, 0), short);
     // Storage with no room for the list keeps it in the message, and counts the message.
     scratch.storage = storage[0..1];
-    var again = Messages.init(&accepted_for(&rule_get, &fields), "", &scratch, &.{});
-    const kept = (try again.next(Book)).?;
+    var again = Messages.init(&accepted_for(&rule_get), "", &scratch, &.{});
+    const kept = (try again.next_rest(Book, &rest)).?;
     var kept_tags = kept.tags.iterator();
     try testing.expectEqualStrings("a", (try kept_tags.next()).?);
     try testing.expectEqual(@as(u64, 1), short);
 }
 
 fn reply_for(rule: *const HttpRule, buffers: *Buffers) Reply {
-    return .{ .accepted = accepted_for(rule, &.{}), .scratch = buffers.scratch() };
+    return .{ .accepted = accepted_for(rule), .scratch = buffers.scratch() };
 }
 
 test "a REST reply is the message's JSON, or the JSON of the field response_body names" {
@@ -283,7 +288,7 @@ test "a REST reply is the message's JSON, or the JSON of the field response_body
     var whole = reply_for(&rule_get, &buffers);
     var out: [128]u8 = undefined;
     var body: std.Io.Writer = .fixed(&out);
-    const prepared = try whole.prepare(Book, &book);
+    const prepared = try whole.prepare_rest(Book, &book, &rule_get);
     const head = whole.head(prepared.body());
     try testing.expectEqual(@as(u16, 200), head.status);
     try testing.expectEqual(@as(usize, 1), head.headers().len);
@@ -293,15 +298,15 @@ test "a REST reply is the message's JSON, or the JSON of the field response_body
     // http.proto, HttpRule.response_body: the field's value is the body.
     var field = reply_for(&rule_title, &buffers);
     var field_body: std.Io.Writer = .fixed(&out);
-    try field.write_message(try field.prepare(Book, &book), &field_body);
+    try field.write_message(try field.prepare_rest(Book, &book, &rule_title), &field_body);
     try testing.expectEqualStrings("\"Dune\"", field_body.buffered());
     // Written straight into the body, each is the same.
     var direct_body: std.Io.Writer = .fixed(&out);
     try testing.expect(field.writes_direct());
-    try testing.expect(try field.write_direct(Book, &book, &direct_body));
+    try testing.expect(try field.write_direct_rest(Book, &book, &rule_title, &direct_body));
     try testing.expectEqualStrings("\"Dune\"", direct_body.buffered());
     var whole_body: std.Io.Writer = .fixed(&out);
-    try testing.expect(try whole.write_direct(Book, &book, &whole_body));
+    try testing.expect(try whole.write_direct_rest(Book, &book, &rule_get, &whole_body));
     try testing.expectEqualStrings("{\"name\":\"shelves/1/books/2\",\"title\":\"Dune\"}", whole_body.buffered());
 }
 
@@ -309,10 +314,10 @@ test "a response_body that names no field of the message fails the reply" {
     var buffers: Buffers = .{};
     const rule: HttpRule = .{ .method = "GET", .path = "/v1/books", .response_body = "nope" };
     var reply = reply_for(&rule, &buffers);
-    try testing.expectError(error.UnknownField, reply.prepare(Book, &.{}));
+    try testing.expectError(error.UnknownField, reply.prepare_rest(Book, &.{}, &rule));
     var out: [64]u8 = undefined;
     var body: std.Io.Writer = .fixed(&out);
-    try testing.expectError(error.UnknownField, reply.write_direct(Book, &.{}, &body));
+    try testing.expectError(error.UnknownField, reply.write_direct_rest(Book, &.{}, &rule, &body));
     try testing.expectEqual(@as(usize, 0), body.buffered().len);
 }
 
@@ -324,7 +329,7 @@ test "a long REST reply is gzipped whole, and its head names the coding" {
     // The head names the body's coding, so the body is not written before the head.
     try testing.expect(!reply.writes_direct());
     const title = [_]u8{'a'} ** message_codec.compress_len_min;
-    const prepared = try reply.prepare(Book, &.{ .title = &title });
+    const prepared = try reply.prepare_rest(Book, &.{ .title = &title }, &rule_title);
     try testing.expect(prepared.compressed);
     const head = reply.head(prepared.body());
     try testing.expectEqualStrings("content-encoding", head.headers()[1].name);
@@ -333,7 +338,7 @@ test "a long REST reply is gzipped whole, and its head names the coding" {
     const text = try compression.decompress(.gzip, support.decoders(), prepared.octets, &inflated, cpu_features);
     try testing.expectEqualStrings("\"" ++ title ++ "\"", text);
     // A short reply goes plain, and its head names no coding.
-    const short = try reply.prepare(Book, &.{ .title = "Dune" });
+    const short = try reply.prepare_rest(Book, &.{ .title = "Dune" }, &rule_title);
     try testing.expect(!short.compressed);
     try testing.expectEqual(@as(usize, 1), reply.head(short.body()).headers().len);
 }
@@ -363,7 +368,7 @@ test "a REST error holds its message and its details, and answers alone after a 
     try testing.expect(reply.error_only());
     var out: [256]u8 = undefined;
     var sent: std.Io.Writer = .fixed(&out);
-    try reply.write_message(try reply.prepare(Book, &.{ .title = "Dune" }), &sent);
+    try reply.write_message(try reply.prepare_rest(Book, &.{ .title = "Dune" }, &rule_get), &sent);
     // A REST reply holds no envelope and no trailers, so its error is never a stream's end.
     try testing.expect(reply.error_only());
     const details = [_]rpc_error.Detail{.{ .type_name = "google.protobuf.Duration", .value = &.{ 0x08, 3 } }};

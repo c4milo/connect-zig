@@ -105,10 +105,17 @@ fn answer_no_rule(comptime methods: anytype, comptime group: pattern.Group, stat
     return route.answer_not_allowed(state, response, allow);
 }
 
+/// What `connect.server` needs to accept a request of `method`: the program's codings and its
+/// CPU features.
+fn options_of(comptime method: connect.Method, app: anytype) connect.server.Options {
+    const codings = route_app.codings_of(app);
+    return .{ .stream_type = method.stream_type, .idempotency = method.idempotency, .decoders = codings.decoders, .encoders = codings.encoders, .cpu_features = route_app.cpu_features_of(app) };
+}
+
 /// Reads the fields of the path and the query, and starts the call of the rule's method.
 fn begin(comptime methods: anytype, comptime options: route.Options, comptime binding: pattern.Binding, app: anytype, ctx: *server.RequestContext, state: anytype, path: anytype, response: *server.Response, query: ?[]const u8) !void {
     const spec = comptime spec_of(methods, options, binding);
-    const accept_options = route.accept_options(spec.method, app);
+    const accept_options = options_of(spec.method, app);
     const decision: connect.server.Decision = decide: {
         const fields = rest_fields.read(binding, path, query orelse "", &state.rest) catch |failure| switch (failure) {
             // RFC 9110 §15.5.15: a target longer than the server reads gets 414.
@@ -117,7 +124,8 @@ fn begin(comptime methods: anytype, comptime options: route.Options, comptime bi
             error.InvalidQuery => break :decide refusal(.invalid_argument, "malformed query", &accept_options),
             error.TooManyFields => break :decide refusal(.resource_exhausted, "more query parameters than the server reads", &accept_options),
         };
-        break :decide connect.server.accept_rest(state.headers.lookup(), &.{ .rule = binding.rule, .fields = fields }, &accept_options);
+        state.rest.request = .{ .rule = binding.rule, .fields = fields };
+        break :decide connect.server.accept_rest(state.headers.lookup(), &state.rest.request, &accept_options);
     };
     return route.start(spec, methods[binding.method][1], app, ctx, state, response, &decision, query);
 }

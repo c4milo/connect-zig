@@ -137,6 +137,53 @@ test "response_body names the one field the reply holds" {
     try expect_reply(&fixture, .{ .path = "/v1/shelves/1/books/2/title" }, "\"TitleOf\"");
 }
 
+/// The gzip coders of the routes; they are too large for a test's stack.
+threadlocal var gzip_encoder: connect.GzipEncoder align(@alignOf(connect.GzipEncoder)) = undefined;
+threadlocal var gzip_decoder: connect.GzipDecoder align(@alignOf(connect.GzipDecoder)) = undefined;
+
+test "a body in gzip is inflated with the program's decoder, then fills its field" {
+    var fixture: Fixture = .{};
+    fixture.app.codings = .{ .decoders = .{ .gzip = &gzip_decoder } };
+    gzip_decoder.init(fixture.app.cpu_features);
+    var packed_octets: [support.options.message_bytes]u8 = undefined;
+    const body = try connect.compression.compress(.gzip, &.{ .gzip = &gzip_encoder }, "{\"title\":\"Dune\"}", &packed_octets, fixture.app.cpu_features);
+    try expect_reply(&fixture, .{ .method = "POST", .path = "/v1/shelves/7/books", .content_type = json, .content_encoding = "gzip", .body = body }, "{\"name\":\"shelves/7\",\"title\":\"Dune\"}");
+}
+
+test "a reply to a client that takes gzip holds the field response_body names, and no trailer" {
+    // The head names the body's coding, so the route prepares the reply before its head goes
+    // out, and does not write it direct (design §8 step 49). A reply this short stays as it is.
+    var fixture: Fixture = .{};
+    fixture.app.codings = .{ .encoders = .{ .gzip = &gzip_encoder } };
+    try expect_reply(&fixture, .{ .path = "/v1/shelves/1/books/2/title", .accept_encoding = "gzip" }, "\"TitleOf\"");
+    try testing.expectEqual(@as(usize, 0), fixture.engine.trailer_count);
+}
+
+/// Requires a reply of 200 whose head names gzip, and whose body inflates to `text`.
+fn expect_gzip(fixture: *support.LongFixture, text: []const u8) !void {
+    try testing.expectEqual(@as(?server.Status, .ok), fixture.engine.status);
+    // RFC 9110 §8.4: the head names the coding of the whole body.
+    try testing.expectEqualStrings("gzip", fixture.engine.content_encoding());
+    var inflated: [support.long_message_bytes]u8 = undefined;
+    const got = try connect.compression.decompress(.gzip, .{ .gzip = &gzip_decoder }, fixture.engine.text(), &inflated, fixture.app.cpu_features);
+    try testing.expectEqualStrings(text, got);
+}
+
+test "a long reply to a client that takes gzip goes out in gzip, from a REST and a Connect route" {
+    var fixture: support.LongFixture = .{};
+    fixture.app.codings = .{ .decoders = .{ .gzip = &gzip_decoder }, .encoders = .{ .gzip = &gzip_encoder } };
+    gzip_decoder.init(fixture.app.cpu_features);
+    const root = "r" ** support.compressed_reply_len_min;
+    fixture.send(.{ .path = "/v1/shelves/1/books/2/title", .query = "root=" ++ root, .accept_encoding = "gzip" });
+    try expect_gzip(&fixture, "\"" ++ root ++ "\"");
+    // The Connect protocol, "Unary-Response": a unary reply names its coding the same way. The
+    // request goes in gzip too, since the router's body room is less than the message.
+    var packed_octets: [support.long_message_bytes]u8 = undefined;
+    const body = try connect.compression.compress(.gzip, &.{ .gzip = &gzip_encoder }, "{\"root\":\"" ++ root ++ "\"}", &packed_octets, fixture.app.cpu_features);
+    fixture.send(.{ .method = "POST", .path = "/test.Books/Plain", .content_type = json, .content_encoding = "gzip", .accept_encoding = "gzip", .body = body });
+    try expect_gzip(&fixture, "{\"title\":\"" ++ root ++ "\"}");
+}
+
 test "a custom rule of kind `*` takes each HTTP method, and another kind takes its own" {
     var fixture: Fixture = .{};
     for ([_][]const u8{ "GET", "PUT", "POST", "DELETE", "PATCH" }) |method| {

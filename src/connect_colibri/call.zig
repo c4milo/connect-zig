@@ -185,7 +185,7 @@ pub fn send_message(comptime T: type, call: *Call, message: *const T) !void {
     // A message the call holds was written first, so it goes out first.
     if (!write_held(call)) return error.WriteFailed;
     const body = call.response.body();
-    try write_message(T, call, message, body);
+    try write_message(T, call, message, {}, body);
     call.sent += 1;
     // The writer hands what it holds to the endpoint now, rather than at the end. A flush that
     // fails keeps its octets in the writer, which sends them later (colibri's usage guide), so
@@ -221,8 +221,8 @@ pub fn write_head_once(call: *Call, body: connect.server.Body) !void {
 /// A Connect unary reply has no trailer section, so its trailers go out as headers named
 /// "trailer-<name>" (Connect protocol, "Unary-Response").
 fn write_prefixed_trailers(call: *Call) !void {
-    // A REST reply has no place for a trailer (decision 57).
-    if (call.reply.accepted.speaks.protocol == .rest) return;
+    // A REST reply has no place for a trailer, so `send_one` skips this for one (decision 57).
+    assert(call.reply.accepted.speaks.protocol == .connect);
     const prefix = "trailer-";
     var used: usize = 0;
     for (call.room.metadata[0..call.room.metadata_count]) |trailer| {
@@ -279,30 +279,38 @@ pub fn trailer_fields(call: *Call, trailers: []const connect.Header) []const htt
 /// Writes a reply's one message: for Connect unary, with its head and its trailers as headers.
 /// Writes a message into the body's buffer directly, or, when it has no room, through scratch
 /// storage in pieces.
-fn write_message(comptime T: type, call: *Call, message: *const T, body: *std.Io.Writer) !void {
-    if (try call.reply.write_direct(T, message, body)) return;
-    try call.reply.write_message(try call.reply.prepare(T, message), body);
+///
+/// `rest` is a REST call's request, or `{}` for a call of another protocol. Its type chooses the
+/// reply's functions at compile time, so a call of another protocol runs no REST branch.
+fn write_message(comptime T: type, call: *Call, message: *const T, rest: anytype, body: *std.Io.Writer) !void {
+    if (comptime @TypeOf(rest) == void) {
+        if (try call.reply.write_direct(T, message, body)) return;
+        return call.reply.write_message(try call.reply.prepare(T, message), body);
+    }
+    if (try call.reply.write_direct_rest(T, message, rest.rule, body)) return;
+    try call.reply.write_message(try call.reply.prepare_rest(T, message, rest.rule), body);
 }
 
-pub fn send_one(comptime T: type, call: *Call, message: *const T) !void {
+/// Sends the one message of a reply. `rest` is a REST call's request, or `{}` (`write_message`).
+pub fn send_one(comptime T: type, call: *Call, message: *const T, rest: anytype) !void {
     if (call.reply.writes_direct()) {
         // The head does not depend on the message, so it goes first and the message after it.
         if (!call.reply.accepted.speaks.enveloped) {
             const head = call.reply.head(.plain);
             try apply_head(call, &head);
             call.head_written = true;
-            try write_prefixed_trailers(call);
+            if (comptime @TypeOf(rest) == void) try write_prefixed_trailers(call);
         } else try write_head_once(call, .plain);
-        try write_message(T, call, message, call.response.body());
+        try write_message(T, call, message, rest, call.response.body());
         call.sent += 1;
         return;
     }
-    const prepared = try call.reply.prepare(T, message);
+    const prepared = if (comptime @TypeOf(rest) == void) try call.reply.prepare(T, message) else try call.reply.prepare_rest(T, message, rest.rule);
     if (!call.reply.accepted.speaks.enveloped) {
         const head = call.reply.head(prepared.body());
         try apply_head(call, &head);
         call.head_written = true;
-        try write_prefixed_trailers(call);
+        if (comptime @TypeOf(rest) == void) try write_prefixed_trailers(call);
     } else try write_head_once(call, prepared.body());
     try call.reply.write_message(prepared, call.response.body());
     call.sent += 1;
@@ -310,9 +318,11 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T) !void {
 
 pub const One = union(enum) { message: void, failure: connect.RpcError };
 
-/// Reads the one message of a unary or server-stream request into `out`.
-pub fn read_one(comptime T: type, call: *Call, messages: *connect.server.Messages, out: *T) One {
-    const message = messages.next(T) catch |failure| return .{ .failure = connect.server.failure_of(failure) };
+/// Reads the one message of a unary or server-stream request into `out`. `rest` is a REST
+/// call's request, or `{}` for a call of another protocol (`write_message`).
+pub fn read_one(comptime T: type, call: *Call, messages: *connect.server.Messages, rest: anytype, out: *T) One {
+    const first = if (comptime @TypeOf(rest) == void) messages.next(T) else messages.next_rest(T, rest);
+    const message = first catch |failure| return .{ .failure = connect.server.failure_of(failure) };
     // A unary request with no message breaks the method's cardinality, as one with two does:
     // connect-go and grpc-go answer both `unimplemented`, and the conformance suite asks it
     // (connect_server_unexpected.yaml and grpc_server_unexpected.yaml, "no-request").

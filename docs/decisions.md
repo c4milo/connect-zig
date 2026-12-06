@@ -1177,11 +1177,22 @@ first. Cite an entry by number in code and commits ("decision 6").
         `src/protobuf/rest`, `src/connect/rest`, and `src/connect_colibri/rest`, as
         `src/protovalidate/cel` holds the CEL files. A reader finds the transcoding code in
         three folders, and each module keeps its own layer of it. A file outside those
-        folders names REST only where it chooses between the protocols or the formats. No
-        public name changed. Before: the files stood beside the others of their module, with
-        the prefix `rest_`. Beaten: one module `rest` for all of it, which would hold the
-        protobuf layer, the protocol layer, and the colibri layer in one module, against the
-        module graph of design §3.
+        folders names REST where it chooses between the protocols or the formats. It also
+        names REST where a REST call enters a part of the protocol core that the file keeps
+        private: `accept_rest`, `Messages.next_rest`, `Reply.prepare_rest`, and
+        `Reply.write_direct_rest`. No public name changed. Before: the files stood beside the
+        others of their module, with the prefix `rest_`. Beaten: one module `rest` for all of
+        it, which would hold the protobuf layer, the protocol layer, and the colibri layer in
+        one module, against the module graph of design §3.
+      - Ruled, the cost. The owner ruled on the same day that REST must not slow a call of
+        another protocol (design §8 step 49). A REST route keeps its rule and its fields in
+        its own state, and chooses its decode and its encode at compile time:
+        `Messages.next_rest`, `Reply.prepare_rest`, and `Reply.write_direct_rest`. `Accepted`
+        holds nothing of REST. Before: `Accepted.rest`, which `Messages.next` and the reply
+        read on each call. It cost a routed call of another protocol 1.0% to 1.1% more
+        instructions. Now each operation of the benchmarks counts as many instructions as on
+        main, or fewer. Beaten: the field as a pointer, and the REST code out of line, which
+        each kept most of the cost.
 
     Beaten: a change to colibri's router first, for variables of several segments and for
     verbs, which makes the REST work wait on a colibri release; one wildcard route for each

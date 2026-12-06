@@ -80,28 +80,20 @@ fn suffixed(subtype: []const u8, prefix: []const u8) ?Codec {
     return Codec.from_name(subtype[prefix.len..]);
 }
 
-const Written = struct { protocol: Protocol, codec: Codec, enveloped: bool, value: []const u8 };
-
-/// The Content-Type each protocol writes, for each codec.
-const written = [_]Written{
-    .{ .protocol = .connect, .codec = .proto, .enveloped = false, .value = "application/proto" },
-    .{ .protocol = .connect, .codec = .json, .enveloped = false, .value = "application/json" },
-    .{ .protocol = .connect, .codec = .proto, .enveloped = true, .value = "application/connect+proto" },
-    .{ .protocol = .connect, .codec = .json, .enveloped = true, .value = "application/connect+json" },
-    .{ .protocol = .grpc, .codec = .proto, .enveloped = true, .value = "application/grpc" },
-    .{ .protocol = .grpc, .codec = .json, .enveloped = true, .value = "application/grpc+json" },
-    .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true, .value = "application/grpc-web+proto" },
-    .{ .protocol = .grpc_web, .codec = .json, .enveloped = true, .value = "application/grpc-web+json" },
-    .{ .protocol = .rest, .codec = .json, .enveloped = false, .value = "application/json" },
-};
-
-/// The Content-Type a protocol writes for a codec.
+/// The Content-Type a protocol writes for a codec. A switch, not a table: the scan of a table of
+/// nine entries cost a small routed gRPC call 34 instructions more (design §8 step 49).
 pub fn content_type(speaks: Speaks) []const u8 {
-    for (written) |entry| {
-        const same = entry.protocol == speaks.protocol and entry.codec == speaks.codec and entry.enveloped == speaks.enveloped;
-        if (same) return entry.value;
-    }
-    unreachable;
+    const json = speaks.codec == .json;
+    return switch (speaks.protocol) {
+        .connect => if (speaks.enveloped)
+            (if (json) "application/connect+json" else "application/connect+proto")
+        else if (json) "application/json" else "application/proto",
+        // gRPC: "application/grpc" alone means proto (PROTOCOL-HTTP2.md, "Content-Type").
+        .grpc => if (json) "application/grpc+json" else "application/grpc",
+        .grpc_web => if (json) "application/grpc-web+json" else "application/grpc-web+proto",
+        // A REST body is one JSON message (decision 57).
+        .rest => "application/json",
+    };
 }
 
 const testing = std.testing;
@@ -127,11 +119,21 @@ test "each protocol's content types are read, with parameters and case ignored" 
     try testing.expectError(error.UnsupportedMediaType, of_content_type("application/xml"));
 }
 
-test "a protocol writes the content type it reads" {
-    const speaks: Speaks = .{ .protocol = .grpc_web, .codec = .json, .enveloped = true };
-    try testing.expectEqual(speaks, try of_content_type(content_type(speaks)));
-    const unary: Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
-    try testing.expectEqual(unary, try of_content_type(content_type(unary)));
+test "each protocol writes the content type it reads, for each codec" {
+    const cases = [_]struct { Speaks, []const u8 }{
+        .{ .{ .protocol = .connect, .codec = .proto, .enveloped = false }, "application/proto" },
+        .{ .{ .protocol = .connect, .codec = .json, .enveloped = false }, "application/json" },
+        .{ .{ .protocol = .connect, .codec = .proto, .enveloped = true }, "application/connect+proto" },
+        .{ .{ .protocol = .connect, .codec = .json, .enveloped = true }, "application/connect+json" },
+        .{ .{ .protocol = .grpc, .codec = .proto, .enveloped = true }, "application/grpc" },
+        .{ .{ .protocol = .grpc, .codec = .json, .enveloped = true }, "application/grpc+json" },
+        .{ .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true }, "application/grpc-web+proto" },
+        .{ .{ .protocol = .grpc_web, .codec = .json, .enveloped = true }, "application/grpc-web+json" },
+    };
+    for (cases) |case| {
+        try testing.expectEqualStrings(case[1], content_type(case[0]));
+        try testing.expectEqual(case[0], try of_content_type(case[1]));
+    }
 }
 
 test "REST writes JSON's content type, which reads as Connect's unary JSON" {

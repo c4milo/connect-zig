@@ -162,16 +162,27 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
 pub const RouteSpec = struct { method: connect.Method, options: Options, rest: bool = false };
 
 /// Reads the head: copies the headers and the query, accepts or refuses the request, and starts
-/// the call.
+/// the call. A REST route's `begin` (`rest/rest.zig`) calls the same helpers. Each is inline, so
+/// a routed call runs one function, as it did before REST: as calls, the helpers cost a small
+/// routed call about 10 instructions. The codings are read first and the options are a literal,
+/// as before REST: options from a function cost a small Connect call 11 instructions more
+/// (design §8 step 49).
 fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), request: *const server.Request, response: *server.Response) !void {
+    const codings = route_app.codings_of(app);
     const query = copy_head(app, state, spec.options.message_bytes, request) catch |failure| return answer_status(state, response, head_status(failure));
-    const decision = connect.server.accept(request.method, query, state.headers.lookup(), &accept_options(spec.method, app));
+    const decision = connect.server.accept(request.method, query, state.headers.lookup(), &.{
+        .stream_type = spec.method.stream_type,
+        .idempotency = spec.method.idempotency,
+        .decoders = codings.decoders,
+        .encoders = codings.encoders,
+        .cpu_features = route_app.cpu_features_of(app),
+    });
     return start(spec, handler, app, ctx, state, response, &decision, query);
 }
 
 /// Copies the request's headers and its query into the call's state, and returns the query's
 /// copy, which lasts until the call ends. An accepted GET's query points into it.
-pub fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, request: *const server.Request) call_file.HeadError!?[]const u8 {
+pub inline fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, request: *const server.Request) call_file.HeadError!?[]const u8 {
     state.limit = route_app.receive_limit_of(app, message_bytes);
     state.room.response_header_count = 0;
     state.room.metadata_count = 0;
@@ -180,7 +191,7 @@ pub fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, re
 }
 
 /// The status that answers a head the route keeps no copy of.
-pub fn head_status(failure: call_file.HeadError) server.Status {
+pub inline fn head_status(failure: call_file.HeadError) server.Status {
     return switch (failure) {
         // RFC 6585 §5: headers larger than the server keeps get 431.
         error.HeadersTooLarge => constants.status_headers_too_large,
@@ -190,7 +201,7 @@ pub fn head_status(failure: call_file.HeadError) server.Status {
 }
 
 /// Answers a request the route refuses at its head with `status` and no body.
-pub fn answer_status(state: anytype, response: *server.Response, status: server.Status) !void {
+pub inline fn answer_status(state: anytype, response: *server.Response, status: server.Status) !void {
     refuse(state);
     response.status = status;
     return response.end();
@@ -206,15 +217,8 @@ pub fn answer_not_allowed(state: anytype, response: *server.Response, allow: []c
     return response.end();
 }
 
-/// What `connect.server` needs to accept a request of `method`: the program's codings and its
-/// CPU features.
-pub fn accept_options(comptime method: connect.Method, app: anytype) connect.server.Options {
-    const codings = route_app.codings_of(app);
-    return .{ .stream_type = method.stream_type, .idempotency = method.idempotency, .decoders = codings.decoders, .encoders = codings.encoders, .cpu_features = route_app.cpu_features_of(app) };
-}
-
 /// Starts the call of an accepted request, or answers a refused one.
-pub fn start(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), response: *server.Response, decision: *const connect.server.Decision, query: ?[]const u8) !void {
+pub inline fn start(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), response: *server.Response, decision: *const connect.server.Decision, query: ?[]const u8) !void {
     const accepted = switch (decision.*) {
         .accepted => |accepted| accepted,
         .refused => |refused| {
@@ -264,7 +268,10 @@ fn serve_whole(comptime spec: RouteSpec, comptime handler: anytype, app: anytype
         return stop(dispatch.Interceptors(spec.options.interceptors), app, state, too_large);
     }
     var messages = connect.server.Messages.init(&state.call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
-    return dispatch.whole(spec.method, handler, dispatch.Interceptors(spec.options.interceptors), app, &state.call, &messages);
+    // Decision 57: a REST route reads and writes its message as its rule says. The choice is
+    // made here at compile time, so a call of another protocol runs no REST branch.
+    const rest = if (comptime spec.rest) &state.rest.request else {};
+    return dispatch.whole(spec.method, handler, dispatch.Interceptors(spec.options.interceptors), app, &state.call, &messages, rest);
 }
 
 /// Takes each whole envelope of each piece that arrived, and keeps a cut one for the next piece.
@@ -303,7 +310,7 @@ fn serve_request(comptime spec: RouteSpec, comptime handler: anytype, app: anyty
     if (start_once(I, app, state)) |refusal| return stop(I, app, state, refusal);
     var messages = connect.server.Messages.init(&call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
     var request: context_file.Request(spec.method.Request) = .{ .message = .{}, .any = .{ .call = call } };
-    switch (call_file.read_one(spec.method.Request, call, &messages, &request.message)) {
+    switch (call_file.read_one(spec.method.Request, call, &messages, {}, &request.message)) {
         .failure => |failure| return stop(I, app, state, failure),
         .message => {},
     }

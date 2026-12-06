@@ -511,6 +511,21 @@ Each step names the check that proves it. A step is done when its check passes i
     `tools/ci.sh` runs the check as `rest-showcase`. No public name. Check: the script itself,
     which needs go, and the tests of `tools/rest_showcase/client`, which the script runs first.
 
+49. **No cost of REST on a call of another protocol.** Step 45 read a REST request's message
+    and wrote its reply through `Messages.next` and `Reply.prepare`, which asked
+    `Accepted.rest` at run time. That branch cost each routed call of another protocol about 1%
+    more instructions. A REST route now keeps its `connect.server.RestRequest` in its own
+    state. It calls `Messages.next_rest`, `Reply.prepare_rest`, and `Reply.write_direct_rest`
+    with it (decision 57). The call's functions take the request as a parameter, and its type
+    chooses the code at compile time. A call of another protocol passes `{}`, and runs the code
+    it ran before REST. `connect.protocol.content_type` is a `switch`, and the helpers that
+    both kinds of route call are inline. A Connect route reads the program's codings first,
+    and passes its accept options as a literal, as before REST. Changed public names: the field
+    `connect.server.Accepted.rest` goes, and the three methods are new. A program that serves
+    REST on another HTTP library calls them. Check: the routed calls' instructions under
+    callgrind, beside those of the commit before REST, and `zig build test-connect` and `zig
+    build test-connect-colibri`.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -2971,6 +2986,39 @@ ran on Linux x86-64 with Zig 0.16.0.
   - `tools/generate_check.sh` printed "matches buf generate" for `tools/rest_showcase/gen`.
     `zig build lint` passed with the server, and gocognit and ShellCheck passed over the
     client and the script.
+
+- **Step 49, no cost of REST on a call of another protocol** (decision 57). Zig 0.16.0 built
+  each benchmark for Linux arm64 on macOS arm64. callgrind of valgrind 3.26.0 counted it in an
+  ubuntu:26.04 container, as `tools/perf_check.sh` counts. It did not run on Linux x86-64.
+  - Each of the 68 operations of `bench`, `bench-call`, and `bench-validate` counted as many
+    instructions as main at 45d885f, the commit before REST, or fewer. 61 counted the same,
+    the medium Connect call among them, at 24,163. These 7 routed calls counted fewer:
+
+    | Call | main | Before step 49 | Step 49 |
+    | --- | ---: | ---: | ---: |
+    | small Connect | 3,555 | 3,595 | 3,550 |
+    | small Connect, 16 routes | 3,682 | 3,724 | 3,677 |
+    | small Connect, 256 routes | 3,773 | 3,813 | 3,767 |
+    | small gRPC | 3,960 | 3,999 | 3,931 |
+    | small gRPC, 16 routes | 4,085 | 4,130 | 4,056 |
+    | small gRPC, 256 routes | 4,177 | 4,218 | 4,146 |
+    | medium gRPC | 24,548 | 24,806 | 24,524 |
+
+  - Before step 49, the medium Connect call counted 24,424, 261 more than main. callgrind's
+    lines put 229 of them on a second copy of the message, which the run-time branch of the
+    decode caused. Two changes kept most of the cost, and did not stay: the field as a
+    pointer, and the REST code out of line. With every other change, an `accept_options`
+    function in place of main's literal left the small Connect call 6 instructions above main.
+  - `zig build test-connect` printed 122 of 122 tests passed, and `zig build
+    test-connect-colibri` 115 of 115. Mutations against both, 22. 21 were `CAUGHT`, 3 of them
+    after a new test: two of a REST reply to a client that takes gzip, and one of a Connect
+    route's options with no encoder. No test of main caught that one. One was `NOT CAUGHT`,
+    and is equivalent:
+    - A REST reply that `write_direct_rest` finds no room for, prepared with `prepare`.
+      colibri 0.26.2 starts a response's body after its head in the router's memory, and
+      gives no octet of the head back (`response_ring.zig`, `select`). So a unary reply that
+      `write_direct_rest` cannot hold, `write_message` cannot hold either, and each version
+      answers 500. A Connect unary reply has the same bound.
 
 ### Work not done yet
 

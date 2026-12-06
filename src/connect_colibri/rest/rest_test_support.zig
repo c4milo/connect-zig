@@ -77,6 +77,7 @@ pub const peek_book = method("PeekBook", .unary, &.{.{ .method = "HEAD", .path =
 
 pub const App = struct {
     cpu_features: platform.CpuFeatures = @import("../pull_test_support.zig").cpu_features,
+    codings: rpc.Codings = .{},
     /// What the interceptor saw: the calls it let in, their protocol and method, and each end.
     calls: usize = 0,
     finishes: usize = 0,
@@ -168,6 +169,15 @@ pub const Router = server.Router(App, .{
     .routes = .{rpc.post(App, plain, answer("Plain"), options)} ++ rpc.rest(App, methods, options),
 }, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
 
+/// The smallest reply a server compresses: `compress_len_min` of `connect`'s `message_codec.zig`.
+pub const compressed_reply_len_min = 1024;
+/// The message room of `long_options`: a reply that the server compresses, with its quotes.
+pub const long_message_bytes = compressed_reply_len_min + router_bytes;
+/// Routes with room for a reply that the server compresses, Connect's and REST's, and for a
+/// request's string of its length. The router's response room holds the compressed reply.
+const long_options: rpc.RouteOptions = .{ .message_bytes = long_message_bytes, .token_bytes = long_message_bytes };
+const LongRouter = server.Router(App, .{ .error_handler = on_error, .routes = .{rpc.post(App, plain, answer("Plain"), long_options)} ++ rpc.rest(App, methods, long_options) }, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
+
 const field_len_max = 64;
 
 /// An engine that keeps the status, the content type, the `Allow` value and the body of the
@@ -178,6 +188,8 @@ pub const Engine = struct {
     content_type_len: usize = 0,
     allow_octets: [field_len_max]u8 = undefined,
     allow_len: usize = 0,
+    content_encoding_octets: [field_len_max]u8 = undefined,
+    content_encoding_len: usize = 0,
     /// The head's lines whose name starts with "trailer-", and the trailer sections.
     trailer_count: usize = 0,
     body_octets: [router_bytes]u8 = undefined,
@@ -192,6 +204,7 @@ pub const Engine = struct {
             if (std.mem.startsWith(u8, header.name, "trailer-")) engine.trailer_count += 1;
             if (std.mem.eql(u8, header.name, "content-type")) engine.content_type_len = kept(&engine.content_type_octets, header.value);
             if (std.mem.eql(u8, header.name, "allow")) engine.allow_len = kept(&engine.allow_octets, header.value);
+            if (std.mem.eql(u8, header.name, "content-encoding")) engine.content_encoding_len = kept(&engine.content_encoding_octets, header.value);
         }
     }
 
@@ -235,6 +248,10 @@ pub const Engine = struct {
         return engine.allow_octets[0..engine.allow_len];
     }
 
+    pub fn content_encoding(engine: *const Engine) []const u8 {
+        return engine.content_encoding_octets[0..engine.content_encoding_len];
+    }
+
     pub fn text(engine: *const Engine) []const u8 {
         return engine.body_octets[0..engine.body_len];
     }
@@ -246,6 +263,8 @@ pub const Call = struct {
     path: []const u8,
     query: ?[]const u8 = null,
     content_type: ?[]const u8 = null,
+    content_encoding: ?[]const u8 = null,
+    accept_encoding: ?[]const u8 = null,
     body: []const u8 = "",
 };
 
@@ -255,43 +274,59 @@ threadlocal var test_section: http.FieldSection align(@alignOf(http.FieldSection
 const h2_major = 2;
 const h2_version: server.Version = .{ .major = h2_major, .minor = 0 };
 
-pub const Fixture = struct {
-    app: App = .{},
-    engine: Engine = .{},
-    pool: Router = .{},
-    sent: u64 = 0,
+/// Writes the header lines `call` names into `test_section`.
+fn write_lines(call: Call) void {
+    test_section.init();
+    if (call.content_type) |value| test_section.append("content-type", value) catch unreachable;
+    if (call.content_encoding) |value| test_section.append("content-encoding", value) catch unreachable;
+    if (call.accept_encoding) |value| test_section.append("accept-encoding", value) catch unreachable;
+}
 
-    /// Sends `call` whole, and reports the request over once the router answered it.
-    pub fn send(fixture: *Fixture, call: Call) void {
-        fixture.engine = .{};
-        fixture.sent += 1;
-        const id: server.RequestId = @bitCast(@as(u128, fixture.sent));
-        test_section.init();
-        if (call.content_type) |value| test_section.append("content-type", value) catch unreachable;
-        // colibri's `Headers` reads the lines through this slice while the router handles the head.
-        const lines = test_section.slice();
-        var head_body: std.Io.Reader = .fixed(&.{});
-        const ends = call.body.len == 0;
-        fixture.handle(.{ .request = .{
-            .id = id,
-            .method = call.method,
-            .version = h2_version,
-            .target = call.path,
-            .scheme = "https",
-            .authority = "example.com",
-            .path = call.path,
-            .query = call.query,
-            .headers = .init(&lines),
-            .body = &head_body,
-            .end = ends,
-        } });
-        if (!ends) fixture.handle(.{ .body = .{ .id = id, .user_data = fixture.engine.user_data, .bytes = call.body, .end = true } });
-        assert(fixture.engine.ended);
-        fixture.handle(.{ .finished = .{ .id = id, .user_data = fixture.engine.user_data, .result = .sent } });
-    }
+pub const Fixture = FixtureOf(Router);
+/// A fixture whose routes have room for a reply that the server compresses.
+pub const LongFixture = FixtureOf(LongRouter);
 
-    fn handle(fixture: *Fixture, received: server.Event) void {
-        const handled = fixture.pool.handle(&fixture.app, &fixture.engine, &received);
-        assert(handled == .taken);
-    }
-};
+/// What sends a test's requests to a router of type `Pool`, and keeps its answers.
+fn FixtureOf(comptime Pool: type) type {
+    return struct {
+        app: App = .{},
+        engine: Engine = .{},
+        pool: Pool = .{},
+        sent: u64 = 0,
+
+        const Self = @This();
+
+        /// Sends `call` whole, and reports the request over once the router answered it.
+        pub fn send(fixture: *Self, call: Call) void {
+            fixture.engine = .{};
+            fixture.sent += 1;
+            const id: server.RequestId = @bitCast(@as(u128, fixture.sent));
+            write_lines(call);
+            // colibri's `Headers` reads the lines through this slice while the router handles the head.
+            const lines = test_section.slice();
+            var head_body: std.Io.Reader = .fixed(&.{});
+            const ends = call.body.len == 0;
+            fixture.handle(.{ .request = .{
+                .id = id,
+                .method = call.method,
+                .version = h2_version,
+                .target = call.path,
+                .scheme = "https",
+                .authority = "example.com",
+                .path = call.path,
+                .query = call.query,
+                .headers = .init(&lines),
+                .body = &head_body,
+                .end = ends,
+            } });
+            if (!ends) fixture.handle(.{ .body = .{ .id = id, .user_data = fixture.engine.user_data, .bytes = call.body, .end = true } });
+            assert(fixture.engine.ended);
+            fixture.handle(.{ .finished = .{ .id = id, .user_data = fixture.engine.user_data, .result = .sent } });
+        }
+
+        fn handle(fixture: *Self, received: server.Event) void {
+            const handled = fixture.pool.handle(&fixture.app, &fixture.engine, &received);
+            assert(handled == .taken);
+        }
+    };
+}

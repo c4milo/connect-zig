@@ -30,7 +30,10 @@ pub const Lookup = struct {
 };
 
 /// A REST request as its route read it: the rule that matched, and the fields outside the body
-/// (http.proto, "Rules for HTTP mapping"; decision 57).
+/// (http.proto, "Rules for HTTP mapping"; decision 57). The route keeps it for the call:
+/// `Messages.next_rest` reads the request's message with it, and the reply's `prepare_rest` and
+/// `write_direct_rest` take its rule. `Accepted` holds none of it, so a call of another protocol
+/// carries nothing of REST.
 pub const RestRequest = struct {
     /// The rule of the method that the request's HTTP method and path matched.
     rule: *const method.HttpRule,
@@ -47,8 +50,6 @@ pub const Accepted = struct {
     timeout_ns: ?u64,
     /// The query of a unary GET.
     query: ?get.Query = null,
-    /// The rule and the fields of a REST request, which `accept_rest` accepted.
-    rest: ?RestRequest = null,
     /// The program's CPU features, from the `Options` that accepted the request. The call's
     /// `Messages` and `Reply` decode, encode and code with them.
     cpu_features: platform.CpuFeatures,
@@ -102,7 +103,8 @@ pub fn accept(http_method: []const u8, query: ?[]const u8, headers: Lookup, opti
 /// Reads the head of a REST request that a route matched to `rest.rule` (decision 57). The
 /// route chose the method, so the head names no protocol: the request speaks REST. Its body is
 /// JSON, in the coding `Content-Encoding` names, and `Accept-Encoding` names the codings of
-/// the response (RFC 9110 §8.4 and §12.5.3). A REST request names no timeout.
+/// the response (RFC 9110 §8.4 and §12.5.3). A REST request names no timeout. The route then
+/// reads the message with `Messages.next_rest`, and answers with the reply's `prepare_rest`.
 pub fn accept_rest(headers: Lookup, rest: *const RestRequest, options: *const Options) Decision {
     // Decision 57: a REST call is unary.
     assert(options.stream_type == .unary);
@@ -113,7 +115,7 @@ pub fn accept_rest(headers: Lookup, rest: *const RestRequest, options: *const Op
     const request_coding = coding_of(headers.find("content-encoding")) orelse return refuse(protocol.rest, .unimplemented, "unknown request compression", options);
     if (!options.decoders.accepts(request_coding)) return refuse(protocol.rest, .unimplemented, "unsupported request compression", options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
-    return .{ .accepted = .{ .speaks = protocol.rest, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = null, .rest = rest.*, .cpu_features = options.cpu_features } };
+    return .{ .accepted = .{ .speaks = protocol.rest, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = null, .cpu_features = options.cpu_features } };
 }
 
 /// Whether a Content-Type names JSON, with any parameters and in any case (RFC 9110 §8.3.1).
@@ -176,8 +178,8 @@ fn read_timeout(speaks: Speaks, value: ?[]const u8) timeout.Error!?u64 {
     return switch (speaks.protocol) {
         .connect => try timeout.parse_connect(text),
         .grpc, .grpc_web => try timeout.parse_grpc(text),
-        // A REST request names no timeout (decision 57).
-        .rest => null,
+        // `accept_rest` reads a REST head, which names no timeout (decision 57).
+        .rest => unreachable,
     };
 }
 

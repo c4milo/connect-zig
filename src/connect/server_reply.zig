@@ -20,6 +20,7 @@ const rest_error = @import("rest/rest_error.zig");
 const end_stream = @import("end_stream.zig");
 const trailers = @import("trailers.zig");
 const message_codec = @import("message_codec.zig");
+const method = @import("method.zig");
 const rpc_error = @import("rpc_error.zig");
 const server_head = @import("server_head.zig");
 const constants = @import("constants.zig");
@@ -71,18 +72,17 @@ pub const Reply = struct {
         const headroom: usize = if (reply.accepted.speaks.enveloped) constants.protocol.envelope_prefix_len else 0;
         const scratch = reply.scratch;
         if (scratch.message.len < headroom or scratch.work.len < headroom) return error.NoSpaceLeft;
-        const octets = try reply.encode(T, message, scratch.message[headroom..]);
-        return message_codec.compress(reply.accepted.response_coding, &reply.encoders, octets, scratch.work[headroom..], reply.accepted.cpu_features);
+        const room: message_codec.Scratch = .{ .message = scratch.message[headroom..], .work = scratch.work[headroom..], .tokens = scratch.tokens };
+        return message_codec.prepare(T, reply.accepted.speaks.codec, reply.accepted.response_coding, &reply.encoders, message, room, reply.accepted.cpu_features);
     }
 
-    /// Encodes a message in the reply's codec. A REST reply's body is the message's JSON, or
-    /// the JSON of the one field its rule names (http.proto, HttpRule.response_body).
-    fn encode(reply: *const Reply, comptime T: type, message: *const T, buffer: []u8) message_codec.EncodeError![]const u8 {
-        const accepted = &reply.accepted;
-        if (accepted.rest) |rest| return message_codec.encode_rest(T, message, rest.rule.response_body, buffer, accepted.cpu_features);
-        // A reply with no rule carries an error alone (`refusal_reply`).
-        assert(accepted.speaks.protocol != .rest);
-        return message_codec.encode(T, accepted.speaks.codec, message, buffer, accepted.cpu_features);
+    /// `prepare` for a REST reply: its body is the message's JSON, or the JSON of the one field
+    /// that `rule` names (http.proto, HttpRule.response_body; decision 57). A REST route calls
+    /// this in place of `prepare`, so a reply of another protocol runs no REST branch.
+    pub fn prepare_rest(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule) Error!Prepared {
+        assert(reply.accepted.speaks.protocol == .rest);
+        const octets = try message_codec.encode_rest(T, message, rule.response_body, reply.scratch.message, reply.accepted.cpu_features);
+        return message_codec.compress(reply.accepted.response_coding, &reply.encoders, octets, reply.scratch.work, reply.accepted.cpu_features);
     }
 
     /// The envelope of a message `prepare` encoded: the prefix, written into the octets `prepare`
@@ -134,7 +134,7 @@ pub const Reply = struct {
         const prefix_len: usize = if (reply.accepted.speaks.enveloped) constants.protocol.envelope_prefix_len else 0;
         const room = body.unusedCapacitySlice();
         if (room.len <= prefix_len) return false;
-        const encoded = reply.encode(T, message, room[prefix_len..]) catch |failure| switch (failure) {
+        const encoded = message_codec.encode(T, reply.accepted.speaks.codec, message, room[prefix_len..], reply.accepted.cpu_features) catch |failure| switch (failure) {
             error.NoSpaceLeft => return false,
             else => |other| return other,
         };
@@ -142,6 +142,19 @@ pub const Reply = struct {
         if (result.compressed) @memcpy(room[prefix_len..][0..result.octets.len], result.octets);
         if (prefix_len != 0) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, room[0..constants.protocol.envelope_prefix_len]);
         body.advance(prefix_len + result.octets.len);
+        reply.sent = true;
+        return true;
+    }
+
+    /// `write_direct` for a REST reply, with the rule that names its body (`prepare_rest`). A
+    /// REST reply holds no envelope, and is written direct only when it is not compressed.
+    pub fn write_direct_rest(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule, body: *std.Io.Writer) Error!bool {
+        assert(reply.accepted.speaks.protocol == .rest and reply.writes_direct());
+        const encoded = message_codec.encode_rest(T, message, rule.response_body, body.unusedCapacitySlice(), reply.accepted.cpu_features) catch |failure| switch (failure) {
+            error.NoSpaceLeft => return false,
+            else => |other| return other,
+        };
+        body.advance(encoded.len);
         reply.sent = true;
         return true;
     }

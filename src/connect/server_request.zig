@@ -46,9 +46,17 @@ pub const Messages = struct {
     /// storage, which the next call overwrites.
     pub fn next(messages: *Messages, comptime T: type) Error!?T {
         const octets = try messages.next_octets() orelse return null;
-        // Decision 57: a REST request's one message is its body and the fields outside it.
-        if (messages.accepted.rest) |rest| return try message_codec.decode_rest(T, octets, rest.rule.body, rest.fields, messages.scratch, messages.accepted.cpu_features);
         return try message_codec.decode(T, messages.accepted.speaks.codec, octets, messages.scratch, messages.accepted.cpu_features);
+    }
+
+    /// The one message of a REST request, or null after it: its body and the fields outside it,
+    /// as `rest` holds them (decision 57). A REST route calls this in place of `next`. The two
+    /// are apart so that a call of another protocol runs no REST branch: a branch in `next`
+    /// cost a routed call of the medium message 229 instructions (design §8 step 49).
+    pub fn next_rest(messages: *Messages, comptime T: type, rest: *const server_head.RestRequest) Error!?T {
+        assert(messages.accepted.speaks.protocol == .rest);
+        const octets = try messages.next_octets() orelse return null;
+        return try message_codec.decode_rest(T, octets, rest.rule.body, rest.fields, messages.scratch, messages.accepted.cpu_features);
     }
 
     fn next_octets(messages: *Messages) Error!?[]const u8 {

@@ -25,8 +25,10 @@ change the public API, and the entry marks each change that does.
 - `connect_colibri.rest` returns the REST routes of a service's methods, for a program that
   lists its routes by hand.
 - `connect.rest` parses a path template (`Template`) and reads a query into fields
-  (`read_query`). `connect.server.accept_rest` reads a REST request's head. A program that
-  serves REST on another HTTP library uses them.
+  (`read_query`). `connect.server.accept_rest` reads a REST request's head, `next_rest` of
+  `connect.server.Messages` reads its message, and `prepare_rest` and `write_direct_rest` of
+  `connect.server.Reply` write its reply. A program that serves REST on another HTTP library
+  uses them.
 - `protobuf.Format.rest`: a decode reads a JSON body together with the fields that a path and a
   query name, each a `protobuf.FieldText`. An encode writes a message, or one field of it.
 - `tools/rest_differential_check.sh` sends the example's requests to connect-zig and to
