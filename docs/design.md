@@ -3303,7 +3303,18 @@ ran on Linux x86-64 with Zig 0.16.0.
     its test now. `ci_test.py` drew no REST chart, since its report named another commit than
     the checkout's, which `tools/ci.sh` names. Its report names the checkout's commit now.
 
-### Work not done yet
+- **colibri v0.26.5, at 38871322, and stdx 0.6.1, at 154cecbc** (decision 34 as amended). On
+  the tag v0.10.0, `fullstack (arm64)` drew an Arm Neoverse-V3, whose virtual machine hides
+  FEAT_DIT. stdx 0.6.0 stated the timing of an N2 alone, so on the V3 a TLS session held
+  ChaCha20 alone. The load of `tools/fullstack/load` offers AES-128-GCM alone, so connect-zig's
+  receivers refused it with `handshake_failure`. stdx 0.6.1 states the timing of a V3 too.
+  colibri v0.26.5 pins stdx 0.6.1, and holds colibri's v0.26.3 and v0.26.4, which change only its
+  client (colibri design §8 steps 101 and 103). colibri's build and its request for chapulin do
+  not change. No public name changes.
+  - The package hashes come from colibri's and stdx's releases.
+  - `zig build test` passed on macOS arm64 with Zig 0.16.0: 170 steps and 808 tests, the
+    examples included. `zig build test-generated-fuzz` and `tools/doc_snippets.py` passed.
+
 
 - A Rust server in the REST benchmark (decision 58). rest_over_grpc 0.3.2, of Microsoft's
   Oxidizer project, writes a tonic service's REST routes at build time, and its JSON with pbjson.

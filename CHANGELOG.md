@@ -8,6 +8,38 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+connect-zig v0.10.1 moves to colibri v0.26.5 and stdx v0.6.1. connect-zig's API does not change,
+so a program builds with no change to its code.
+
+A program links one stdx and one chapulin. So if your `build.zig.zon` also names colibri or stdx,
+pin [colibri v0.26.5](https://github.com/c4milo/colibri/releases/tag/v0.26.5) and
+[stdx v0.6.1](https://github.com/c4milo/stdx/releases/tag/v0.6.1), the versions connect-zig pins.
+
+### Fixed
+
+- **AES-GCM on an Arm Neoverse-V3.** A virtual machine can hide the CPU feature FEAT_DIT from a
+  program, as GitHub's arm64 runners do. stdx v0.6.0 knew that a Neoverse-N2 has it, but not a
+  Neoverse-V3. So on such a V3, a TLS session held TLS_CHACHA20_POLY1305_SHA256 alone, and a peer
+  that offered AES-GCM alone got `handshake_failure`. stdx v0.6.1 knows both cores.
+
+### Faster client calls
+
+colibri v0.26.3 and v0.26.4 make each call of connect-zig's client cheaper:
+
+- A connection's work at each event now grows with the requests it holds, not with the requests
+  it can hold. Before, a connection of 100 slots read about 800 slots at each event.
+- A `receive` that finds nothing lets the next `receive` skip the pool's connections, until the
+  pool changes.
+- An h11 response's Content-Length is read once. A ReleaseSafe build no longer fills the array of
+  a request head's lines before each request.
+
+colibri's `client.ConnectionPool(.{})` is 32 bytes larger. The notes of colibri
+[v0.26.3](https://github.com/c4milo/colibri/releases/tag/v0.26.3),
+[v0.26.4](https://github.com/c4milo/colibri/releases/tag/v0.26.4), and
+[v0.26.5](https://github.com/c4milo/colibri/releases/tag/v0.26.5) give the counts.
+
 ## v0.10.0 (2026-12-06)
 
 connect-zig v0.10.0 serves REST from a service's `google.api.http` rules. It builds on the same
