@@ -226,7 +226,7 @@ fn without_colibri(b: *std.Build, imports: []const std.Build.Module.Import, targ
     const options = b.addOptions();
     options.addOption(bool, "colibri", false);
     options.addOption(bool, "oidc", false);
-    const module = b.createModule(.{ .root_source_file = b.path("src/connect_zig/connect_zig.zig"), .target = target, .optimize = optimize });
+    const module = b.createModule(.{ .root_source_file = b.path("src/connect.zig"), .target = target, .optimize = optimize });
     module.addImport("connect_zig_options", options.createModule());
     for (imports) |import| module.addImport(import.name, import.module);
     return module;

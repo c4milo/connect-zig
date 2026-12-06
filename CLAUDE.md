@@ -33,8 +33,8 @@ code. The same holds for colibri's and stdx's `docs/decisions.md`.
 3. **Any event loop drives the library.** `src/` reads colibri's protocol modules alone, through
    its one module `colibri` (colibri decision 170), and never names Rotor or colibri's kinds on
    a loop, `colibri.Server` and `colibri.Client`; Rotor reaches the examples only (decisions 32
-   and 52). The `layering` lint rule enforces it, outside `src/connect_zig`, which names them for
-   a program.
+   and 52). The `layering` lint rule enforces it, outside `src/connect.zig`, which names
+   them for a program.
 4. **Time is a value.** No clock read and no randomness anywhere in `src/`. A deadline is an
    instant the caller passes. The `determinism` lint rule enforces it.
 5. **TigerStyle.** Every loop bounded. Every limit a named constant in its module's
@@ -49,6 +49,7 @@ code. The same holds for colibri's and stdx's `docs/decisions.md`.
 ## The public API is written first
 
 - A module's root, `src/<module>/<module>.zig`, exports names, never files, except `constants`.
+  The package's one module, `connect_zig`, has its root at `src/connect.zig` (decision 52).
 - Each root lists its exports in a test with `public_names.expect`, which fails when a name is
   added or missing. A new public name is a design change, recorded in design §8.
 

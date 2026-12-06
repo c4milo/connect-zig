@@ -100,6 +100,13 @@ first. Cite an entry by number in code and commits ("decision 6").
       `colibri` and no longer `server`, `client`, `http`, or `tls` beside it, so a program writes
       `connect_zig.colibri.server`. Beaten: the whole `stdx` module, which makes stdx's API part
       of connect-zig's; and the four names beside `colibri`, two names for each module.
+    - Amended by the owner on 2026-12-05: the module's root is `src/connect.zig`, at the root
+      of `src/`, and its test of a program's messages is `src/messages_test.zig`. A reader who
+      opens `src/` finds the package's entry point first, and each library module in a folder
+      beside it. The owner named the file `connect.zig`. The module keeps its name,
+      `connect_zig`, which each program imports. The `layering` rule now leaves out that one
+      file. Before: `src/connect_zig/connect_zig.zig`, a folder of its own as each library
+      module has.
 
 41. **Each example is a Zig project of its own.** Ruled by the owner on 2026-11-14.
     - `examples/<name>/` holds `build.zig`, `build.zig.zon`, `buf.gen.yaml`, `proto/`, `gen/`, and

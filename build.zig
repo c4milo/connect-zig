@@ -178,7 +178,7 @@ fn connect_zig_module(b: *std.Build, exports: Exports, with_colibri: bool, targe
     options.addOption(bool, "colibri", with_colibri);
     options.addOption(bool, "oidc", with_colibri and exports.oidc != null);
     const module = b.createModule(.{
-        .root_source_file = b.path("src/connect_zig/connect_zig.zig"),
+        .root_source_file = b.path("src/connect.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -270,12 +270,12 @@ fn protovalidate_module(b: *std.Build, protobuf: *std.Build.Module, public_names
     });
 }
 
-/// The test binary of src/connect_zig/messages_test.zig: a program's test over `connect_zig` with
+/// The test binary of src/messages_test.zig: a program's test over `connect_zig` with
 /// colibri that names no colibri type, which must still link chapulin's hook (colibri decision
 /// 172).
 fn messages_test(b: *std.Build, graph: Graph) *std.Build.Module {
     return b.createModule(.{
-        .root_source_file = b.path("src/connect_zig/messages_test.zig"),
+        .root_source_file = b.path("src/messages_test.zig"),
         .target = graph.target,
         .optimize = graph.optimize,
         .imports = &.{.{ .name = "connect_zig", .module = graph.connect_zig }},
