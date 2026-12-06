@@ -76,8 +76,8 @@ Each protocol supports the same features:
 [^duplex]: Over h11 a stream is half-duplex: the whole request goes before the response is read.
 
 A method with a `google.api.http` rule also answers REST: plain HTTP paths with JSON, from the
-same handler and behind the same interceptors. [examples/rest](examples/rest) shows each kind of
-rule.
+same handler and behind the same interceptors. [Serve REST](#serve-rest) shows a rule and its
+call.
 
 The protobuf runtime reads proto2, proto3, and editions 2023 and 2024, with every well-known type
 and its JSON form. A message keeps the fields its schema does not know.
@@ -232,6 +232,46 @@ const answer = try response.next(greet_v1.GreetResponse) orelse return error.Cal
 
 [examples/](examples) holds fifteen projects to copy.
 
+## Serve REST
+
+connect-zig serves gRPC transcoding, as the comments of
+[google/api/http.proto](docs/specs/google/api/http.proto) define it. A method with a
+`google.api.http` rule also answers plain HTTP with JSON. The schema states the rule, as in
+[examples/rest](examples/rest):
+
+```proto
+rpc GetBook(GetBookRequest) returns (Book) {
+  option (google.api.http) = {
+    get: "/v1/{name=shelves/*/books/*}"
+    additional_bindings {get: "/v1/books/{name=**}"}
+  };
+}
+```
+
+The plugin writes the rule on the method, and the generated `Routes` lists a route for it. Your
+program does not change. One handler answers Connect, gRPC, gRPC-Web, and REST, behind the same
+interceptors. Start the example with `zig build serve`, and call it from its folder:
+
+```sh
+curl --cacert ../harness/tls/ca.pem https://127.0.0.1:8443/v1/shelves/1/books/dune
+```
+
+The path fills the field `name`, and the answer is the message in JSON:
+
+```json
+{"name":"shelves/1/books/dune","title":"Dune","author":"Frank Herbert","pages":412,"genre":"GENRE_FICTION"}
+```
+
+- The query fills each field that the path does not name. `body` reads the message, or one
+  field of it, from the JSON body. `response_body` names the one field that the answer holds.
+- An error is a `google.rpc.Status` in JSON, under the HTTP status of its code.
+- REST serves unary methods, over h11, h2, and h3.
+
+[The guide](docs/guide.md#8-serve-rest) describes each part of a rule. Two checks hold the routes
+to other implementations: [vanguard-go](https://github.com/connectrpc/vanguard-go) answers the
+same requests, and Google's generated REST client calls the routes
+([tools/rest_showcase](tools/rest_showcase)).
+
 ## Encode and decode messages
 
 A `protobuf.Decoder` and a `protobuf.Encoder` each hold one call, for the binary encoding and for
@@ -363,6 +403,9 @@ call, validation, and the receivers with protovalidate and with compression.
 - REST against [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder:
   73 requests to one service on both. 61 get the same status and the same JSON, and a list gives
   the reason for each of the other 12.
+- REST with Google's generated Go client, against the `Compliance` service of
+  [gapic-showcase](https://github.com/googleapis/gapic-showcase): the 53 calls of Google's
+  compliance suite over h11, h2, and h3. 51 pass, and a list gives the reason for the other 2.
 - Fuzz properties at each parser of network input: the binary and JSON codecs, the code the
   plugin generates, the three protocols' headers, envelopes, and bodies, bearer tokens, CEL's
   conversions, and protovalidate's rules on a decoded message. Each holds a parser to a reference
