@@ -567,6 +567,9 @@ Each step names the check that proves it. A step is done when its check passes i
     loads each server with h2load for the peak and with oha for the climb, three rounds each.
     - `tools/rest_bench/` holds a program for each server but Envoy, and Envoy's configuration.
       connect-zig's program serves `examples/rest`'s library on `colibri.Server` in cleartext.
+    - Envoy's transcoder takes a `response_body` only for a field of type `google.api.HttpBody`,
+      and refuses to start with ListBooks' rule. So Envoy reads the schema without that line,
+      serves no list call, and the report gives the reason in that call's table.
     - The script prints a table of each server's peak and highest step, the median of three
       rounds with their range.
     No public name. Check: the script runs whole in a Linux container on the owner's Mac, and
@@ -3133,6 +3136,47 @@ ran on Linux x86-64 with Zig 0.16.0.
     map or a well-known type, two members of one oneof in a query, and a query beside the body
     "*". The check of a body's name refused a JSON name and a field path, but no case held
     them.
+
+- **Step 52, a REST benchmark against four other transcoders** (decision 58). It ran in an
+  ubuntu:26.04 container under OrbStack on macOS arm64, with Zig 0.16.0, and not on Linux
+  x86-64. Other work shared the Mac, so its times are no measure.
+  - `tools/rest_bench_check.sh quick` exited 0. Each server answered each call that it serves
+    with status 200 and the same JSON. Envoy started with the schema without ListBooks'
+    `response_body`, and the list table gave the reason.
+  - The whole run, three rounds of 10 s peaks and 5 s steps, exited 0 after 39 minutes. It gave
+    these median peaks, in calls a second:
+
+    | Call | connect-zig | vanguard-go | grpc-gateway | ASP.NET Core | Envoy |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | get | 270,702 | 97,252 | 83,470 | 40,176 | 15,099 |
+    | list | 265,481 | 65,040 | 72,063 | 44,026 | not served |
+    | create | 238,423 | 70,855 | 50,894 | 90,046 | 13,549 |
+
+  - ASP.NET Core's peaks spread the most between rounds: list from 41,865 to 124,196 a second,
+    and create from 72,603 to 112,344. Other work shared the Mac, and the cause is not known.
+    The runs in CI show whether the spread stays.
+  - `zig build test` passed 808 of 808 tests in 170 steps, the lint among them. The server builds
+    its books from the example's `seed`, since the lint refuses a copy of the page counts.
+    `tools/complexity_check.sh` found each function at 15 or less, and ruff and ShellCheck found
+    nothing.
+  - Three findings, each handled in the script:
+    - Envoy 1.40.2 refuses a `response_body` on a field that is not `google.api.HttpBody`.
+    - oha 1.17.0 asks for gzip by default, and connect-go then compressed each answer.
+      vanguard-go held no step until oha asked for no coding.
+    - ASP.NET Core's peak rose by 20% over its first 20 s of load, and its first climb step
+      failed on a server that started cold. Each peak and each climb now starts after 5 s of
+      warm load, and the ladder ends at 2.0 times the peak.
+  - Mutations, 21, each `CAUGHT`:
+    - The probe, through the whole script, which exited 1: vanguard-go writes the fields at
+      their default values; connect-zig's list ignores the genre; and Envoy prints
+      primitive fields at their defaults, as `"reader":""`.
+    - The Python scripts, 18, each by its unit test: the verdicts of a step (the latency limit,
+      the calls answered, a failure under load), the halvings, the ladder past 1.3, the median
+      peak, the floor mark and the failure that decides it, the text of a climb that held no
+      step, the probe's status and JSON checks, its skips, its count of failures, and the
+      upstream's CPUs.
+  - The report names commit "unknown": git in the container does not reach the worktree's
+    folder of git data.
 
 ### Work not done yet
 

@@ -45,6 +45,11 @@ change the public API, and the entry marks each change that does.
 - [docs/rest.md](docs/rest.md) lists each form that a `google.api.http` rule can take, what
   connect-zig does with it, and its tests. `tools/citations_check.sh` requires each of those
   tests to exist.
+- `tools/rest_bench_check.sh` loads connect-zig's REST routes beside four other transcoders,
+  each on one core, over HTTP/1.1 in cleartext: vanguard-go, grpc-gateway, ASP.NET Core, and
+  Envoy. Each server answers the same three calls, and the check requires the same message from
+  each. It gives each server's peak, and the highest rate that it holds with p99 at 100 ms or
+  less.
 
 ### Changed
 

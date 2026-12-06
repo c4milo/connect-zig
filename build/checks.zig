@@ -7,6 +7,8 @@
 //!   `tools/interop_servers_check.sh` runs;
 //! - `showcase-server`, which `tools/rest_showcase_check.sh` calls with Google's Go REST client,
 //!   and `zig build run-showcase-server -- [port]` starts;
+//! - `rest-bench-server`, which `tools/rest_bench_check.sh` loads beside four other REST
+//!   transcoders, and `zig build run-rest-bench-server -- [port]` starts;
 //! - `zig build test-generated`, which compiles the generated code and runs its round trips;
 //! - `zig build test-generated-fuzz`, the fuzz properties of the generated code and of its rules.
 //!
@@ -42,6 +44,7 @@ pub fn add(b: *std.Build, graph: Graph) *std.Build.Step {
     const test_identity = b.createModule(.{ .root_source_file = b.path("examples/harness/tls/identity.zig"), .target = graph.target, .optimize = graph.optimize });
     add_interop_server(b, graph, schemas, test_identity);
     add_showcase_server(b, graph, test_identity);
+    add_rest_bench_server(b, graph);
     step.dependOn(add_interop_client(b, graph, schemas));
     return step;
 }
@@ -164,6 +167,40 @@ fn add_showcase_server(b: *std.Build, graph: Graph, test_identity: *std.Build.Mo
     const serve = b.addRunArtifact(exe);
     if (b.args) |args| serve.addArgs(args);
     b.step("run-showcase-server", "Serve gapic-showcase's Compliance service on a TCP socket: zig build run-showcase-server -- [port]").dependOn(&serve.step);
+}
+
+/// The server of the REST benchmark (design §8 step 52, decision 58): the REST example's library,
+/// from the generated code of examples/rest/gen, in cleartext. `zig build rest-bench-server`
+/// installs it to zig-out/bin.
+fn add_rest_bench_server(b: *std.Build, graph: Graph) void {
+    const library = generated(b, graph, "examples/rest/gen/library/v1/library.pb.zig", &.{});
+    const exe = b.addExecutable(.{
+        .name = "rest-bench-server",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/rest_bench/zig/main.zig"),
+            .target = graph.target,
+            .optimize = graph.optimize,
+            .imports = &.{
+                // stdx's type of CPU features, which the server's context holds.
+                .{ .name = "stdx", .module = graph.stdx },
+                .{ .name = "connect", .module = graph.connect },
+                .{ .name = "connect_colibri", .module = graph.connect_colibri },
+                .{ .name = "colibri", .module = graph.colibri.module("colibri") },
+                .{ .name = "library", .module = library },
+                // The example's books, which the server holds too.
+                .{ .name = "rest_example", .module = b.createModule(.{
+                    .root_source_file = b.path("examples/rest/src/service/constants.zig"),
+                    .target = graph.target,
+                    .optimize = graph.optimize,
+                    .imports = &.{.{ .name = "library", .module = library }},
+                }) },
+            },
+        }),
+    });
+    b.step("rest-bench-server", "Install the REST benchmark's server to zig-out/bin").dependOn(&b.addInstallArtifact(exe, .{}).step);
+    const serve = b.addRunArtifact(exe);
+    if (b.args) |args| serve.addArgs(args);
+    b.step("run-rest-bench-server", "Serve the REST benchmark's library in cleartext: zig build run-rest-bench-server -- [port]").dependOn(&serve.step);
 }
 
 /// `zig build interop-client` installs connect-zig's client against the servers of interop/, which

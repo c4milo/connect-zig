@@ -1218,28 +1218,46 @@ first. Cite an entry by number in code and commits ("decision 6").
     the owner on 2026-12-05, who ruled its method on the same day. It measures connect-zig's
     REST routes against the transcoders of other languages (design §8 steps 52 and 53).
     - The servers: connect-zig's routes on `colibri.Server`; vanguard-go v0.6.0 on connect-go,
-      the reference of `tools/rest_differential_check.sh`; grpc-gateway v2, with its handlers
-      in the same process; ASP.NET Core's gRPC JSON transcoding on Kestrel; and Envoy's
-      `grpc_json_transcoder` filter.
-    - Each serves the library of `examples/rest`, with the same rules and the same books in
-      memory. So a call costs the HTTP server, the router, and the transcoder, and its handler
-      costs almost nothing.
+      the reference of `tools/rest_differential_check.sh`; grpc-gateway v2.34.0, with its
+      handlers in the same process; ASP.NET Core's gRPC JSON transcoding 11.0.0 on Kestrel; and
+      Envoy v1.40.2's `grpc_json_transcoder` filter.
+    - Each serves the schema of `examples/rest`, with its rules, and the same five books, which
+      no call changes. CreateBook answers the book that it names and does not keep it, so each
+      call answers 200 again. So a call costs the HTTP server, the router, and the transcoder,
+      and its handler costs almost nothing.
+    - Found on 2026-12-05: Envoy's transcoder takes a `response_body` only for a field of type
+      `google.api.HttpBody`, and refuses to start with ListBooks' rule ("not supported yet").
+      So Envoy reads the schema without that one line, and serves no list call. The report
+      gives the reason in that call's table, and the check fails when the line is gone.
     - Ruled, the method: over sockets, as decision 44 measures the OTLP receivers. Each server
       runs alone on one core, and the load generators run on two other cores.
     - Ruled, the transport: HTTP/1.1 in cleartext. Most REST clients speak HTTP/1.1, and TLS
       adds the same work to each server, which hides part of the difference.
     - Ruled, Envoy's upstream: Envoy runs on one core, and sends each call over gRPC to the
       reference's connect-go server on cores of its own. The upstream never limits Envoy, and
-      the chart says that Envoy's core alone counts.
+      the chart says that Envoy's core alone counts. A machine of 4 CPUs has no core left, so
+      there the upstream takes CPU 0, where the scripts run. The report names the upstream's
+      CPUs, and gives its CPU time a call.
     - The calls: a GET whose path fills a variable of several segments, and a GET whose query
       fills two fields, with a `response_body`. Then a POST whose body is one field, and whose
       query fills another. Each round sends each call once first, and requires status 200 and
       the same message as JSON from each server. The times report and never gate.
-    - The load: h2load with `--h1` gives the peak, and oha climbs at fixed rates with its
-      latency correction, as decision 44 does. A step fails when p99 passes 100 ms or a call
-      fails. The report gives each server's peak and the highest step it holds.
+    - The load: h2load with `--h1` gives the peak, on 64 connections, after 5 s of warm load.
+      oha then climbs at fixed rates on 64 connections, with its latency correction, as
+      colibri's judge measures latency. The rates are shares of the server's median peak: 0.5
+      to 2.0, then three steps that halve the gap after the first failure. A step fails when p99 passes 100 ms, a call is not
+      answered 200, or the server answers less than 95% of the step's calls. The report gives
+      each server's peak and the highest step it holds.
+    - Decision 44 replaced oha with a load of its own: oha opens its connections again at each
+      step, and over TLS each connection costs a handshake. In cleartext a connection costs no
+      handshake, so oha stays here. oha asks for no coding: by default it asks for gzip, and
+      connect-go then compresses each answer, which no other server does.
+    - Found on 2026-12-05: ASP.NET Core's peak rose by 20% over its first 20 s of load, as
+      .NET's JIT compiled its code again. After a warm load of 2 s, it held more than 1.3 times
+      its peak. So the warm load takes 5 s, and the ladder ends at 2.0.
     - Ruled, the place: CI runs the check on each tag, on arm64 and on x86-64, and draws its
-      charts, as decision 44 does. Each version is pinned, and each download by SHA-256.
+      charts, as decision 44 does. Each version is pinned, and each download by the digest that
+      its publisher states: SHA-256, or SHA-512 for the .NET SDK.
     - Beaten: one call in memory, as `bench/call.zig` runs it, which leaves Envoy out, since
       Envoy is a proxy; h2 and TLS, as production serves REST; one core for Envoy and its
       upstream, which charges Envoy for a second server; and a local run with a table alone.

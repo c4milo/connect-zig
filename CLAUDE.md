@@ -375,6 +375,15 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   its route's storage (decision 37). It fails when a server answered an export wrongly or did not
   take every span, or when a validating one took an export that breaks a rule. It runs on Linux and needs
   h2load, buf, python3, curl, go, and cargo.
+- REST benchmark: `tools/rest_bench_check.sh [quick]` loads five REST transcoders over the REST
+  example's library, each on one core, over HTTP/1.1 in cleartext (decision 58): connect-zig's
+  routes, `zig build rest-bench-server`; vanguard-go and grpc-gateway, `tools/rest_bench/go`;
+  ASP.NET Core's gRPC JSON transcoding, `tools/rest_bench/aspnet`; and Envoy's
+  `grpc_json_transcoder`, whose upstream runs on cores of its own. It fails when a server answers
+  a call with another status or message. h2load gives each server's peak, and oha climbs at shares
+  of it until p99 passes 100 ms, in three rounds. `quick` runs one round of short runs. It runs on
+  Linux and needs h2load, buf, go, python3, and curl. It downloads Envoy v1.40.2, oha v1.17.0, and
+  the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`, `OHA`, and `DOTNET` name them.
 - Performance: `tools/perf_check.sh` counts each benchmark operation's instructions under
   callgrind against `bench/instructions.txt` and fails past 2%; `--write` records a new baseline,
   which the commit that pays for it explains. It needs valgrind.
