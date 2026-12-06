@@ -580,6 +580,33 @@ Each step names the check that proves it. A step is done when its check passes i
     climbs joins `docs/benchmarks.md` and the README, with the test that each chart has.
     No public name. Check: the chart's test, and a CI run on a tag.
 
+54. **The REST benchmark measures each server in its steady state** (decision 58 as amended). A
+    review of step 52's run found three faults, and tests in the container confirmed them.
+    - Each server takes 45 s of saturated load after it starts, 15 s of each call, before the
+      check measures it. ASP.NET Core served about 45,000 calls a second for 25 s, then about
+      185,000, as .NET's tiered JIT compiled its code again. Each process served get first, so
+      step 52 measured its get cold, its list during the change, and its create warm.
+    - The order of the calls turns by one each round, as the order of the servers does.
+    - Envoy's upstream runs with one P (`GOMAXPROCS=1`). With six, its goroutines woke each
+      other on other CPUs, Envoy's core was 60% busy, and each call waited 2 ms in the upstream.
+      With one, Envoy's core was 96% busy.
+    - The report flags a peak whose core was less than 90% busy, a peak whose two halves differ
+      by more than 10%, and a rate held above its peak.
+    - Each cell gives each round. A ratio is the median of the ratios of the rounds, each round's
+      over the servers of that round, with their range.
+    No public name. Check: the script runs whole in the container and the report flags no
+    result, and a run without the 45 s of load flags ASP.NET Core.
+
+55. **The REST chart shows each round and the range of each ratio** (decision 58).
+    - A dot marks each round's peak on its bar.
+    - connect-zig's label names the next fastest server, with the median ratio and its range.
+    - Each label starts past its bar and its dots, and a floor of the rate held has a mark of
+      its own.
+    - A result that the report flags has a mark, and a line under the title says why.
+    - The line of the run says "local" for a run outside CI. The chart stops when the report
+      names a commit other than the one the chart names.
+    No public name. Check: the chart's tests, and the chart of step 54's run.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

@@ -1255,6 +1255,21 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Found on 2026-12-05: ASP.NET Core's peak rose by 20% over its first 20 s of load, as
       .NET's JIT compiled its code again. After a warm load of 2 s, it held more than 1.3 times
       its peak. So the warm load takes 5 s, and the ladder ends at 2.0.
+    - Amended on 2026-12-06, on the owner's choice, after a review of step 52's run (design §8
+      steps 54 and 55). The 5 s measured .NET cold: ASP.NET Core served about 45,000 calls a
+      second for 25 s, then about 185,000, as .NET's tiered JIT compiled its code again. So
+      each server takes 45 s of saturated load after it starts, 15 s of each call, then 5 s of
+      each call before its peak. The order of the calls turns each round.
+    - Amended on 2026-12-06: Envoy's upstream runs with one P. With six, its goroutines woke
+      each other on other CPUs, Envoy's core was 60% busy, and each call waited 2 ms in the
+      upstream. So the upstream limited Envoy, which the rule above forbids.
+    - Amended on 2026-12-06: the report flags a peak whose core was less than 90% busy, a peak
+      whose two halves differ by more than 10%, and a rate held above its peak. A ratio of two
+      servers is the median of their ratios in each round, with the range. The chart marks
+      each round, and each flagged result.
+    - Beaten, for the warm load: a load until two windows agree, since ASP.NET Core's rate
+      held steady for 20 s before it rose four times; and .NET settings that compile sooner,
+      which change the defaults of one server alone.
     - Ruled, the place: CI runs the check on each tag, on arm64 and on x86-64, and draws its
       charts, as decision 44 does. Each version is pinned, and each download by the digest that
       its publisher states: SHA-256, or SHA-512 for the .NET SDK.
