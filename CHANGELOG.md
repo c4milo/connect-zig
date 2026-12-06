@@ -8,7 +8,11 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.10.0 (2026-12-06)
+
+connect-zig v0.10.0 serves REST from a service's `google.api.http` rules. It builds on the same
+colibri v0.26.2 and stdx v0.6.0 as v0.9.2. Two enums gain a member, so a program with an
+exhaustive `switch` on one of them needs a new case.
 
 ### Added
 
