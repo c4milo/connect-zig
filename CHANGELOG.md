@@ -8,10 +8,14 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.10.1 (2026-12-06)
 
 connect-zig v0.10.1 moves to colibri v0.26.5 and stdx v0.6.1. connect-zig's API does not change,
 so a program builds with no change to its code.
+
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.10.1
+```
 
 A program links one stdx and one chapulin. So if your `build.zig.zon` also names colibri or stdx,
 pin [colibri v0.26.5](https://github.com/c4milo/colibri/releases/tag/v0.26.5) and
