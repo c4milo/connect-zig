@@ -561,6 +561,22 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: the tests, `zig build rest-check`, `tools/citations_check.sh`, and
     mutations of the code under each new test.
 
+52. **A REST benchmark against four other transcoders** (decision 58). `tools/rest_bench_check.sh`
+    starts the five servers of decision 58, each on one core, on Linux. It sends each call once
+    to each server, and fails when an answer is not status 200 with the same message. Then it
+    loads each server with h2load for the peak and with oha for the climb, three rounds each.
+    - `tools/rest_bench/` holds a program for each server but Envoy, and Envoy's configuration.
+      connect-zig's program serves `examples/rest`'s library on `colibri.Server` in cleartext.
+    - The script prints a table of each server's peak and highest step, the median of three
+      rounds with their range.
+    No public name. Check: the script runs whole in a Linux container on the owner's Mac, and
+    a changed answer from one server fails it.
+
+53. **The REST benchmark in CI, with its charts** (decision 58). `tools/ci.sh` gains the check
+    `rest-bench`, which runs on each tag on arm64 and on x86-64. A chart of its peaks and its
+    climbs joins `docs/benchmarks.md` and the README, with the test that each chart has.
+    No public name. Check: the chart's test, and a CI run on a tag.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

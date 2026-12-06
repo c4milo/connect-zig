@@ -1214,6 +1214,36 @@ first. Cite an entry by number in code and commits ("decision 6").
     query parameter and on a stream's JSON; Envoy's test vectors copied into the tree, which
     do not grow with new cases; and unit tests with a curl check alone.
 
+58. **A REST benchmark loads five transcoders over sockets, each on one core.** Asked for by
+    the owner on 2026-12-05, who ruled its method on the same day. It measures connect-zig's
+    REST routes against the transcoders of other languages (design §8 steps 52 and 53).
+    - The servers: connect-zig's routes on `colibri.Server`; vanguard-go v0.6.0 on connect-go,
+      the reference of `tools/rest_differential_check.sh`; grpc-gateway v2, with its handlers
+      in the same process; ASP.NET Core's gRPC JSON transcoding on Kestrel; and Envoy's
+      `grpc_json_transcoder` filter.
+    - Each serves the library of `examples/rest`, with the same rules and the same books in
+      memory. So a call costs the HTTP server, the router, and the transcoder, and its handler
+      costs almost nothing.
+    - Ruled, the method: over sockets, as decision 44 measures the OTLP receivers. Each server
+      runs alone on one core, and the load generators run on two other cores.
+    - Ruled, the transport: HTTP/1.1 in cleartext. Most REST clients speak HTTP/1.1, and TLS
+      adds the same work to each server, which hides part of the difference.
+    - Ruled, Envoy's upstream: Envoy runs on one core, and sends each call over gRPC to the
+      reference's connect-go server on cores of its own. The upstream never limits Envoy, and
+      the chart says that Envoy's core alone counts.
+    - The calls: a GET whose path fills a variable of several segments, and a GET whose query
+      fills two fields, with a `response_body`. Then a POST whose body is one field, and whose
+      query fills another. Each round sends each call once first, and requires status 200 and
+      the same message as JSON from each server. The times report and never gate.
+    - The load: h2load with `--h1` gives the peak, and oha climbs at fixed rates with its
+      latency correction, as decision 44 does. A step fails when p99 passes 100 ms or a call
+      fails. The report gives each server's peak and the highest step it holds.
+    - Ruled, the place: CI runs the check on each tag, on arm64 and on x86-64, and draws its
+      charts, as decision 44 does. Each version is pinned, and each download by SHA-256.
+    - Beaten: one call in memory, as `bench/call.zig` runs it, which leaves Envoy out, since
+      Envoy is a proxy; h2 and TLS, as production serves REST; one core for Envoy and its
+      upstream, which charges Envoy for a second server; and a local run with a table alone.
+
 ## Validation
 
 47. **protovalidate's rules are checked in a module of their own, `protovalidate`, from tables
