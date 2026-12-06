@@ -49,7 +49,8 @@ change the public API, and the entry marks each change that does.
   each on one core, over HTTP/1.1 in cleartext: vanguard-go, grpc-gateway, ASP.NET Core, and
   Envoy. Each server answers the same three calls, and the check requires the same message from
   each. It gives each server's peak, and the highest rate that it holds with p99 at 100 ms or
-  less.
+  less. CI runs it on each tag, and the README and `docs/benchmarks.md` show its chart of each
+  server's peak.
 
 ### Changed
 

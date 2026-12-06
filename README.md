@@ -273,6 +273,11 @@ same requests, and Google's generated REST client calls the routes
 ([tools/rest_showcase](tools/rest_showcase)). [docs/rest.md](docs/rest.md) lists each form that a
 rule can take, with its tests.
 
+A benchmark loads the routes beside four other transcoders, each on one core, over HTTP/1.1 in
+cleartext ([docs/benchmarks.md](docs/benchmarks.md#rest-transcoding)):
+
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three REST calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
+
 ## Encode and decode messages
 
 A `protobuf.Decoder` and a `protobuf.Encoder` each hold one call, for the binary encoding and for
@@ -390,7 +395,7 @@ median of three rounds:
 CI runs the benchmarks on each tag and attaches the charts to the tag's
 [release](https://github.com/c4milo/connect-zig/releases). Each chart names its run, and the version and the commit it measured.
 [docs/benchmarks.md](docs/benchmarks.md) holds every chart and the method: the codec, a routed
-call, validation, and the receivers with protovalidate and with compression.
+call, validation, REST transcoding, and the receivers with protovalidate and with compression.
 
 ## How it is tested
 

@@ -46,8 +46,9 @@ jobs:
     name: ${{ matrix.check }}${{ matrix.runner == 'ubuntu-26.04-arm' && ' (arm64)' || '' }}
     runs-on: ${{ matrix.runner }}
     # A full-stack check climbs one server after another: the compression checks run 12 climbs,
-    # about 45 minutes, and the margin keeps a slow runner from ending one.
-    timeout-minutes: ${{ startsWith(matrix.check, 'fullstack') && 90 || 60 }}
+    # about 45 minutes, and the margin keeps a slow runner from ending one. The REST benchmark
+    # runs 15 peaks and 15 climbs in each of three rounds, about an hour.
+    timeout-minutes: ${{ (startsWith(matrix.check, 'fullstack') || matrix.check == 'rest-bench') && 90 || 60 }}
     strategy:
       fail-fast: false
       # tools/ci.sh names each job's check and runner, the arm64 ones included.
@@ -96,9 +97,10 @@ jobs:
       - name: Let a process count its own events
         if: matrix.check == 'validate-compare'
         run: sudo sysctl -w kernel.perf_event_paranoid=1
-      # The full-stack check's load generator, as colibri's judge installs it (decision 44).
+      # The load generator of the full-stack check and of the REST benchmark, as colibri's judge
+      # installs it (decisions 44 and 58).
       - name: Install h2load
-        if: startsWith(matrix.check, 'fullstack')
+        if: startsWith(matrix.check, 'fullstack') || matrix.check == 'rest-bench'
         run: sudo apt-get update -q && sudo apt-get install -y -q nghttp2-client
       - name: Put the tools on the path
         run: |
@@ -125,7 +127,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cargo/registry
             interop/typescript/node_modules
-          key: deps-${{ matrix.check }}-${{ runner.arch }}-${{ hashFiles('interop/*/go.sum', 'interop/*/package-lock.json', 'interop/*/Cargo.lock', 'interop/*/requirements.txt', 'tools/*.txt', 'bench/go/go.sum', 'bench/rust/Cargo.lock', 'tools/fullstack/*/go.sum', 'tools/fullstack/*/Cargo.lock') }}
+          key: deps-${{ matrix.check }}-${{ runner.arch }}-${{ hashFiles('interop/*/go.sum', 'interop/*/package-lock.json', 'interop/*/Cargo.lock', 'interop/*/requirements.txt', 'tools/*.txt', 'bench/go/go.sum', 'bench/rust/Cargo.lock', 'tools/fullstack/*/go.sum', 'tools/fullstack/*/Cargo.lock', 'tools/rest_bench/go/go.sum', 'tools/rest_bench/aspnet/packages.lock.json') }}
           restore-keys: |
             deps-${{ matrix.check }}-${{ runner.arch }}-
       # On a tag, the previous tag's files of values, so that each chart marks what changed since

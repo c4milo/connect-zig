@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import rest_chart_test
 import speed_chart_test
 
 script = pathlib.Path(__file__).resolve().parent / "ci.sh"
@@ -24,6 +25,7 @@ benchmarks = {
     "fullstack-compression",
     "fullstack-compression-cleartext",
     "validate-compare",
+    "rest-bench",
 }
 tag_checks = benchmarks | {"fuzz-long"}
 
@@ -49,22 +51,32 @@ class MatrixTest(unittest.TestCase):
     def test_arm64_jobs_follow_their_x86_64_job(self):
         jobs = matrix("push") + matrix("tag")
         arm = {check for check, runner in jobs if runner == "ubuntu-26.04-arm"}
-        self.assertEqual(arm, {"test", "bench-compare", "fullstack", "fullstack-compression", "validate-compare"})
+        self.assertEqual(
+            arm, {"test", "bench-compare", "fullstack", "fullstack-compression", "validate-compare", "rest-bench"}
+        )
         for check in arm:
             self.assertIn((check, "ubuntu-26.04"), jobs)
+
+    def test_each_check_has_its_case(self):
+        text = script.read_text()
+        body = re.search(r"^check\(\) \{\n(.*?)^\}\n", text, re.DOTALL | re.MULTILINE).group(1)
+        cases = set()
+        for match in re.finditer(r"^        ([a-z0-9-]+(?: \| [a-z0-9-]+)*)\)", body, re.MULTILINE):
+            cases |= set(match.group(1).split(" | "))
+        self.assertEqual(cases, set(every_check()))
 
     def test_refuses_another_event(self):
         done = subprocess.run([str(script), "--matrix", "nightly"], check=False, capture_output=True, text=True)
         self.assertEqual(done.returncode, 2)
 
 
-def draw_charts(table, charts, previous=None):
-    """Runs ci.sh's `draw_charts` for bench-compare over a table, into the folder `charts`, with
+def draw_charts(table, charts, previous=None, check="bench-compare"):
+    """Runs ci.sh's `draw_charts` for `check` over a table, into the folder `charts`, with
     CHARTS_PREVIOUS naming `previous`. The function is lifted out of the script, which runs its
     checks when sourced."""
     text = script.read_text()
     function = re.search(r'^charts="ci-charts"\n.*?^}\n', text, re.DOTALL | re.MULTILINE).group(0)
-    body = f'{function}charts="{charts}"\ndraw_charts "$1" bench-compare\n'
+    body = f'{function}charts="{charts}"\ndraw_charts "$1" {check}\n'
     environment = dict(os.environ)
     environment.pop("GITHUB_ACTIONS", None)
     if previous:
@@ -89,6 +101,14 @@ class DrawChartsTest(unittest.TestCase):
             draw_charts(table, second, previous=first)
             self.assertIn('class="was"', (second / "speed-vs-go.svg").read_text())
             self.assertTrue((second / "speed-vs-go.json").exists())
+
+    def test_the_rest_benchmark_draws_its_chart(self):
+        with tempfile.TemporaryDirectory() as work:
+            draw_charts(rest_chart_test.report_text(), pathlib.Path(work), check="rest-bench")
+            # An arm64 runner's chart takes the name's "-arm64" form.
+            drawn = sorted(path.name for path in pathlib.Path(work).glob("rest-vs-others*.svg"))
+            self.assertEqual(len(drawn), 1)
+            self.assertIn("connect-zig serves", pathlib.Path(work, drawn[0]).read_text())
 
 
 if __name__ == "__main__":

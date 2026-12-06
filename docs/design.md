@@ -3178,6 +3178,23 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The report names commit "unknown": git in the container does not reach the worktree's
     folder of git data.
 
+- **Step 53, the REST benchmark in CI, with its chart** (decision 58). It ran on macOS arm64
+  with Zig 0.16.0. No CI run on a tag ran it: nothing was pushed.
+  - `tools/ci.sh --matrix tag` gives `rest-bench` a job on x86-64 and one on arm64, and
+    `--matrix push` gives it none. actionlint 1.7.12 found nothing in the workflow.
+  - `tools/rest_chart.py` drew `rest-vs-others.svg` from step 52's whole run, and `draw_charts`
+    drew it from the report that `rest_chart_test.py` builds. `chart_text` found no text past an
+    edge, over another, or over a bar, with and without a previous tag's values.
+  - `tools/scripts_test.sh` ran 251 tests of 29 files and skipped 2, and ruff 0.17.6 and
+    ShellCheck 0.11.0 found nothing. Two files did not run: on this Mac, `charts_release_test.py`
+    waits for the commit signer, and `fuzz_check_test.py` fails with no change in the tree.
+  - Mutations, 14, each `CAUGHT`: a peak, a floor of the rate held, or a reason not read; the
+    ratio over the slowest server; no tick, and a label over a tick past its bar; an axis below
+    the previous tag's value; no room for the note; no reference for a change; no version line;
+    and in `tools/ci.sh`, no chart, a run on each push, no arm64 run, and no case for the check.
+  - Two findings. Three of the mutations above were `NOT CAUGHT` first, and each has its test
+    now. No test required each check of `--list` to have its case in `check()`; one does now.
+
 ### Work not done yet
 
 - For REST (decision 57): a client; a route for a stream method's rule; the body of a

@@ -20,6 +20,8 @@ import compression_chart
 import compression_chart_test
 import fullstack_chart
 import fullstack_chart_test
+import rest_chart
+import rest_chart_test
 import speed_chart
 import speed_chart_test
 import validate_chart
@@ -165,6 +167,10 @@ class ChartsTest(unittest.TestCase):
     def test_compression(self):
         held, peak, _ = compression_chart_test.read(compression_chart_test.wide_log())
         self.check(lambda change: compression_chart.draw("tls", held, peak, machine, "2", "b", "v0.9.2", change))
+
+    def test_rest(self):
+        report = rest_chart_test.read(rest_chart_test.report_text())
+        self.check(lambda change: rest_chart.draw(report, "2", "b", "v0.9.2", change))
 
 
 if __name__ == "__main__":

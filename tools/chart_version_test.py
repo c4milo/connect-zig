@@ -21,6 +21,8 @@ import compression_chart
 import compression_chart_test
 import fullstack_chart
 import fullstack_chart_test
+import rest_chart
+import rest_chart_test
 import routes_chart
 import routes_chart_test
 import speed_chart
@@ -45,6 +47,7 @@ def drawers():
     times, _ = validate_chart_test.read(validate_chart_test.table)
     held, steps, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
     pressed, peak, _ = compression_chart_test.read(compression_chart_test.wide_log())
+    rest = rest_chart_test.read(rest_chart_test.report_text())
 
     def validate(version):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -59,6 +62,7 @@ def drawers():
         "validate": validate,
         "fullstack": lambda v: fullstack_chart.draw("validate", held, steps, machine, "2", commit, v),
         "compression": lambda v: compression_chart.draw("tls", pressed, peak, machine, "2", commit, v),
+        "rest": lambda v: rest_chart.draw(rest, "2", commit, v),
     }
 
 

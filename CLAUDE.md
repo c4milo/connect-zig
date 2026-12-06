@@ -384,19 +384,21 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   of it until p99 passes 100 ms, in three rounds. `quick` runs one round of short runs. It runs on
   Linux and needs h2load, buf, go, python3, and curl. It downloads Envoy v1.40.2, oha v1.17.0, and
   the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`, `OHA`, and `DOTNET` name them.
+  `tools/ci.sh` runs it on each tag as `rest-bench`, and `tools/rest_chart.py` draws its chart for
+  `docs/benchmarks.md` and the README.
 - Performance: `tools/perf_check.sh` counts each benchmark operation's instructions under
   callgrind against `bench/instructions.txt` and fails past 2%; `--write` records a new baseline,
   which the commit that pays for it explains. It needs valgrind.
 - CI: `tools/ci.sh` runs every check and writes a report; `--only <check>` runs one and `--list`
   names them. `.github/workflows/main.yml` runs each job of `tools/ci.sh --matrix push` on each
   push and pull request, and of `--matrix tag` on each tag: the benchmarks, `bench-compare`,
-  `validate-compare`, and the `fullstack` checks, and the long fuzz pass, `fuzz-long`, which run
-  on a tag alone (decision 44 as amended, and decision 54). A new check joins `tools/ci.sh`, never
-  the workflow file. `test`, `bench-compare`,
-  `fullstack`, `fullstack-compression`, and `validate-compare` run a second time on an arm64
-  runner: `test` because an aarch64 Linux link can fail where x86-64's passes, the next three for
-  the arm64 charts, and `validate-compare` for its hardware counters, which GitHub's x86-64
-  runners do not expose. A `fullstack` check has 90 minutes, and every other check 60.
+  `validate-compare`, `rest-bench`, and the `fullstack` checks, and the long fuzz pass,
+  `fuzz-long`, which run on a tag alone (decision 44 as amended, and decisions 54 and 58). A new
+  check joins `tools/ci.sh`, never the workflow file. `test`, `bench-compare`, `fullstack`,
+  `fullstack-compression`, `validate-compare`, and `rest-bench` run a second time on an arm64
+  runner: `test` because an aarch64 Linux link can fail where x86-64's passes, `validate-compare`
+  for its hardware counters, which GitHub's x86-64 runners do not expose, and the others for the
+  arm64 charts. A `fullstack` check and `rest-bench` have 90 minutes, and every other check 60.
   The benchmarks draw the charts of `docs/benchmarks.md` and the README into `ci-charts/`, which
   CI keeps with the run as `charts-<check>-<arch>`. On a tag, once every benchmark passed, the
   job `charts` attaches each chart to the tag's GitHub release and writes them to the branch
