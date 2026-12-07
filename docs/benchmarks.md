@@ -158,7 +158,7 @@ machines.
 The transcoding example's library on five transcoders, each on one core, over HTTP/1.1 in cleartext
 (decision 58).
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
 
 `tools/transcoding_bench_check.sh` serves `examples/transcoding`'s library on each server, with the
 same rules and the same five books:

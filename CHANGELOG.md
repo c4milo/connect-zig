@@ -8,7 +8,7 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.11.0 (2026-12-06)
 
 connect-zig v0.11.0 calls v0.10.0's feature HTTP transcoding, in its API and in its docs
 ([decision 57](docs/decisions.md) as amended). Each answer on the wire stays the same. A program

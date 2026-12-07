@@ -90,7 +90,7 @@ Zig block below is from it. [docs/guide.md](docs/guide.md) explains each step in
 ### 1. Add the package
 
 ```sh
-zig fetch --save git+https://github.com/c4milo/connect-zig#v0.10.1
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.11.0
 ```
 
 Then add its one module to your program in `build.zig`. It names the library, colibri, and the
@@ -276,7 +276,7 @@ the same requests, and Google's generated REST client calls the routes
 A benchmark loads the routes beside four other transcoders, each on one core, over HTTP/1.1 in
 cleartext ([docs/benchmarks.md](docs/benchmarks.md#http-transcoding)):
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
 
 ## Encode and decode messages
 
