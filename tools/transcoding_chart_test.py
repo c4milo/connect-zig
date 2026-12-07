@@ -157,9 +157,25 @@ class TranscodingChartTest(unittest.TestCase):
         self.assertIn(">280,000, 3.1× vanguard-go (3.08 to 3.14)<", svg)
         # 4.04 and 4.13 over grpc-gateway's 70,000 round to two tenths, and stay in tenths.
         self.assertIn(">286,000, 4.1× grpc-gateway (4.0 to 4.1)<", svg)
-        self.assertEqual(transcoding_chart.range_text(1.58, 1.62), "1.58 to 1.62")
         self.assertEqual(transcoding_chart.range_text(2.8, 3.4), "2.8 to 3.4")
-        self.assertEqual(transcoding_chart.range_text(1.6, 1.6), "1.6")
+        self.assertEqual(transcoding_chart.range_text(3.1, 3.1), "3.1")
+
+    def test_a_ratio_under_2_gives_hundredths(self):
+        report = read(report_text())
+        # Step 59's chart of arm64: 1.1× and "1.1 to 1.2" in tenths.
+        report.next["get"] = {"name": "rest_over_grpc", "ratio": 1.15, "low": 1.13, "high": 1.16}
+        self.assertEqual(transcoding_chart.ratio_label(report, "get"), "1.15× rest_over_grpc (1.13 to 1.16)")
+        self.assertEqual(transcoding_chart.range_text(1.58, 1.62), "1.58 to 1.62")
+        self.assertEqual(transcoding_chart.range_text(1.6, 1.6), "1.60")
+        # A range is in the places of its low end.
+        self.assertEqual(transcoding_chart.range_text(1.9, 2.3), "1.90 to 2.30")
+        self.assertEqual(transcoding_chart.range_text(2.0, 2.3), "2.0 to 2.3")
+        for call, ratio in zip(transcoding_chart.calls, (1.15, 1.16, 1.16), strict=True):
+            report.next[call]["ratio"] = ratio
+        svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
+        self.assertIn("connect-zig serves 1.15 to 1.16 times the transcoded calls", svg)
+        self.assertIn(">280,000, 1.15× rest_over_grpc (1.13 to 1.16)<", svg)
+        self.assertEqual(chart_text.faults(svg), [])
 
     def test_the_title_gives_hundredths_when_its_ends_round_to_the_same_tenth(self):
         report = read(report_text())

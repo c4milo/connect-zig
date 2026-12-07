@@ -3506,6 +3506,15 @@ ran on Linux x86-64 with Zig 0.16.0.
     list call asks for 5 books and its filter matches 1, so no call reaches the limit. The same
     holds for each program of the benchmark.
   - The probe's branch was deleted after its run. CI keeps the run's logs and charts.
+- **Step 60, a ratio under 2 gives hundredths in the transcoding chart** (decision 58). The
+  checks ran on macOS arm64.
+  - The tests of `tools/transcoding_chart.py` passed: 25 tests.
+  - The step drew step 59's charts again from the logs of CI run 47901382919. The arm64 chart's
+    title says "1.15 to 1.16 times", and its label of get "1.15× rest_over_grpc (1.13 to 1.16)".
+    No text of a chart passed its edge or crossed another.
+  - Mutations, 7, each `CAUGHT`: tenths for each ratio; hundredths under 1 alone; hundredths at
+    2 too; a range in tenths first, as step 57 had it; a range in the places of its high end; one
+    number in tenths; and the label's ratio in tenths.
 
 ### Work not done yet
 

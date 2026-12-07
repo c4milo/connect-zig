@@ -59,6 +59,8 @@ tick_step = 50_000
 legend_swatch, legend_char, legend_space = 18, 7, 20
 # The height of a row of the legend.
 legend_row_h = 20
+# The ratio under which the chart gives hundredths.
+hundredths_below = 2
 
 
 def number(text):
@@ -166,20 +168,28 @@ def times_next(report, call):
     return report.next[call]["ratio"]
 
 
+def places_of(ratio):
+    """The decimal places of a ratio: hundredths under 2, where a tenth is a large share of what the
+    ratio says over 1, and tenths from 2 (design §8 step 60)."""
+    return 2 if ratio < hundredths_below else 1
+
+
 def range_text(low, high):
-    """A range of ratios in tenths, or in hundredths when its two ends round to the same tenth, since
-    "1.6 to 1.6" says nothing. One number when the two ends are the same in hundredths too."""
-    for places in (1, 2):
+    """A range of ratios in the places of its low end, or in hundredths when its two ends round to the
+    same tenth, since "1.6 to 1.6" says nothing. One number when the two ends are the same in
+    hundredths too."""
+    first = places_of(low)
+    for places in range(first, 3):
         ends = f"{low:.{places}f}", f"{high:.{places}f}"
         if ends[0] != ends[1]:
             return f"{ends[0]} to {ends[1]}"
-    return f"{low:.1f}"
+    return f"{low:.{first}f}"
 
 
 def ratio_label(report, call):
     """connect-zig's ratio of a call, the server it counts over, and the range of the rounds."""
     found = report.next[call]
-    text = f"{found['ratio']:.1f}× {names.get(found['name'], found['name'])}"
+    text = f"{found['ratio']:.{places_of(found['ratio'])}f}× {names.get(found['name'], found['name'])}"
     if found["low"] != found["high"]:
         text += f" ({range_text(found['low'], found['high'])})"
     return text
