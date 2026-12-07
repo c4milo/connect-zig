@@ -1305,6 +1305,15 @@ first. Cite an entry by number in code and commits ("decision 6").
       charts are `transcoding-vs-others-<arch>.svg`. Before: `rest`. The charts job compares
       a chart with the previous tag's chart of the same name (`tools/charts_compare.py`). So
       v0.11.0's comparison gives each value of these charts as new.
+    - Amended on 2026-12-07, on the owner's choice, after a probe on CI's runners (design §8
+      step 57). The report no longer flags a rate held above 1.05 times its peak. oha paces its
+      calls with tokio's timer, whose resolution is 1 ms, so its calls arrive in a burst each
+      millisecond. A burst costs a server less CPU a call than h2load's closed loop: up to 22%
+      less on the arm64 runner, and up to 7% less on x86-64. The peak was steady: oha in a closed
+      loop reached it within 6%, and h2load reached it again after the climb. So a rate held can
+      pass the peak, and the report and `docs/benchmarks.md` say why.
+    - Beaten, on 2026-12-07: a second probe, with larger bursts and with calls spread evenly, to
+      prove the cause; and a load of our own for the climb, which spreads its calls evenly.
 
 ## Validation
 

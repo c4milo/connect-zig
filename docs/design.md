@@ -643,6 +643,8 @@ Each step names the check that proves it. A step is done when its check passes i
       IPIs of the server's CPU and the load's CPUs. Beside each h2load peak, oha runs in a closed
       loop. After each climb, both tools run again in the same process. Its result decides a
       change of the method, which the owner rules.
+    - The owner ruled on 2026-12-07, after the probe: the report no longer flags a rate held
+      above its peak, and says why a rate held can pass it (decision 58 as amended).
     - The owner ruled on 2026-12-07: a range of the chart whose two ends round to the same
       tenth gives hundredths, as "1.6× ASP.NET Core (1.58 to 1.62)". The title's range does the
       same.
