@@ -177,6 +177,8 @@ same rules and the same five books:
   another.
 - Each round sends each call once to each server first, and requires status 200 and the same
   message as JSON. The times report and never gate.
+- The probe also sends a list call with `pageSize=1` on shelf 1, and requires Dune alone. No call
+  of the load reaches the limit of `page_size`, since the list call's filter matches one book.
 - Each server takes 15 s of saturated load of each call after it starts, before the check
   measures it. ASP.NET Core serves about a quarter of its steady rate for its first 25 s, until
   .NET's tiered JIT compiles its code again.

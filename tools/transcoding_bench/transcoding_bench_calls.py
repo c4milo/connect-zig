@@ -7,10 +7,10 @@
 
 `names` prints the calls' names on one line. `write` writes the files that the load reads: for
 each call, `<name>.path` holds its path and query, and `<name>.json` its body, for a call with a
-body. `probe` sends each call once to the server on 127.0.0.1:<port> in cleartext, but the calls
-that the command line names, which the server does not serve. It fails unless each answer has
-status 200 and a JSON body that equals the call's answer, as a value: the order of an object's
-members and the spaces between tokens do not count.
+body. `probe` sends each call once to the server on 127.0.0.1:<port> in cleartext, and each check
+of `checks`, but the calls that the command line names, which the server does not serve. It fails
+unless each answer has status 200 and a JSON body that equals the call's answer, as a value: the
+order of an object's members and the spaces between tokens do not count.
 """
 
 import http.client
@@ -46,6 +46,15 @@ calls = [
     ("list", "GET", "/v1/shelves/1/books?pageSize=5&genre=GENRE_SCIENCE", None, [cosmos]),
     # The path fills `parent`, the query `book_id`, and the body the field `book`.
     ("create", "POST", "/v1/shelves/2/books?bookId=emma", emma, {"name": "shelves/2/books/emma", **emma}),
+]
+
+# What the probe asks beside the calls, which the load does not send, in the same form. Each names
+# the call whose rule it reaches, so that a server that does not serve the call is not asked. No
+# call reaches the limit of `page_size`: the list call's filter matches one book (design §8
+# step 62).
+checks = [
+    # Shelf 1 holds Dune and Cosmos, and `page_size` keeps the first.
+    ("list", "GET", "/v1/shelves/1/books?pageSize=1", None, [dune]),
 ]
 
 
@@ -91,7 +100,7 @@ def probe(server, port, skipped=()):
     """The number of calls that the server answered wrongly, each printed to standard error. It
     sends no call that `skipped` names."""
     failed = 0
-    for name, method, path, body, expected in calls:
+    for name, method, path, body, expected in calls + checks:
         if name in skipped:
             continue
         try:

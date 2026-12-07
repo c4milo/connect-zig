@@ -12,11 +12,11 @@
 #   tools/transcoding_bench_check.sh [quick] > report.md
 #
 # Each round starts each server again, in an order that turns by one each round, and sends each
-# call once: the check fails unless each answer is status 200 with the call's message. Then h2load
-# sends each call for 15 s as fast as the server answers, so that each server runs in its steady
-# state: ASP.NET Core served about 45,000 calls a second for 25 s, then about 185,000, as .NET's
-# tiered JIT compiled its code again (decision 58 as amended). Then, for each call, in an order
-# that turns by one each round:
+# call once, with a list call that reaches the limit of page_size (step 62): the check fails unless
+# each answer is status 200 with the call's message. Then h2load sends each call for 15 s as fast
+# as the server answers, so that each server runs in its steady state: ASP.NET Core served about
+# 45,000 calls a second for 25 s, then about 185,000, as .NET's tiered JIT compiled its code again
+# (decision 58 as amended). Then, for each call, in an order that turns by one each round:
 #
 # - the peak: h2load sends the call on 64 connections as fast as the server answers, for 5 s
 #   more, then for 10 s that count;

@@ -3529,6 +3529,26 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The step drew step 59's transcoding charts and v0.11.0's validation charts again, in each
     mode. No text of a chart passed its edge or crossed another.
   - The step adds no check, so it has no mutation.
+- **Step 62, the probe reaches the limit of `page_size`** (decision 58 as amended on
+  2026-12-07). The checks ran on macOS arm64, and a quick run of the benchmark on CI's runners.
+  - The tests of `transcoding_bench_calls.py` passed: 11 tests. Of the 307 tests of
+    `tools/scripts_test.sh`, 303 passed, and it skipped 2. `fuzz_check_test.py` fails on this Mac
+    with no change, as in step 56.
+  - `charts_release_test.py` failed one test, because git signed each commit with the owner's
+    key in 1Password, which did not answer. Without the owner's global git configuration, its 6
+    tests passed.
+  - `zig build lint`, `tools/complexity_check.sh`, `tools/doc_snippets.py`, and the lint of
+    `tools/scripts_check.sh` passed.
+  - The Rust and Zig programs passed the probe. With a list that passes `page_size`, each failed
+    it.
+  - The probe, `probe/page-size-check` at 98dd2fc, ran `tools/transcoding_bench_check.sh quick`
+    alone in CI run 47924785596. On each runner, each of the six servers passed the probe. Each of
+    the five that serve list answered the call with `pageSize=1` with Dune alone.
+  - Mutations of the probe, 4, each `CAUGHT`: a probe that asks no check; a check that names no
+    call, so a skip misses it; a check that asks for both books; and a check with no `page_size`.
+  - Mutations of the servers, under the probe, each `CAUGHT`: a Rust list that passes
+    `page_size`; a Rust list that ignores it; and a Zig list that passes it.
+  - The probe's branch was deleted after its run.
 
 ### Work not done yet
 

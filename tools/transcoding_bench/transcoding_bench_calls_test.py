@@ -16,11 +16,18 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import transcoding_bench_calls
 
+# The check that reaches the limit of `page_size`.
+limit_path = "/v1/shelves/1/books?pageSize=1"
+
 
 def serve(change=None):
-    """A server on a free port that answers each call of transcoding_bench_calls, and its port. `change`
-    maps a call's name to the status and the body it answers in place of the right ones."""
+    """A server on a free port that answers each call and each check of transcoding_bench_calls, and its
+    port. `change` maps a call's name, or a check's path, to the status and the body it answers in place
+    of the right ones."""
     answers = {(method, path): (name, expected) for name, method, path, _, expected in transcoding_bench_calls.calls}
+    answers.update(
+        {(method, path): (path, expected) for _, method, path, _, expected in transcoding_bench_calls.checks}
+    )
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def answer(self, method):
@@ -81,6 +88,12 @@ class ProbeTest(unittest.TestCase):
         wrapped = json.dumps({"books": [transcoding_bench_calls.cosmos]})
         self.assertEqual(self.probe({"list": (200, wrapped)})[0], 1)
 
+    def test_a_list_that_passes_page_size_fails(self):
+        dune, cosmos = transcoding_bench_calls.dune, transcoding_bench_calls.cosmos
+        failed, errors = self.probe({limit_path: (200, json.dumps([dune, cosmos]))})
+        self.assertEqual(failed, 1)
+        self.assertIn(f"answered list, GET {limit_path}, with", errors)
+
     def test_a_status_other_than_200_fails(self):
         failed, errors = self.probe({"create": (201, json.dumps(transcoding_bench_calls.calls[2][4]))})
         self.assertEqual(failed, 1)
@@ -92,7 +105,8 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("not JSON", errors)
 
     def test_a_call_that_the_server_does_not_serve_is_not_sent(self):
-        server = serve({"list": (404, "{}")})
+        # Neither the list call nor the check of its rule is sent.
+        server = serve({"list": (404, "{}"), limit_path: (404, "{}")})
         try:
             with contextlib.redirect_stderr(io.StringIO()):
                 failed = transcoding_bench_calls.probe("test-server", server.server_address[1], ["list"])
@@ -106,7 +120,8 @@ class ProbeTest(unittest.TestCase):
         port = server.server_address[1]
         server.server_close()
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(transcoding_bench_calls.probe("gone", port), len(transcoding_bench_calls.calls))
+            asked = len(transcoding_bench_calls.calls) + len(transcoding_bench_calls.checks)
+            self.assertEqual(transcoding_bench_calls.probe("gone", port), asked)
 
 
 class WriteTest(unittest.TestCase):
