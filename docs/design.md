@@ -664,6 +664,21 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: each chart's tests and their mutations, and v0.11.0's charts drawn
     again from the logs that CI kept.
 
+59. **A Rust server in the transcoding benchmark** (decision 58 as amended on 2026-12-07). The
+    owner ruled on 2026-12-06 that a Rust server joins after v0.10.0, as a step of its own, and
+    asked for it on 2026-12-07.
+    - `tools/transcoding_bench/rust` serves the library with rest_over_grpc 0.3.2, of Microsoft's
+      Oxidizer project. Its build script writes the routes of each rule, over a tonic service, and
+      pbjson writes the JSON.
+    - hyper serves HTTP/1.1 in cleartext on one thread of tokio's current-thread runtime.
+    - The check builds the program with Cargo, LTO and `target-cpu=native`, from the crates that
+      its `Cargo.lock` pins. The build reads the schema's descriptors, which `buf build` writes.
+    - The chart draws a sixth bar in magenta, which the palette's validator passes beside Envoy's
+      purple in each mode. The legend takes a second row when its names pass the chart's width.
+    - The charts change at the next tag, which draws them again.
+    No public name. Check: the chart's tests and their mutations, the three calls on the Mac, and
+    the benchmark alone on CI's runners, from a branch that is not merged.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

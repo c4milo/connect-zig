@@ -1238,7 +1238,7 @@ first. Cite an entry by number in code and commits ("decision 6").
     query parameter and on a stream's JSON; Envoy's test vectors copied into the tree, which
     do not grow with new cases; and unit tests with a curl check alone.
 
-58. **A transcoding benchmark loads five HTTP transcoders over sockets, each on one core.** Asked
+58. **A transcoding benchmark loads six HTTP transcoders over sockets, each on one core.** Asked
     for by the owner on 2026-12-05, who ruled its method on the same day. It measures connect-zig's
     REST routes against the transcoders of other languages (design §8 steps 52 and 53).
     - The servers: connect-zig's routes on `colibri.Server`; vanguard-go v0.6.0 on connect-go,
@@ -1314,6 +1314,14 @@ first. Cite an entry by number in code and commits ("decision 6").
       pass the peak, and the report and `docs/benchmarks.md` say why.
     - Beaten, on 2026-12-07: a second probe, with larger bursts and with calls spread evenly, to
       prove the cause; and a load of our own for the climb, which spreads its calls evenly.
+    - Amended on 2026-12-07, on the owner's request (design §8 step 59): a sixth server,
+      rest_over_grpc 0.3.2, of Microsoft's Oxidizer project. Its build script writes the routes of
+      each rule, which call a tonic 0.14 service in the same process, and pbjson writes the JSON.
+      hyper serves HTTP/1.1 on one thread of tokio's current-thread runtime, with TCP_NODELAY on
+      each connection, as Go's `net/http` and Kestrel set it by default. The owner ruled on
+      2026-12-06 that it joins after v0.10.0. Before: five servers.
+    - Beaten, for the sixth server: tonic-rest 0.1.5, which does not take `body: "field"`; and
+      grpc-gw, which is not on crates.io.
 
 ## Validation
 
