@@ -23,6 +23,7 @@ import sys
 import types
 
 import chart_change
+import chart_machine
 import chart_version
 
 # Each receiver's color, as in every chart of the README. A row's label names its coding.
@@ -371,14 +372,14 @@ def draw_rows(a, lay, chart):
         previous = server
 
 
-def draw(transport, held, peak, machine, run, commit, version, change=None):
+def draw(transport, held, peak, machine, run, commit, version, change=None, architecture=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     chart = types.SimpleNamespace(held=held, peak=peak, machine=machine, run=run, commit=commit)
     chart.change = change or chart_change.Change(None, machine)
     chart.over = "over TLS" if transport == "tls" else "over cleartext h2"
     chart.rows = rows_of(held)
-    chart.title = title_of(held, chart.over)
+    chart.title = title_of(held, chart.over) + chart_machine.ending(architecture)
     # The first line under the title names the version and the commit the run measured.
     chart.subtitle = [chart_version.line(version, commit), *subtitle_of(held, transport, chart.over)]
     lay = layout_of(held, peak, chart.rows, chart.subtitle, chart.change.previous is not None)
@@ -406,7 +407,8 @@ def main():
     if ("connect-zig", "uncompressed") not in held:
         sys.exit(f"{log_path}: no compression report {over} with connect-zig uncompressed")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(transport, held, peak, machine, run, commit, version, change))
+    architecture = chart_machine.read(log_path)
+    pathlib.Path(out).write_text(draw(transport, held, peak, machine, run, commit, version, change, architecture))
     change.write(out, pathlib.Path(out).stem, run, commit)
     print(f"{out}: {len(rows_of(held))} rows {over}, run {run}", file=sys.stderr)
 

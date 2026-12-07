@@ -24,7 +24,7 @@ def row(case, zig, go, node, buffa, prost):
 def table_text():
     """The benchmark's output: a table of each case, then a second table the chart does not read."""
     rows = [row(case, 10, 100, 400, 50, 25) for case in validate_chart.cases]
-    lines = ["Machine: aarch64, Neoverse-N2", "## Decode and validate", header, "|---|--:|--:|--:|--:|--:|", *rows]
+    lines = ["Machine: Neoverse-N2, aarch64", "## Decode and validate", header, "|---|--:|--:|--:|--:|--:|", *rows]
     return "\n".join([*lines, "## Validate alone", header, row("small valid", 1, 1, 1, 1, 1)])
 
 
@@ -43,7 +43,7 @@ class ValidateChartTest(unittest.TestCase):
         times, machine = read(table)
         self.assertEqual(sorted(times), sorted(validate_chart.cases))
         self.assertEqual(times["small valid"], {"Zig": 10, "Go": 100, "Node": 400, "buffa": 50, "prost": 25})
-        self.assertEqual(machine, "aarch64, Neoverse-N2")
+        self.assertEqual(machine, "Neoverse-N2, aarch64")
 
     def test_a_speed_is_go_time_over_the_implementation_time(self):
         times, _ = read(table)
@@ -75,7 +75,14 @@ class ValidateChartTest(unittest.TestCase):
     def test_no_text_passes_an_edge_or_crosses_another(self):
         times, machine = read(table)
         with contextlib.redirect_stdout(io.StringIO()):
-            svg = validate_chart.draw(times, machine, "7", "abc", "v0.9.2", ("v1.4.1", "1.1.0", "0.8.0", "0.6.1"))
+            pinned = ("v1.4.1", "1.1.0", "0.8.0", "0.6.1")
+            svg = validate_chart.draw(times, machine, "7", "abc", "v0.9.2", pinned, architecture="x86-64")
+        self.assertEqual(chart_text.faults(svg), [])
+
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        svg = chart_text.drawn(validate_chart, table, "1", "abc1234", "v0.9.2")
+        title = "connect-zig decodes and validates 10 to 10 times as fast as protovalidate-go, on arm64"
+        self.assertEqual(chart_text.title_of(svg), title)
         self.assertEqual(chart_text.faults(svg), [])
 
 

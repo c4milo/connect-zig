@@ -146,7 +146,9 @@ class DrawTest(unittest.TestCase):
         self.held, self.peak, self.machine = read(log)
 
     def draw(self):
-        return compression_chart.draw("tls", self.held, self.peak, self.machine, "run 1", "abc1234", "v0.9.2")
+        return compression_chart.draw(
+            "tls", self.held, self.peak, self.machine, "run 1", "abc1234", "v0.9.2", architecture="x86-64"
+        )
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         self.assertEqual(chart_text.faults(self.draw()), [])
@@ -155,7 +157,7 @@ class DrawTest(unittest.TestCase):
         # Each label at its longest: a rate of seven digits that is a floor, a share over 100%, and
         # a climb that ended on a call refused, beside a peak bar in each row.
         held, peak, machine = read(wide_log())
-        svg = compression_chart.draw("tls", held, peak, machine, "run 1", "abc1234", "v0.9.2")
+        svg = compression_chart.draw("tls", held, peak, machine, "run 1", "abc1234", "v0.9.2", architecture="x86-64")
         self.assertIn("135% · ≥1,234,567/s · slots full", svg)
         self.assertEqual(chart_text.faults(svg), [])
 
@@ -170,6 +172,12 @@ class DrawTest(unittest.TestCase):
         svg = self.draw()
         self.assertEqual(chart_text.unexplained_marks(svg, marks), [])
         self.assertEqual(lines_of_marks(svg), [])
+
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        # The machine line as tools/fullstack/machine.py writes it.
+        text = log.replace("aarch64, Neoverse-N2, 4 CPUs.", "Neoverse-N2, 4 CPUs, Linux 6.8.0 on x86_64.")
+        title = chart_text.title_of(chart_text.drawn(compression_chart, text, "1", "abc1234", "v0.9.2", "tls"))
+        self.assertEqual(title, "In gzip and zstd, connect-zig holds 75% and 90% of its uncompressed rate, on x86-64")
 
 
 def wide_log():

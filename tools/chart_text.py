@@ -5,11 +5,20 @@ two texts drawn over each other. A text's width comes from Helvetica's widths of
 Arial, a font of each chart's list, shares. A glyph outside the table counts as one em, so a test
 errs toward a finding. A text takes the height of its font, from its baseline up to 0.8 of its
 size and down to 0.2.
+
+`drawn` runs a chart's `main` on a log, as tools/ci.sh does, and `title_of` reads the title that
+it drew.
 """
 
+import contextlib
 import html
+import io
 import itertools
+import pathlib
 import re
+import sys
+import tempfile
+import unittest.mock
 
 # Helvetica's width of each glyph from the space to the tilde, in thousandths of an em, as Adobe's
 # font metrics give them.
@@ -201,3 +210,26 @@ github_stamp = "2026-11-23T23:36:47.3886502Z "
 def github_log(text):
     """The text as a log that GitHub wrote: the time before each line."""
     return "\n".join(github_stamp + line for line in text.split("\n"))
+
+
+def title_of(svg):
+    """The text of a chart's title."""
+    return html.unescape(re.search(r'<text class="title"[^>]*>(.*?)</text>', svg).group(1))
+
+
+def drawn(module, log_text, *arguments):
+    """The SVG that a chart's `main` draws from a log. `arguments` are what tools/ci.sh passes
+    between the log's path and the chart's path: the run, the commit, the version, and the
+    transport of a chart that takes one."""
+    with tempfile.TemporaryDirectory() as folder:
+        log = pathlib.Path(folder, "log.md")
+        log.write_text(log_text + "\n")
+        out = pathlib.Path(folder, "chart.svg")
+        command = [f"{module.__name__}.py", str(log), *arguments, str(out)]
+        with (
+            unittest.mock.patch.object(sys, "argv", command),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            module.main()
+        return out.read_text()

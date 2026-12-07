@@ -20,6 +20,7 @@ import sys
 import types
 
 import chart_change
+import chart_machine
 import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
@@ -250,9 +251,9 @@ def draw_panel(a, lay, chart, k, protocol, op):
         a(f'<text class="note" x="{x1 + 4:.1f}" y="{top - 10}">1× = as fast as connect-go</text>')
 
 
-def draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change=None):
+def draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change=None, architecture=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     chart = types.SimpleNamespace(zig_speed=zig_speed, rust_speed=rust_speed, zig_us=zig_us, machine=machine)
     chart.change = change or chart_change.Change(None, machine)
     chart.run, chart.commit, chart.version, chart.versions = run, commit, version, pinned_versions
@@ -260,7 +261,7 @@ def draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_ve
         (zig_speed, "connect-zig", "--zig"),
         (rust_speed, f"connect-rust {pinned_versions[1]}", "--rust"),
     ]
-    chart.title = title_of(zig_speed, rust_speed)
+    chart.title = title_of(zig_speed, rust_speed) + chart_machine.ending(architecture)
     lay = layout_of(zig_speed, rust_speed)
     lay.H += chart_change.note_height(chart.change)
     parts = []
@@ -285,8 +286,9 @@ def main():
     if None in zig_speed.values():
         sys.exit(f"{table_path}: connect-go did not run, and its time is the chart's unit")
     change = chart_change.Change(previous, machine)
+    architecture = chart_machine.read(table_path)
     pathlib.Path(out).write_text(
-        draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change)
+        draw(zig_speed, rust_speed, zig_us, machine, run, commit, version, pinned_versions, change, architecture)
     )
     change.write(out, "call-vs-go", run, commit)
 

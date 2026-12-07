@@ -166,6 +166,14 @@ class TranscodingChartTest(unittest.TestCase):
         svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
         self.assertIn("connect-zig serves 1.58 to 1.62 times the transcoded calls", svg)
 
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        # The machine line as tools/fullstack/machine.py writes it.
+        text = report_text().replace(
+            f"- Machine: {machine}, 4 CPUs", "- Machine: Neoverse-N2, 4 CPUs, Linux 6.8.0 on aarch64"
+        )
+        title = chart_text.title_of(chart_text.drawn(transcoding_chart, text, "1", "abc1234", "v0.9.2"))
+        self.assertTrue(title.endswith(" times the transcoded calls of the next fastest transcoder, on arm64"), title)
+
     def test_a_floor_of_the_rate_held_has_an_arrow(self):
         report = read(report_text())
         self.assertEqual(report.floors, {("aspnet", "list")})
@@ -213,7 +221,8 @@ class TranscodingChartTest(unittest.TestCase):
         previous = {"version": 1, "tag": "v0.4.0", "machine": machine, "values": {"get": {"value": 400_000}}}
         change = transcoding_chart.chart_change.Change(previous, machine)
         self.assertEqual(transcoding_chart.Layout(report, change, 5).high, 400_000)
-        self.assertEqual(chart_text.faults(transcoding_chart.draw(report, "7", "abc1234", "v0.9.2", change)), [])
+        svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2", change, architecture="x86-64")
+        self.assertEqual(chart_text.faults(svg), [])
 
     def test_a_change_counts_against_vanguard_go(self):
         report = read(report_text())

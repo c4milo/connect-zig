@@ -23,6 +23,7 @@ import sys
 import types
 
 import chart_change
+import chart_machine
 import chart_version
 from fullstack_chart_text import bar_ratio, limit_ms, subtitle_of, title_of
 
@@ -419,15 +420,15 @@ def place_labels(lay, labels):
     return placed
 
 
-def draw(transport, held, steps, machine, run, commit, version, change=None):
+def draw(transport, held, steps, machine, run, commit, version, change=None, architecture=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     validate, over, looks = setting(transport)
     chart = types.SimpleNamespace(held=held, steps=steps, machine=machine, run=run, commit=commit, validate=validate)
     chart.change = change or chart_change.Change(None, machine)
     chart.over = over
     chart.servers = [name for name in looks if name in held]
-    chart.title = title_of(held, chart.servers, validate)
+    chart.title = title_of(held, chart.servers, validate) + chart_machine.ending(architecture)
     # The first line under the title names the version and the commit the run measured.
     chart.subtitle = [chart_version.line(version, commit), *subtitle_of(held, validate, chart.over)]
     lay = layout_of(held, steps, chart.servers, looks, validate, chart.subtitle)
@@ -459,7 +460,8 @@ def main():
     if validate and "connect-zig + protovalidate" not in held:
         sys.exit(f"{log_path}: no production table {over} with connect-zig + protovalidate")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(transport, held, steps, machine, run, commit, version, change))
+    architecture = chart_machine.read(log_path)
+    pathlib.Path(out).write_text(draw(transport, held, steps, machine, run, commit, version, change, architecture))
     change.write(out, pathlib.Path(out).stem, run, commit)
 
 

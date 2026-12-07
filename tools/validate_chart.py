@@ -20,6 +20,7 @@ import re
 import sys
 
 import chart_change
+import chart_machine
 import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
@@ -117,9 +118,9 @@ def label_of(a, change, bar, values, place):
     return f"{multiple(speed)}, {nanoseconds:,.0f} ns{mark}", end
 
 
-def draw(times, machine, run, commit, version, pinned_versions, change=None):
+def draw(times, machine, run, commit, version, pinned_versions, change=None, architecture=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     change = change or chart_change.Change(None, machine)
     go_version, es_version, buffa_version, prost_version = pinned_versions
     series = [
@@ -133,6 +134,7 @@ def draw(times, machine, run, commit, version, pinned_versions, change=None):
     zig_speeds = [speed[case]["Zig"] for case in cases]
     fastest = sum(1 for case in cases if max(speed[case], key=speed[case].get) == "Zig")
     title = f"connect-zig decodes and validates {min(zig_speeds):.0f} to {max(zig_speeds):.0f} times as fast as protovalidate-go"
+    title += chart_machine.ending(architecture)
 
     W = 840
     pad_l = 24
@@ -246,7 +248,8 @@ def main():
     if missing:
         sys.exit(f"{table_path}: no row for {missing[0]}")
     change = chart_change.Change(previous, machine)
-    pathlib.Path(out).write_text(draw(times, machine, run, commit, version, pinned_versions, change))
+    architecture = chart_machine.read(table_path)
+    pathlib.Path(out).write_text(draw(times, machine, run, commit, version, pinned_versions, change, architecture))
     change.write(out, "validate-vs-go", run, commit)
 
 

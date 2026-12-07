@@ -4,7 +4,8 @@
     tools/speed_chart.py <table.md> <run> <commit> <version> [out.svg] [--previous <speed-vs-go.json>]
 
 <table.md> holds the job's table, or the job's whole output: its "Machine:" line then names the
-machine in the chart's subtitle, so an x86-64 chart and an arm64 chart read apart. The chart
+machine in the chart's subtitle, and its architecture at the end of the title, so an x86-64 chart
+and an arm64 chart read apart (tools/chart_machine.py). The chart
 draws a bar for connect-zig and a bar for Buffa: a runtime's speed in multiples of Go's, which
 is Go's time over the runtime's time. The chart times the codecs alone, so the legend names each
 baseline by its runtime, and the RPC framework that encodes with it: Buffa is connect-rust's
@@ -24,6 +25,7 @@ import sys
 import types
 
 import chart_change
+import chart_machine
 import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
@@ -273,9 +275,20 @@ def draw_panel(a, lay, chart, k, op):
         a(f'<text class="note" x="{x1 + 4:.1f}" y="{top - 10}">1× = as fast as Go</text>')
 
 
-def draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, pinned_versions, change=None):
+def draw(
+    zig_speed,
+    buffa_speed,
+    buffa_over_zig,
+    machine,
+    run,
+    commit,
+    version,
+    pinned_versions,
+    change=None,
+    architecture=None,
+):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     chart = types.SimpleNamespace(zig_speed=zig_speed, buffa_speed=buffa_speed, machine=machine, run=run)
     chart.change = change or chart_change.Change(None, machine)
     chart.commit, chart.version, chart.versions = commit, version, pinned_versions
@@ -284,7 +297,7 @@ def draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, 
         (zig_speed, "connect-zig", "--zig"),
         (buffa_speed, f"Buffa {pinned_versions[1]}, connect-rust's codec", "--rust"),
     ]
-    chart.title = title_of(zig_speed, buffa_over_zig)
+    chart.title = title_of(zig_speed, buffa_over_zig) + chart_machine.ending(architecture)
     lay = layout_of(zig_speed, buffa_speed)
     lay.H += chart_change.note_height(chart.change)
     parts = []
@@ -309,7 +322,10 @@ def main():
     if None in zig_speed.values():
         sys.exit(f"{table_path}: Go did not run, and Go's time is the chart's unit")
     change = chart_change.Change(previous, machine)
-    text = draw(zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, pinned_versions, change)
+    architecture = chart_machine.read(table_path)
+    text = draw(
+        zig_speed, buffa_speed, buffa_over_zig, machine, run, commit, version, pinned_versions, change, architecture
+    )
     pathlib.Path(out).write_text(text)
     change.write(out, "speed-vs-go", run, commit)
 

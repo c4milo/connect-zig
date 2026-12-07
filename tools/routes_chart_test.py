@@ -71,7 +71,13 @@ class RoutesChartTest(unittest.TestCase):
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         times, machine = read(routes_chart.read, table_text(every_row()))
-        self.assertEqual(chart_text.faults(routes_chart.draw(times, machine, "run 1", "abc1234", "v0.9.2")), [])
+        svg = routes_chart.draw(times, machine, "run 1", "abc1234", "v0.9.2", "x86-64")
+        self.assertEqual(chart_text.faults(svg), [])
+
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        title = chart_text.title_of(chart_text.drawn(routes_chart, table_text(every_row()), "1", "abc1234", "v0.9.2"))
+        self.assertTrue(title.startswith("1 to 256 routes, a call's time at most: connect-zig +9%"), title)
+        self.assertTrue(title.endswith(", on x86-64"), title)
 
 
 def every_row():

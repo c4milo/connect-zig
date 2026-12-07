@@ -95,11 +95,27 @@ class SpeedChartTest(unittest.TestCase):
         for top in range(2, 61):
             zig_speed, buffa_speed, buffa_over_zig = scaled(top)
             svg = speed_chart.draw(
-                zig_speed, buffa_speed, buffa_over_zig, long_machine, "run 1", "abc1234", "v0.9.2", versions
+                zig_speed,
+                buffa_speed,
+                buffa_over_zig,
+                long_machine,
+                "run 1",
+                "abc1234",
+                "v0.9.2",
+                versions,
+                architecture="x86-64",
             )
             with self.subTest(top=top):
                 self.assertGreaterEqual(chart_text.tick_gap(svg), tick_gap_min)
                 self.assertEqual(chart_text.faults(svg), [])
+
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        svg = chart_text.drawn(speed_chart, table_text(speed_rows()), "1", "abc1234", "v0.9.2")
+        self.assertEqual(
+            chart_text.title_of(svg),
+            "connect-zig is 4.0 to 4.0 times faster than Go; Buffa beats it in 1 of 15 cells, on x86-64",
+        )
+        self.assertEqual(chart_text.faults(svg), [])
 
 
 if __name__ == "__main__":

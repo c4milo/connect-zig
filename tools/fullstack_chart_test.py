@@ -170,7 +170,9 @@ class LabelTest(unittest.TestCase):
 
 class DrawTest(unittest.TestCase):
     def draw(self, held, steps, machine, transport="tls"):
-        return fullstack_chart.draw(transport, held, steps, machine, "run 1", "abc1234", "v0.9.2")
+        return fullstack_chart.draw(
+            transport, held, steps, machine, "run 1", "abc1234", "v0.9.2", architecture="x86-64"
+        )
 
     def test_no_text_passes_an_edge_or_crosses_another(self):
         held, steps, machine = read(log)
@@ -196,6 +198,16 @@ class DrawTest(unittest.TestCase):
         svg = self.draw(held, steps, machine)
         self.assertEqual(chart_text.unexplained_marks(svg, marks), [])
         self.assertEqual(lines_of_marks(svg), [])
+
+    def test_the_title_ends_with_the_architecture_that_the_log_names(self):
+        # The machine line as tools/fullstack/machine.py writes it.
+        text = log.replace(
+            "x86_64, AMD EPYC 7763, 4 CPUs, Linux 6.8.", "AMD EPYC 7763, 4 CPUs, Linux 6.8.0 on aarch64."
+        )
+        title = chart_text.title_of(chart_text.drawn(fullstack_chart, text, "1", "abc1234", "v0.9.2", "tls"))
+        self.assertEqual(
+            title, "One core holds at most 10.0 times the Collector's spans a second, with p99 under 100 ms, on arm64"
+        )
 
 
 class ReferenceTest(unittest.TestCase):

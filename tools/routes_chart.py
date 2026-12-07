@@ -18,6 +18,7 @@ import re
 import sys
 import types
 
+import chart_machine
 import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
@@ -250,11 +251,11 @@ def draw_panel(a, lay, chart, k, protocol, operation):
         a(f'<text class="val" x="{x:.1f}" y="{y:.1f}">{text}</text>')
 
 
-def draw(times, machine, run, commit, version):
-    """The chart's SVG text."""
+def draw(times, machine, run, commit, version, architecture=None):
+    """The chart's SVG text. `architecture` ends the title (tools/chart_machine.py)."""
     counts = counts_of(times)
     chart = types.SimpleNamespace(times=times, counts=counts, machine=machine, run=run, commit=commit, version=version)
-    chart.title = title_of(times, counts)
+    chart.title = title_of(times, counts) + chart_machine.ending(architecture)
     lay = layout_of(times, counts)
     parts = []
     a = parts.append
@@ -276,7 +277,7 @@ def main():
         for routes in counts:
             if (operation, routes) not in times:
                 sys.exit(f"{table_path}: no row for {operation} in a table of {routes} routes")
-    pathlib.Path(out).write_text(draw(times, machine, run, commit, version))
+    pathlib.Path(out).write_text(draw(times, machine, run, commit, version, chart_machine.read(table_path)))
 
 
 if __name__ == "__main__":

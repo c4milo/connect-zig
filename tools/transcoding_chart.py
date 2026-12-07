@@ -23,6 +23,7 @@ import re
 import sys
 
 import chart_change
+import chart_machine
 import chart_version
 
 # The time GitHub writes before each line of a job's log, which a log saved from a run holds.
@@ -254,10 +255,11 @@ def bar(x, y, width, height, fill):
     )
 
 
-def headings(report, run, commit, version):
-    """The title, then the lines under it."""
+def headings(report, run, commit, version, architecture=None):
+    """The title, which ends with the architecture, then the lines under it."""
     ratios = [times_next(report, call) for call in calls]
     title = f"connect-zig serves {range_text(min(ratios), max(ratios))} times the transcoded calls of the next fastest transcoder"
+    title += chart_machine.ending(architecture)
     many = (report.rounds or 1) > 1
     rounds = f"the median of {report.rounds} rounds, with a dot for each" if many else "one round"
     lines = [
@@ -373,11 +375,11 @@ def draw_bar(a, report, change, layout, place):
     a(f'<text class="val" x="{end + label_gap:.1f}" y="{y + layout.bar_h - 2}">{text}</text>')
 
 
-def draw(report, run, commit, version, change=None):
+def draw(report, run, commit, version, change=None, architecture=None):
     """The chart's SVG text. `change` is the chart's `chart_change.Change`, which keeps the values
-    connect-zig's bars draw."""
+    connect-zig's bars draw, and `architecture` ends the title (tools/chart_machine.py)."""
     change = change or chart_change.Change(None, report.machine)
-    title, lines = headings(report, run, commit, version)
+    title, lines = headings(report, run, commit, version, architecture)
     layout = Layout(report, change, len(lines))
     describe = "; ".join(
         f"{call}: connect-zig {ratio_label(report, call)}, "
@@ -437,7 +439,8 @@ def main():
     if measured not in (None, "unknown") and not (measured.startswith(commit) or commit.startswith(measured)):
         sys.exit(f"{report_path}: the report measured connect-zig {measured}, not {commit}")
     change = chart_change.Change(previous, report.machine)
-    pathlib.Path(out).write_text(draw(report, run, commit, version, change))
+    architecture = chart_machine.read(report_path)
+    pathlib.Path(out).write_text(draw(report, run, commit, version, change, architecture))
     change.write(out, "transcoding-vs-others", run, commit)
 
 

@@ -3417,6 +3417,22 @@ ran on Linux x86-64 with Zig 0.16.0.
     `transcoding_chart_test.py` at 19, over the limit of 15, after the test took a core 60%
     busy. The step's checks above left out `tools/complexity_check.sh`. A round's peaks are now
     a function of their own, and the check passes.
+- **Step 58, each chart's title names its architecture** (decision 44 as amended on 2026-12-07).
+  The checks ran on macOS arm64.
+  - The tests of each chart tool, of `tools/chart_machine.py`, and of
+    `tools/fullstack/machine.py` passed: 99 tests. Each width test draws its title with
+    ", on x86-64", the wider name. Of the 303 tests of `tools/scripts_test.sh`, 300 passed, and
+    it skipped 2. `fuzz_check_test.py` fails on this Mac with no change, as in step 56.
+  - `zig build lint`, `tools/complexity_check.sh`, and the lint of `tools/scripts_check.sh`
+    passed.
+  - The step drew v0.11.0's 14 charts again, from the logs of CI run 47736476681. The lines of
+    the full-stack and transcoding logs took the architecture, as `machine.py` now writes it. No
+    text of a chart passed its edge or crossed another, and each title ended with its
+    architecture. Each chart's machine equals the machine of v0.11.0's file of the same chart.
+  - Mutations, 20, each `CAUGHT`: a name as `uname -m` gives it; any line, not a machine line;
+    a read that finds nothing; an ending with no architecture; `machine.py` with no
+    architecture; for each of the 7 chart tools, a `main` that reads none and a `draw` that ends
+    no title; and a transcoding `draw` that passes `headings` no architecture.
 
 ### Work not done yet
 
