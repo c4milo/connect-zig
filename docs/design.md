@@ -679,6 +679,36 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: the chart's tests and their mutations, the three calls on the Mac, and
     the benchmark alone on CI's runners, from a branch that is not merged.
 
+60. **A ratio under 2 gives hundredths in the transcoding chart** (decision 58). Step 59's chart
+    of arm64 labeled get "1.1× rest_over_grpc (1.1 to 1.2)" for ratios of 1.13 to 1.16. Its title
+    said "1.1 to 1.2 times" for medians of 1.15 to 1.16.
+    - The owner ruled on 2026-12-07: a ratio under 2 gives hundredths, with its range, in each
+      label and in the title, as "1.15× rest_over_grpc (1.13 to 1.16)". A ratio of 2 or more
+      keeps tenths, and step 57's rule.
+    - The other charts keep their tenths.
+    No public name. Check: the chart's tests and their mutations, and step 59's charts drawn
+    again from the logs that CI kept.
+
+61. **The gold of the charts passes the palette's validator** (decision 44). The validator failed
+    the gold of `tools/transcoding_chart.py` and `tools/validate_chart.py` in each mode. In light
+    mode, gold beside orange measured ΔE 3.5 for a deutan reader and 12.9 for full color vision,
+    under the floors of 8 and 15. In dark mode, gold's lightness of 0.759 was over the band's
+    limit of 0.70.
+    - The owner ruled on 2026-12-07 a step of its own that picks new gold steps that pass the
+      validator.
+    - Only the gold changes, so that each other color keeps its server.
+    No public name. Check: the validator over each chart's colors in each mode, and the charts
+    drawn again.
+
+62. **The probe reaches the limit of `page_size`** (decision 58 as amended on 2026-12-07). In
+    step 59, a Rust list that passed `page_size` was NOT CAUGHT. The list call asks for 5 books
+    and its filter matches 1, so no call reached the limit, in any program of the benchmark.
+    - The owner ruled on 2026-12-07: the probe sends one more list call, `pageSize=1` on shelf 1,
+      and requires Dune alone from each server that serves list. The load does not send it.
+    No public name. Check: the probe's tests and their mutations, the Rust and Zig programs with
+    a list that passes `page_size`, and a quick run of the benchmark on CI's runners, from a
+    branch that is not merged.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

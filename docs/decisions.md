@@ -1322,6 +1322,10 @@ first. Cite an entry by number in code and commits ("decision 6").
       2026-12-06 that it joins after v0.10.0. Before: five servers.
     - Beaten, for the sixth server: tonic-rest 0.1.5, which does not take `body: "field"`; and
       grpc-gw, which is not on crates.io.
+    - Amended on 2026-12-07, on the owner's choice (design §8 step 62): the probe also sends a
+      list call with `pageSize=1` on shelf 1, and requires Dune alone. No call of the load
+      reaches the limit of `page_size`, since the list call's filter matches one book. The load
+      does not send it.
 
 ## Validation
 
