@@ -650,6 +650,20 @@ Each step names the check that proves it. A step is done when its check passes i
       same.
     No public name. Check: the chart's tests and their mutations, and the probe's run.
 
+58. **Each chart's title names its architecture** (decision 44 as amended on 2026-12-07). The
+    v0.10.0 notes showed two charts of HTTP transcoding with the same title, one of x86-64 and one
+    of arm64. Only the line of the run named the machine.
+    - The owner ruled on 2026-12-07: each chart's title ends with its architecture, as "…, on
+      arm64". The rule holds for each chart tool.
+    - `tools/chart_machine.py` reads the architecture from the first machine line of the chart's
+      log. `tools/bench_check.sh` and `tools/validate_compare_check.sh` write it already, and
+      `tools/fullstack/machine.py` adds it at the end of its line.
+    - The machine of each chart, which `tools/chart_change.py` compares with the previous tag's,
+      stays the same.
+    - The charts change at the next tag, which draws them again. Released notes keep their charts.
+    No public name. Check: each chart's tests and their mutations, and v0.11.0's charts drawn
+    again from the logs that CI kept.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

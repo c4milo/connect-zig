@@ -1860,6 +1860,15 @@ first. Cite an entry by number in code and commits ("decision 6").
       `tools/chart_version.py` writes the line, and exits when the version is not of that form.
       `tools/chart_version_test.py` checks the line in each chart, the exits, and the script.
       Set aside: the version in the title, which already carries each chart's verdict.
+    - Amended on 2026-12-07, on the owner's choice: each chart's title ends with its architecture,
+      as "…, on arm64" or "…, on x86-64". The v0.10.0 notes showed two charts of HTTP transcoding
+      with the same title, one of each architecture. Only the line of the run named the machine.
+      `tools/chart_machine.py` takes the architecture from the first machine line of the chart's
+      log, which names it as `uname -m` does. `tools/fullstack/machine.py` adds it at the end of
+      its line. So each chart's machine, which `tools/chart_change.py` compares with the previous
+      tag's, stays the same. Set aside: the CPU's model in the title, which is long and does not
+      name the architecture; and a heading over each chart in the release notes alone, which the
+      README and `docs/benchmarks.md` do not show.
     - Vector and Rotel run as they ship, with Nagle's algorithm on. Each passes its accepted
       sockets to tonic itself, and neither sets TCP_NODELAY, so their p99 stays near 40 ms, Linux's
       delayed ACK, from a low rate. colibri and Go set TCP_NODELAY. Beaten on 2026-11-17: a
