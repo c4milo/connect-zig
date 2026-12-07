@@ -51,22 +51,28 @@ printed = 0.05
 spread = (0.9, 1.0, 1.1)
 
 
+def round_peaks(round_number, share, idle):
+    """The peaks of one round: connect-zig's at `share` of its peaks. Each peak of `idle`, a set of
+    a server and a call, ran its core 60% of each second."""
+    lines = []
+    for server, rates in peaks.items():
+        scale = share if server == "connect-zig" else 1
+        for call, rate in zip(transcoding_chart.calls, rates, strict=True):
+            if rate is None:
+                continue
+            cpu = 600 if (server, call) in idle else 1000
+            lines.append(
+                transcoding_bench_report_test.peak_line(round_number, server, call, round(rate * scale), cpu=cpu)
+            )
+    return lines
+
+
 def results_text(rounds=3, shares=None, idle=()):
     """The results of `rounds` rounds, as tools/transcoding_bench_check.sh writes them: each round with
-    the same peaks, or connect-zig's at `shares` of them. Each peak of `idle`, a set of a server and
-    a call, ran its core 60% of each second."""
+    the same peaks, or connect-zig's at `shares` of them, and a core 60% busy at each peak of `idle`."""
     lines = []
     for round_number in range(1, rounds + 1):
-        for server, rates in peaks.items():
-            share = shares[round_number - 1] if shares and server == "connect-zig" else 1
-            for call, rate in zip(transcoding_chart.calls, rates, strict=True):
-                if rate is not None:
-                    cpu = 600 if (server, call) in idle else 1000
-                    lines.append(
-                        transcoding_bench_report_test.peak_line(
-                            round_number, server, call, round(rate * share), cpu=cpu
-                        )
-                    )
+        lines += round_peaks(round_number, shares[round_number - 1] if shares else 1, idle)
         lines += [transcoding_bench_report_test.step_line(round_number, *step) for step in steps]
     return "".join(lines) + f"skip envoy list {reason}\n"
 

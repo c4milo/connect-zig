@@ -3399,6 +3399,10 @@ ran on Linux x86-64 with Zig 0.16.0.
     they are the same; the label's old range; the old rule, by the report's test and by the
     chart's test; and no line in the report that says why a rate held can pass the peak.
   - The probe's branch was deleted after its run. CI keeps the run's logs.
+  - One finding. CI's `complexity` check failed on 10486b4: complexipy scored `results_text` of
+    `transcoding_chart_test.py` at 19, over the limit of 15, after the test took a core 60%
+    busy. The step's checks above left out `tools/complexity_check.sh`. A round's peaks are now
+    a function of their own, and the check passes.
 
 ### Work not done yet
 
