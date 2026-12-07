@@ -219,9 +219,9 @@ def legend_rows(report, left, right):
 # The chart's style sheet: its colors in light and dark, and its fonts.
 style = (
     """<style>
-svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --vanguard:#eb6834; --gateway:#c79a2c; --aspnet:#3a9b6c; --envoy:#8a63d2; --rust:#e24d8b; }
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --vanguard:#eb6834; --gateway:#e2af27; --aspnet:#3a9b6c; --envoy:#8a63d2; --rust:#e24d8b; }
 @media (prefers-color-scheme: dark) {
-  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --vanguard:#d95926; --gateway:#d6aa3e; --aspnet:#4caf7d; --envoy:#9b7be0; --rust:#e24d8b; }
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --vanguard:#d95926; --gateway:#c1980e; --aspnet:#4caf7d; --envoy:#9b7be0; --rust:#e24d8b; }
 }
 text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
 .title { font-size: 17px; font-weight: 600; }

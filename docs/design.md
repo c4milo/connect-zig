@@ -3515,6 +3515,20 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Mutations, 7, each `CAUGHT`: tenths for each ratio; hundredths under 1 alone; hundredths at
     2 too; a range in tenths first, as step 57 had it; a range in the places of its high end; one
     number in tenths; and the label's ratio in tenths.
+- **Step 61, the gold of the charts passes the palette's validator** (decision 44). The checks
+  ran on macOS arm64.
+  - The new gold is `#e2af27` in light mode and `#c1980e` in dark mode, in
+    `tools/transcoding_chart.py` and `tools/validate_chart.py`.
+  - The validator passed each chart's colors in each mode. In light mode, gold beside orange
+    measures ΔE 10.8 for a deutan reader, and 16.8 for full color vision.
+  - In dark mode, gold beside orange measures ΔE 7.4 for a deutan reader, a WARN: in the band of
+    6 to 8, the validator requires a second encoding. Each bar has its value as a label, and the
+    legend names each color. No gold in the dark band reached 8 beside orange and 15 beside green.
+  - In light mode, the gold's contrast on the surface is 1.97, a WARN, as the old gold's 2.53
+    was. The value labels give the relief that the validator asks for.
+  - The step drew step 59's transcoding charts and v0.11.0's validation charts again, in each
+    mode. No text of a chart passed its edge or crossed another.
+  - The step adds no check, so it has no mutation.
 
 ### Work not done yet
 
