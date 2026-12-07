@@ -1,10 +1,11 @@
 #!/bin/sh
-# The transcoding benchmark (design §8 step 52, decision 58): five HTTP transcoders, each on one
+# The transcoding benchmark (design §8 step 52, decision 58): six HTTP transcoders, each on one
 # core, over HTTP/1.1 in cleartext. connect-zig's routes on colibri.Server
 # (tools/transcoding_bench/zig); vanguard-go on connect-go, and grpc-gateway with its handlers in
 # the same process (tools/transcoding_bench/go); ASP.NET Core's gRPC JSON transcoding on Kestrel
-# (tools/transcoding_bench/aspnet); and Envoy's grpc_json_transcoder, whose upstream is the Go
-# program's connect-go server on cores of its own. Each holds the books of examples/transcoding,
+# (tools/transcoding_bench/aspnet); Envoy's grpc_json_transcoder, whose upstream is the Go
+# program's connect-go server on cores of its own; and rest_over_grpc over a tonic service, on
+# hyper (tools/transcoding_bench/rust, step 59). Each holds the books of examples/transcoding,
 # with the same rules, and answers the three calls of
 # tools/transcoding_bench/transcoding_bench_calls.py.
 #
@@ -30,11 +31,12 @@
 # runs, to try the check.
 #
 # It runs on Linux, where /proc gives a process's CPU time and peak memory. It needs h2load
-# (nghttp2-client), buf, go, python3 and curl; H2LOAD and BUF name the first two. It downloads
-# Envoy and oha, each pinned by SHA-256, and the .NET SDK, pinned by the SHA-512 that Microsoft
-# states, into a cache, unless ENVOY, OHA and DOTNET name them. It builds connect-zig's server
-# with -Drelease, the Go program, and the ASP.NET Core program, each unless TRANSCODING_BENCH_ZIG,
-# TRANSCODING_BENCH_GO and TRANSCODING_BENCH_ASPNET name a build.
+# (nghttp2-client), buf, go, cargo, python3 and curl; H2LOAD and BUF name the first two. It
+# downloads Envoy and oha, each pinned by SHA-256, and the .NET SDK, pinned by the SHA-512 that
+# Microsoft states, into a cache, unless ENVOY, OHA and DOTNET name them. It builds connect-zig's
+# server with -Drelease, the Go program, the ASP.NET Core program and the Rust program, each
+# unless TRANSCODING_BENCH_ZIG, TRANSCODING_BENCH_GO, TRANSCODING_BENCH_ASPNET and
+# TRANSCODING_BENCH_RUST name a build.
 set -eu
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
@@ -63,7 +65,7 @@ case "$(uname -m)" in
 esac
 h2load="${H2LOAD:-h2load}"
 buf="${BUF:-buf}"
-servers="connect-zig vanguard-go grpc-gateway aspnet envoy"
+servers="connect-zig vanguard-go grpc-gateway aspnet envoy rest_over_grpc"
 # 64 connections, each with one call in flight, as HTTP/1.1 allows.
 connections=64
 rounds=3 settle_seconds=15 warm_seconds=5 peak_seconds=10 step_seconds=5
@@ -79,6 +81,7 @@ gateway_port=18183
 aspnet_port=18184
 envoy_port=18185
 upstream_port=18186
+rust_port=18187
 # The server and the load on separate physical cores, as tools/fullstack/placement.py places
 # them, and Envoy's upstream on the CPUs left
 # (tools/transcoding_bench/transcoding_bench_placement.py).
@@ -162,6 +165,20 @@ if [ -z "${aspnet_dll}" ]; then
         -c Release -o "${bin}" -p:RestoreLockedMode=true -p:UseSharedCompilation=false \
         -nodeReuse:false --nologo -v quiet >&2
     aspnet_dll="${bin}/TranscodingBench.dll"
+fi
+# The Rust program in release, with the crates its Cargo.lock pins, built for this machine's CPU
+# as the Go program is. Its build reads the schema's descriptors, Google's annotations among them.
+rust_server="${TRANSCODING_BENCH_RUST:-}"
+if [ -z "${rust_server}" ]; then
+    target="${cache}/transcoding-bench-rust-target-$(host_features)"
+    mkdir -p "${target}"
+    # The descriptors move only when the schema does, so Cargo builds the crate again only then.
+    "${buf}" build examples/transcoding/proto --as-file-descriptor-set -o "${target}/library.new.binpb"
+    cmp -s "${target}/library.new.binpb" "${target}/library.binpb" ||
+        mv "${target}/library.new.binpb" "${target}/library.binpb"
+    RUSTFLAGS="${rust_native}" LIBRARY_DESCRIPTORS="${target}/library.binpb" CARGO_TARGET_DIR="${target}" \
+        cargo build --quiet --locked --release --manifest-path tools/transcoding_bench/rust/Cargo.toml >&2
+    rust_server="${target}/release/transcoding-bench-rust"
 fi
 zig_server="${TRANSCODING_BENCH_ZIG:-}"
 if [ -z "${zig_server}" ]; then
@@ -348,7 +365,11 @@ commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 go_module() { awk -v name="$1" '$1 == name { print $2 }' tools/transcoding_bench/go/go.mod; }
 go_text="$(cd tools/transcoding_bench/go && go version | cut -d' ' -f3)"
 aspnet_text="$(awk -F'"' '/Microsoft.AspNetCore.Grpc.JsonTranscoding/ { print $4 }' tools/transcoding_bench/aspnet/TranscodingBench.csproj)"
-versions="connect-zig ${commit}; vanguard-go $(go_module connectrpc.com/vanguard) on connect-go $(go_module connectrpc.com/connect/v2) and grpc-gateway $(go_module github.com/grpc-ecosystem/grpc-gateway/v2), with ${go_text}; ASP.NET Core's transcoding ${aspnet_text} on .NET SDK ${dotnet_version}; Envoy ${envoy_version}"
+# A crate's version in the Rust program's Cargo.lock.
+rust_crate() { awk -v name="name = \"$1\"" '$0 == name { getline; gsub(/"/, "", $3); print $3 }' tools/transcoding_bench/rust/Cargo.lock; }
+rust_text="rest_over_grpc $(rust_crate rest_over_grpc) on tonic $(rust_crate tonic) and hyper $(rust_crate hyper), with $(rustc --version | cut -d' ' -f1-2)"
+[ -n "${TRANSCODING_BENCH_RUST:-}" ] || rust_text="${rust_text}, built with LTO and target-cpu=native"
+versions="connect-zig ${commit}; vanguard-go $(go_module connectrpc.com/vanguard) on connect-go $(go_module connectrpc.com/connect/v2) and grpc-gateway $(go_module github.com/grpc-ecosystem/grpc-gateway/v2), with ${go_text}; ASP.NET Core's transcoding ${aspnet_text} on .NET SDK ${dotnet_version}; Envoy ${envoy_version}; ${rust_text}"
 python3 tools/transcoding_bench/transcoding_bench_report.py report "${work}/results" "$(getconf CLK_TCK)" \
     "$("${h2load}" --version | head -1)" "oha ${oha_version}" "${versions}" "${placement}" \
     "${rounds}" "${connections}" "${peak_seconds}" "${step_seconds}"

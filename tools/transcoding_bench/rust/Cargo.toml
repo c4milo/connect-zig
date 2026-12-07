@@ -1,0 +1,32 @@
+[package]
+name = "transcoding-bench-rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The transcoding benchmark's server in Rust (tools/transcoding_bench_check.sh, decision 58):
+# rest_over_grpc, of Microsoft's Oxidizer project, writes the routes of the schema's
+# `google.api.http` rules at build time, over a tonic service, with proto3 JSON through pbjson.
+# hyper serves them over HTTP/1.1.
+[dependencies]
+hyper = { version = "1.10.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.20", features = ["service", "tokio"] }
+pbjson = "0.9.0"
+prost = "0.14.4"
+rest_over_grpc = { version = "0.3.2", features = ["tower"] }
+serde = "1.0.228"
+tokio = { version = "1.53.3", features = ["net", "rt"] }
+tonic = { version = "0.14.2", default-features = false, features = ["codegen"] }
+tonic-prost = "0.14.2"
+
+[build-dependencies]
+pbjson-build = "0.9.0"
+prost = "0.14.4"
+prost-types = "0.14.4"
+rest_over_grpc = { version = "0.3.2", default-features = false, features = ["build"] }
+tonic-prost-build = { version = "0.14.2", default-features = false }
+
+# As tools/fullstack/connect-rust builds, with the host's CPU from RUSTFLAGS.
+[profile.release]
+codegen-units = 1
+lto = "fat"

@@ -41,6 +41,7 @@ servers = [
     ("grpc-gateway", "--gateway", r"grpc-gateway (v[0-9.]+)"),
     ("aspnet", "--aspnet", r"transcoding ([0-9.]+)"),
     ("envoy", "--envoy", r"Envoy ([0-9.]+[0-9])"),
+    ("rest_over_grpc", "--rust", r"rest_over_grpc ([0-9.]+[0-9])"),
 ]
 names = {"aspnet": "ASP.NET Core", "envoy": "Envoy"}
 # The heading of the report's list of results that break a rule of the method.
@@ -53,6 +54,11 @@ label_gap = 5
 dot_r = 2.5
 # The calls a second between two ticks of the axis.
 tick_step = 50_000
+# A legend entry: the swatch and the room before its text, the width of a character of its text,
+# and the room after it. A row of entries wraps before it passes the chart's right edge.
+legend_swatch, legend_char, legend_space = 18, 7, 20
+# The height of a row of the legend.
+legend_row_h = 20
 
 
 def number(text):
@@ -185,12 +191,27 @@ def legend_name(report, server):
     return f"{name} {version}" if version else name
 
 
+def legend_rows(report, left, right):
+    """The legend's entries in rows that end before `right`: each entry's color, its name, and the
+    x where its swatch starts."""
+    rows, x = [[]], left
+    for server, fill, _ in servers:
+        name = legend_name(report, server)
+        room = legend_swatch + legend_char * len(name)
+        if rows[-1] and x + room > right:
+            rows.append([])
+            x = left
+        rows[-1].append((fill, name, x))
+        x += room + legend_space
+    return rows
+
+
 # The chart's style sheet: its colors in light and dark, and its fonts.
 style = (
     """<style>
-svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --vanguard:#eb6834; --gateway:#c79a2c; --aspnet:#3a9b6c; --envoy:#8a63d2; }
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --vanguard:#eb6834; --gateway:#c79a2c; --aspnet:#3a9b6c; --envoy:#8a63d2; --rust:#e24d8b; }
 @media (prefers-color-scheme: dark) {
-  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --vanguard:#d95926; --gateway:#d6aa3e; --aspnet:#4caf7d; --envoy:#9b7be0; }
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --vanguard:#d95926; --gateway:#d6aa3e; --aspnet:#4caf7d; --envoy:#9b7be0; --rust:#e24d8b; }
 }
 text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
 .title { font-size: 17px; font-weight: 600; }
@@ -220,10 +241,11 @@ class Layout:
     def __init__(self, report, change, lines):
         """`lines` counts the lines under the title."""
         self.legend_y = 40 + 18 * lines + chart_version.line_h
-        # The legend's second row explains the tick of the rate held, and its third the dots of the
-        # rounds, when there is more than one.
+        self.legend_rows = legend_rows(report, self.pad_l, self.width - self.pad_l)
+        # Under the servers' rows, a row explains the tick of the rate held, and another the dots
+        # of the rounds, when there is more than one.
         self.dots = (report.rounds or 1) > 1
-        self.top = self.legend_y + 52 + (20 if self.dots else 0)
+        self.top = self.legend_y + 32 + legend_row_h * (len(self.legend_rows) + (1 if self.dots else 0))
         self.group_h = len(servers) * self.bar_h + (len(servers) - 1) * self.bar_gap
         self.row_h = self.group_h + self.group_gap
         self.bottom = self.top + self.row_h * len(calls) - self.group_gap
@@ -282,26 +304,25 @@ def headings(report, run, commit, version, architecture=None):
         lines.append(f"{flag_mark} marks a result that breaks a rule of the method: the report says which, and why.")
     where = f", {report.machine}" if report.machine else ""
     lines.append(
-        f"One local run ran all five{where}." if run == "local" else f"One CI job ran all five: run {run}{where}."
+        f"One local run ran all six{where}." if run == "local" else f"One CI job ran all six: run {run}{where}."
     )
     return title, lines
 
 
-def draw_legend(a, report, layout):
-    x = layout.pad_l
-    for server, fill, _ in servers:
-        name = legend_name(report, server)
-        a(f'<rect x="{x}" y="{layout.legend_y - 10}" width="12" height="12" rx="2" fill="var({fill})"/>')
-        a(f'<text class="legend" x="{x + 18}" y="{layout.legend_y}">{name}</text>')
-        x += 18 + 7 * len(name) + 20
-    y = layout.legend_y + 20
+def draw_legend(a, layout):
+    for row, entries in enumerate(layout.legend_rows):
+        y = layout.legend_y + legend_row_h * row
+        for fill, name, x in entries:
+            a(f'<rect x="{x}" y="{y - 10}" width="12" height="12" rx="2" fill="var({fill})"/>')
+            a(f'<text class="legend" x="{x + legend_swatch}" y="{y}">{name}</text>')
+    y = layout.legend_y + legend_row_h * len(layout.legend_rows)
     a(f'<line class="held" x1="{layout.pad_l + 6}" y1="{y - 11}" x2="{layout.pad_l + 6}" y2="{y + 3}"/>')
     a(
         f'<text class="legend" x="{layout.pad_l + 18}" y="{y}">The highest rate held with p99 at 100 ms or less, '
         "as oha climbed at shares of the peak; an arrow marks a floor</text>"
     )
     if layout.dots:
-        y += 20
+        y += legend_row_h
         a(f'<circle class="round" cx="{layout.pad_l + 6}" cy="{y - 4}" r="{dot_r}"/>')
         a(f'<text class="legend" x="{layout.pad_l + 18}" y="{y}">The peak of one round</text>')
 
@@ -393,7 +414,7 @@ def draw(report, run, commit, version, change=None, architecture=None):
     )
     body = []
     a = body.append
-    draw_legend(a, report, layout)
+    draw_legend(a, layout)
     draw_axis(a, layout)
     for row, call in enumerate(calls):
         y = layout.top + row * layout.row_h
@@ -409,7 +430,7 @@ def draw(report, run, commit, version, change=None, architecture=None):
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {layout.width} {height}" '
             f'width="{layout.width}" height="{height}" role="img" aria-labelledby="t d">'
         ),
-        '<title id="t">The peak of five HTTP transcoders, each on one core, in calls a second</title>',
+        '<title id="t">The peak of six HTTP transcoders, each on one core, in calls a second</title>',
         (
             f'<desc id="d">{title}. Each bar is a peak in calls a second, and its tick the highest rate held '
             f"with p99 at 100 ms or less. {describe}.</desc>"

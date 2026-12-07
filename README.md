@@ -273,10 +273,10 @@ the same requests, and Google's generated REST client calls the routes
 ([tools/transcoding_showcase](tools/transcoding_showcase)).
 [docs/transcoding.md](docs/transcoding.md) lists each form that a rule can take, with its tests.
 
-A benchmark loads the routes beside four other transcoders, each on one core, over HTTP/1.1 in
+A benchmark loads the routes beside five other transcoders, each on one core, over HTTP/1.1 in
 cleartext ([docs/benchmarks.md](docs/benchmarks.md#http-transcoding)):
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, Envoy, and rest_over_grpc, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
 
 ## Encode and decode messages
 

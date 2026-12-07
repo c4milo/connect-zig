@@ -155,10 +155,10 @@ machines.
 
 ## HTTP transcoding
 
-The transcoding example's library on five transcoders, each on one core, over HTTP/1.1 in cleartext
+The transcoding example's library on six transcoders, each on one core, over HTTP/1.1 in cleartext
 (decision 58).
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, Envoy, and rest_over_grpc, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/transcoding-vs-others-arm64.svg)
 
 `tools/transcoding_bench_check.sh` serves `examples/transcoding`'s library on each server, with the
 same rules and the same five books:
@@ -170,6 +170,7 @@ same rules and the same five books:
 | [grpc-gateway](https://github.com/grpc-ecosystem/grpc-gateway) v2.34.0 | Go | Go code that its plugin writes from each rule, which calls the handlers in the same process |
 | [ASP.NET Core](https://learn.microsoft.com/aspnet/core/grpc/json-transcoding)'s gRPC JSON transcoding 11.0.0 | C# | Kestrel's endpoints, made from the rules when the program starts |
 | [Envoy](https://www.envoyproxy.io)'s `grpc_json_transcoder` v1.40.2 | C++ | A proxy's filter that reads a descriptor set, in front of a gRPC server |
+| [rest_over_grpc](https://github.com/microsoft/oxidizer/tree/main/crates/rest_over_grpc) 0.3.2 | Rust | Routes that its build script writes from each rule, which call a tonic service in the same process, on hyper |
 
 - The calls: a GET whose path fills a variable of several segments, and a GET whose query fills
   two fields, with a `response_body`. Then a POST whose body is one field, and whose query fills
@@ -198,3 +199,5 @@ same rules and the same five books:
   one P (`GOMAXPROCS=1`). With six, the upstream's goroutines woke each other on other CPUs, and
   Envoy's core waited for them. Its transcoder takes a `response_body` only for a field of type
   `google.api.HttpBody`, so Envoy serves no list call.
+- rest_over_grpc runs on one thread, tokio's current-thread runtime. hyper serves each connection
+  with TCP_NODELAY, as Go's `net/http` and Kestrel do by default. pbjson writes the JSON.

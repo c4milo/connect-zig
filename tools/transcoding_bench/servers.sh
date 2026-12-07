@@ -72,6 +72,7 @@ port_of() {
         grpc-gateway) echo "${gateway_port}" ;;
         aspnet) echo "${aspnet_port}" ;;
         envoy) echo "${envoy_port}" ;;
+        rest_over_grpc) echo "${rust_port}" ;;
     esac
 }
 
@@ -115,6 +116,10 @@ start() {
             }
             ${server_pin} "${envoy}" -c "${work}/envoy.yaml" --concurrency 1 --log-level warn \
                 --disable-hot-restart --use-dynamic-base-id >"${log}" 2>&1 &
+            ;;
+        rest_over_grpc)
+            # One thread by construction: tokio's current-thread runtime.
+            ${server_pin} "${rust_server}" "${rust_port}" >"${log}" 2>&1 &
             ;;
     esac
     server_pid=$!

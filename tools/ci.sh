@@ -218,7 +218,7 @@ check() {
         # gapic-showcase's compliance suite, with Google's generated Go REST client against
         # the Compliance service on connect-zig (decision 57).
         transcoding-showcase) tools/transcoding_showcase_check.sh ;;
-        # The transcoding example's library on connect-zig and on four other transcoders, each on
+        # The transcoding example's library on connect-zig and on five other transcoders, each on
         # one core, over HTTP/1.1 in cleartext (decision 58). The times report and never gate; every
         # server must answer each call with the same JSON.
         transcoding-bench) transcoding="$(tools/transcoding_bench_check.sh)" && transcoding_status=0 || transcoding_status=$?

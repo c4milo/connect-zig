@@ -106,7 +106,7 @@ tools/interop_languages_check.sh  # Go, TypeScript, Python and Rust clients agai
 tools/interop_servers_check.sh    # the client against Go, TypeScript, Python and Rust servers
 tools/perf_check.sh       # instructions of each benchmark operation against the baseline
 tools/bench_check.sh      # the benchmark beside Go's and Rust's
-tools/transcoding_bench_check.sh # the transcoded routes beside four other transcoders, one core each, on Linux
+tools/transcoding_bench_check.sh # the transcoded routes beside five other transcoders, one core each, on Linux
 tools/scripts_check.sh    # ruff and ShellCheck over the Python and shell scripts, then their tests
 tools/scripts_test.sh     # the unit tests of the Python and shell scripts alone
 tools/complexity_check.sh # cognitive complexity 15 over the Python, Go, Rust and JavaScript

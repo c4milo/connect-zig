@@ -1,6 +1,6 @@
 //! connect-zig's server of the transcoding benchmark (decision 58; design §8 step 52): the library
 //! of `library.zig` on `colibri.Server`, h11 and h2 in cleartext on a TCP socket, with no TLS and
-//! no h3. `tools/transcoding_bench_check.sh` loads it beside four other transcoders. Run it with
+//! no h3. `tools/transcoding_bench_check.sh` loads it beside five other transcoders. Run it with
 //! `zig build run-transcoding-bench-server -- [port]`. Port 0 lets the kernel choose. It prints
 //! `listening on port <port>`, and serves until it is killed.
 const std = @import("std");

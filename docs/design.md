@@ -3448,13 +3448,37 @@ ran on Linux x86-64 with Zig 0.16.0.
     a read that finds nothing; an ending with no architecture; `machine.py` with no
     architecture; for each of the 7 chart tools, a `main` that reads none and a `draw` that ends
     no title; and a transcoding `draw` that passes `headings` no architecture.
+- **Step 59, a Rust server in the transcoding benchmark** (decision 58 as amended on
+  2026-12-07). The checks ran on macOS arm64, and the benchmark on CI's runners.
+  - rustc 1.95.0 built the program on the Mac, with hyper 1.13.1, tonic 0.14.9, and prost 0.14.6.
+    clippy and rustfmt passed, and so did the probe of the three calls.
+  - The tests of `tools/transcoding_chart.py`, `transcoding_bench_report.py`, and
+    `transcoding_bench_order.sh` passed. Of the 305 tests of `tools/scripts_test.sh`, 302 passed,
+    and it skipped 2. `fuzz_check_test.py` fails on this Mac with no change, as in step 56.
+  - `zig build lint`, `tools/complexity_check.sh`, `tools/doc_snippets.py`, and the lint of
+    `tools/scripts_check.sh` passed.
+  - The probe, `probe/rust-transcoder` at 091b5f1, ran the benchmark alone in CI run
+    47901382919, with rustc 1.100.1. arm64 drew a Neoverse-N2, and x86-64 a Xeon 6975P-C. Each
+    server answered each call with the same JSON, and no result broke a rule of the method.
+  - rest_over_grpc was the next fastest server in each call. connect-zig's peak was 1.15 to
+    1.16 times its peak on arm64, and 1.09 to 1.12 times on x86-64. Its CPU a call was 10% to
+    16% more than connect-zig's. At its peak it used 4.0 to 5.4 MiB, and connect-zig 10.5 to
+    11.3 MiB.
+  - The x86-64 job took 95 minutes, and the arm64 job 97, of the 120 that the workflow allows.
+  - One finding. The arm64 chart labels get "1.1× rest_over_grpc (1.1 to 1.2)" for ratios of
+    1.13 to 1.16, and its title says "1.1 to 1.2 times" for medians of 1.15 to 1.16. The two
+    ends round to different tenths, so step 57's rule gives tenths.
+  - Mutations of the chart, 9, each `CAUGHT`: a legend that never wraps; a new row at the last
+    x; a wrap with no row; bars under one row of names; each row at the first row's y; the held
+    line under one row; no sixth server; its version read with a v; and "five" in the run's line.
+  - Mutations of the Rust program, under the probe: a list that ignores the genre, `CAUGHT`; a
+    create that names no shelf, `CAUGHT`; and a list that passes `page_size`, `NOT CAUGHT`. The
+    list call asks for 5 books and its filter matches 1, so no call reaches the limit. The same
+    holds for each program of the benchmark.
+  - The probe's branch was deleted after its run. CI keeps the run's logs and charts.
 
 ### Work not done yet
 
-- A Rust server in the transcoding benchmark (decision 58). rest_over_grpc 0.3.2, of
-  Microsoft's Oxidizer project, writes a tonic service's transcoded routes at build time, and its
-  JSON with pbjson. The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own.
-  tonic-rest 0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a

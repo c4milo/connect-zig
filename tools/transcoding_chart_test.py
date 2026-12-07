@@ -20,7 +20,8 @@ import transcoding_chart
 machine = "aarch64, Neoverse-N2"
 versions = (
     "connect-zig abc1234; vanguard-go v0.6.0 on connect-go v2.0.2 and grpc-gateway v2.34.0, with go1.26.8; "
-    "ASP.NET Core's transcoding 11.0.0 on .NET SDK 11.0.100; Envoy 1.40.2"
+    "ASP.NET Core's transcoding 11.0.0 on .NET SDK 11.0.100; Envoy 1.40.2; "
+    "rest_over_grpc 0.3.2 on tonic 0.14.9 and hyper 1.13.1, with rustc 1.95.0"
 )
 # Each server's peak of each call, in calls a second.
 peaks = {
@@ -29,6 +30,7 @@ peaks = {
     "grpc-gateway": (86_000, 70_000, 52_000),
     "aspnet": (43_000, 30_000, 24_000),
     "envoy": (15_000, None, 14_000),
+    "rest_over_grpc": (60_000, 50_000, 45_000),
 }
 reason = "its transcoder takes response_body only for a field of type google.api.HttpBody"
 # The steps of the climbs: connect-zig holds 250,000 a second of get, below a failure; ASP.NET
@@ -193,7 +195,7 @@ class TranscodingChartTest(unittest.TestCase):
         report = read(text)
         self.assertEqual(report.machine, "10 CPUs")
         self.assertIn(
-            "One local run ran all five, 10 CPUs.", transcoding_chart.draw(report, "local", "abc1234", "v0.9.2")
+            "One local run ran all six, 10 CPUs.", transcoding_chart.draw(report, "local", "abc1234", "v0.9.2")
         )
 
     def test_a_call_with_no_ratio_stops_the_chart(self):
@@ -235,7 +237,13 @@ class TranscodingChartTest(unittest.TestCase):
         self.assertEqual((report.machine, report.rounds), (machine, 3))
         self.assertEqual(
             report.versions,
-            {"vanguard-go": "v0.6.0", "grpc-gateway": "v2.34.0", "aspnet": "11.0.0", "envoy": "1.40.2"},
+            {
+                "vanguard-go": "v0.6.0",
+                "grpc-gateway": "v2.34.0",
+                "aspnet": "11.0.0",
+                "envoy": "1.40.2",
+                "rest_over_grpc": "0.3.2",
+            },
         )
 
     def test_reads_a_log_that_github_wrote(self):
@@ -256,6 +264,32 @@ class TranscodingChartTest(unittest.TestCase):
         self.assertIn("the median of 3 rounds", svg)
         self.assertEqual(svg.count(">not served</text>"), 1)
         self.assertEqual(chart_text.faults(svg), [])
+
+    def test_the_legend_wraps_before_the_right_edge(self):
+        report = read(report_text())
+        layout = transcoding_chart.Layout(report, transcoding_chart.chart_change.Change(None, machine), 7)
+        names = [[name for _, name, _ in row] for row in layout.legend_rows]
+        self.assertEqual(names[1], ["rest_over_grpc 0.3.2"])
+        self.assertEqual(sum(len(row) for row in names), len(transcoding_chart.servers))
+        svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
+        self.assertIn('class="legend" x="42" y="', svg.split("rest_over_grpc 0.3.2</text>")[0].rsplit("<text", 1)[1])
+        self.assertEqual(chart_text.faults(svg), [])
+
+    def test_the_plot_starts_as_far_under_two_rows_of_names_as_under_one(self):
+        report = read(report_text())
+
+        def gap():
+            svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
+            legend = max(float(y) for y in re.findall(r'class="legend" x="[0-9.]+" y="([0-9.]+)"', svg))
+            grid = r'y1="([0-9.]+)" x2="[0-9.]+" y2="[0-9.]+" stroke="var\(--grid\)"'
+            return min(float(y) for y in re.findall(grid, svg)) - legend
+
+        two_rows = gap()
+        with unittest.mock.patch.object(transcoding_chart, "servers", transcoding_chart.servers[:-1]):
+            change = transcoding_chart.chart_change.Change(None, machine)
+            self.assertEqual(len(transcoding_chart.Layout(report, change, 7).legend_rows), 1)
+            one_row = gap()
+        self.assertEqual(two_rows, one_row)
 
     def test_one_round_says_so(self):
         svg = transcoding_chart.draw(read(report_text(rounds=1)), "7", "abc1234", "v0.9.2")

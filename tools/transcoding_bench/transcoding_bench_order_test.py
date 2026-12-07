@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 root = pathlib.Path(__file__).resolve().parents[2]
-servers = "connect-zig vanguard-go grpc-gateway aspnet envoy"
+servers = "connect-zig vanguard-go grpc-gateway aspnet envoy rest_over_grpc"
 
 
 def of_round(round_number, words):
