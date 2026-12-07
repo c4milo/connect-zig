@@ -3384,8 +3384,6 @@ ran on Linux x86-64 with Zig 0.16.0.
   both machines. Step 57 looks for it, beside the Rust server above.
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
-- The transcoding chart prints each ratio with one decimal. When the two ends of a range round to
-  the same value, the label reads "(1.6 to 1.6)", as v0.10.0's chart of x86-64 does.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and

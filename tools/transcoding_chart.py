@@ -159,12 +159,22 @@ def times_next(report, call):
     return report.next[call]["ratio"]
 
 
+def range_text(low, high):
+    """A range of ratios in tenths, or in hundredths when its two ends round to the same tenth, since
+    "1.6 to 1.6" says nothing. One number when the two ends are the same in hundredths too."""
+    for places in (1, 2):
+        ends = f"{low:.{places}f}", f"{high:.{places}f}"
+        if ends[0] != ends[1]:
+            return f"{ends[0]} to {ends[1]}"
+    return f"{low:.1f}"
+
+
 def ratio_label(report, call):
     """connect-zig's ratio of a call, the server it counts over, and the range of the rounds."""
     found = report.next[call]
     text = f"{found['ratio']:.1f}× {names.get(found['name'], found['name'])}"
     if found["low"] != found["high"]:
-        text += f" ({found['low']:.1f} to {found['high']:.1f})"
+        text += f" ({range_text(found['low'], found['high'])})"
     return text
 
 
@@ -247,7 +257,7 @@ def bar(x, y, width, height, fill):
 def headings(report, run, commit, version):
     """The title, then the lines under it."""
     ratios = [times_next(report, call) for call in calls]
-    title = f"connect-zig serves {min(ratios):.1f} to {max(ratios):.1f} times the transcoded calls of the next fastest transcoder"
+    title = f"connect-zig serves {range_text(min(ratios), max(ratios))} times the transcoded calls of the next fastest transcoder"
     many = (report.rounds or 1) > 1
     rounds = f"the median of {report.rounds} rounds, with a dot for each" if many else "one round"
     lines = [

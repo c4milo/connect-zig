@@ -139,6 +139,23 @@ class TranscodingChartTest(unittest.TestCase):
         self.assertIn(">280,000, 3.1× vanguard-go (2.8 to 3.4)<", svg)
         self.assertIn(">286,000, 4.1× grpc-gateway (3.7 to 4.5)<", svg)
 
+    def test_a_range_whose_ends_round_to_the_same_tenth_gives_hundredths(self):
+        svg = transcoding_chart.draw(read(report_text(shares=(0.99, 1.0, 1.01))), "7", "abc1234", "v0.9.2")
+        # 277,200 and 282,800 over vanguard-go's 90,000: 3.08 and 3.14, which both round to 3.1.
+        self.assertIn(">280,000, 3.1× vanguard-go (3.08 to 3.14)<", svg)
+        # 4.04 and 4.13 over grpc-gateway's 70,000 round to two tenths, and stay in tenths.
+        self.assertIn(">286,000, 4.1× grpc-gateway (4.0 to 4.1)<", svg)
+        self.assertEqual(transcoding_chart.range_text(1.58, 1.62), "1.58 to 1.62")
+        self.assertEqual(transcoding_chart.range_text(2.8, 3.4), "2.8 to 3.4")
+        self.assertEqual(transcoding_chart.range_text(1.6, 1.6), "1.6")
+
+    def test_the_title_gives_hundredths_when_its_ends_round_to_the_same_tenth(self):
+        report = read(report_text())
+        for call, ratio in zip(transcoding_chart.calls, (1.58, 1.62, 1.6), strict=True):
+            report.next[call]["ratio"] = ratio
+        svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
+        self.assertIn("connect-zig serves 1.58 to 1.62 times the transcoded calls", svg)
+
     def test_a_floor_of_the_rate_held_has_an_arrow(self):
         report = read(report_text())
         self.assertEqual(report.floors, {("aspnet", "list")})
