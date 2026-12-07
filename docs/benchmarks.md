@@ -185,10 +185,13 @@ same rules and the same five books:
   over the fastest other server of each round, with their range. The chart marks with † a result
   that the report flags.
 - The report flags a result that breaks a rule of the method: a peak whose core ran less than
-  90% of each second, a peak whose two halves differ by more than 10%, and a rate held above 1.05
-  times its peak.
+  90% of each second, and a peak whose two halves differ by more than 10%.
 - The climb: oha sends each call at shares of the peak, 5 s a step, with its latency correction,
   until p99 passes 100 ms. The run's summary gives the highest rate that each server holds.
+- A rate held can pass the peak. oha paces its calls with tokio's timer, whose resolution is
+  1 ms, so its calls arrive in a burst each millisecond. A burst costs a server less CPU a call
+  than h2load's closed loop: up to 22% less on arm64, and up to 7% less on x86-64. In a run on
+  arm64, vanguard-go held 1.27 times its peak of get (design §8 step 57).
 - Each handler does almost no work. CreateBook answers the book that it names, and does not keep
   it. So a call costs the HTTP server, the router, and the transcoder.
 - Envoy runs on one core, and sends each call over gRPC to connect-go on cores of its own, with

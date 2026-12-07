@@ -17,13 +17,13 @@ def peak(round_number=1, cpu=1000, halves=(500, 500)):
     return {"round": round_number, "ticks": cpu, "halves": halves}
 
 
-def flags(peaks, held_rate=None, median_rate=1000):
-    return transcoding_bench_method.flags(peaks, held_rate, median_rate, ticks, seconds)
+def flags(peaks):
+    return transcoding_bench_method.flags(peaks, ticks, seconds)
 
 
 class MethodTest(unittest.TestCase):
     def test_a_steady_peak_on_a_busy_core_breaks_no_rule(self):
-        self.assertEqual(flags([peak(cpu=900, halves=(500, 450))], held_rate=1050), [])
+        self.assertEqual(flags([peak(cpu=900, halves=(500, 450))]), [])
 
     def test_a_core_less_than_90_percent_busy_is_flagged(self):
         self.assertEqual(
@@ -39,12 +39,6 @@ class MethodTest(unittest.TestCase):
         # 55 of 555 is 9.9%, and 60 of 560 is 10.7%.
         self.assertEqual(flags([peak(halves=(500, 555))]), [])
         self.assertEqual(len(flags([peak(halves=(500, 560))])), 1)
-
-    def test_a_rate_held_above_its_peak_is_flagged(self):
-        self.assertEqual(
-            flags([peak()], held_rate=1100),
-            ["it held 1,100 a second, above its peak of 1,000, so the peak missed its fastest state"],
-        )
 
     def test_results_with_no_halves_check_the_core_alone(self):
         self.assertIsNone(transcoding_bench_method.change(peak(halves=None)))

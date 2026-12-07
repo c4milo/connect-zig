@@ -3376,14 +3376,36 @@ ran on Linux x86-64 with Zig 0.16.0.
     options-check` refused it in 3 cases. Each message now gives the format with its article,
     "an http call". The step adds no check, so it has no mutation.
 
+- **Step 57, a rate held above the h2load peak, and the chart's ranges** (decision 58 as amended
+  on 2026-12-07). The checks ran on macOS arm64.
+  - The probe, `probe/held-above-peak` at ff30b06, ran the transcoding benchmark alone in CI run
+    47816776106. arm64 drew a Neoverse-N2, and x86-64 an EPYC 7763. Its report flagged a rate
+    held above 1.05 times the peak 10 times on arm64, and once on x86-64.
+  - oha in a closed loop reached h2load's peak within 6% in each result. After each climb, h2load
+    reached the peak again within 5%, in the same process. So the tool and a drift are not the
+    cause.
+  - At the step with the most calls a second, the server's core ran 97% to 99% of each second,
+    and a call cost less CPU. On arm64, vanguard-go's get took 20.7 µs a call, and 26.7 µs at its
+    peak. User, system and softirq time each fell. On x86-64, a call cost at most 7% less. At the
+    steps, the load's CPUs took more IPIs a call, as clients that sleep between bursts do.
+  - oha 1.17.0 paces each call with `tokio::time::sleep_until`, and tokio's timer has a resolution
+    of 1 ms. So its calls arrive in a burst each millisecond.
+  - Before the probe, an arm64 VM of the Mac, under OrbStack, showed no gap for connect-zig and
+    vanguard-go. Under each tool, a call took the same CPU time and the same IPIs there.
+  - The tests of `tools/transcoding_chart.py`, `transcoding_bench_method.py`, and
+    `transcoding_bench_report.py` passed. Of the 291 tests of `tools/scripts_test.sh`, 287
+    passed, and it skipped 2. The other two fail on this Mac with no change, as in step 56.
+  - Mutations, 7, each `CAUGHT`: a range in tenths alone; the title's old range; two ends where
+    they are the same; the label's old range; the old rule, by the report's test and by the
+    chart's test; and no line in the report that says why a rate held can pass the peak.
+  - The probe's branch was deleted after its run. CI keeps the run's logs.
+
 ### Work not done yet
 
 - A Rust server in the transcoding benchmark (decision 58). rest_over_grpc 0.3.2, of
   Microsoft's Oxidizer project, writes a tonic service's transcoded routes at build time, and its
   JSON with pbjson. The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own.
   tonic-rest 0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
-- The cause of step 54's flags in CI: each server held a rate above its peak with h2load, on
-  both machines. Step 57 looks for it, beside the Rust server above.
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a

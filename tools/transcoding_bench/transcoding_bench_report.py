@@ -230,7 +230,7 @@ def ratios(peaks, servers, calls, skipped):
     return lines
 
 
-def flag_lines(peaks, steps, calls, skipped, numbers):
+def flag_lines(peaks, calls, skipped, numbers):
     """Each result that breaks a rule of the method, a line each, or a line that says none does.
     `numbers` holds the CPU ticks a second and the seconds of a peak's round."""
     ticks, seconds = numbers
@@ -239,10 +239,7 @@ def flag_lines(peaks, steps, calls, skipped, numbers):
         for server in servers_of(peaks):
             if (server, call) in skipped or not of(peaks, server, call):
                 continue
-            summary = held_summary(of(steps, server, call))
-            held_rate = summary["best"]["per_second"] if summary else None
-            median_rate = median_peak(of(peaks, server, call))["rate"]
-            for text in transcoding_bench_method.flags(of(peaks, server, call), held_rate, median_rate, ticks, seconds):
+            for text in transcoding_bench_method.flags(of(peaks, server, call), ticks, seconds):
                 lines.append(f"- {server} {call}: {text}.")
     return lines or ["No result breaks a rule of the method."]
 
@@ -261,6 +258,10 @@ def report(path, ticks, arguments):
             f"- Peak: {h2load}, {connections} connections, {peak_seconds} s a round. Climb: {oha}, "
             f"{connections} connections with its latency correction, {step_seconds} s a step; a step "
             "fails past p99 100 ms."
+        ),
+        (
+            "- A rate held can pass the peak: oha sends its calls in a burst each millisecond, and a "
+            "burst costs a server less CPU a call than h2load's closed loop (decision 58)."
         ),
         (
             f"- Each cell gives the median of {rounds} round(s), then each round from the least when the "
@@ -288,7 +289,7 @@ def report(path, ticks, arguments):
             else:
                 lines.append(row(server, of(peaks, server, call), of(steps, server, call), ticks))
     lines += ["", "### Checks of the method", ""]
-    lines += flag_lines(peaks, steps, calls, skipped, (ticks, int(peak_seconds)))
+    lines += flag_lines(peaks, calls, skipped, (ticks, int(peak_seconds)))
     return "\n".join(lines)
 
 

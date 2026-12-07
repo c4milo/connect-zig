@@ -7,16 +7,17 @@ measure of the server alone, and the report says why under its tables.
 - The calls of the two halves of a peak's round differ by 10% or less. More, and the server was
   not in its steady state: ASP.NET Core's rate rose four times as .NET's JIT compiled its code
   again.
-- The rate a server held is 1.05 times its peak or less. More, and the peak missed the server's
-  fastest state.
+
+A rate held may pass the peak, and breaks no rule (decision 58 as amended on 2026-12-07). oha
+paces its calls with tokio's timer, whose resolution is 1 ms, so its calls arrive in a burst each
+millisecond. A burst costs a server less CPU a call than h2load's closed loop: up to 22% less on
+the arm64 runner (design §8 step 57).
 """
 
 # The least share of each second that a server's core runs at its peak.
 busy_floor = 0.9
 # The most that the calls of a round's two halves may differ, as a share of the greater half.
 steady_share = 0.1
-# The most that a rate held may pass the median peak, as a multiple of it.
-held_ceiling = 1.05
 
 
 def busy(peak, ticks, seconds):
@@ -48,15 +49,10 @@ def peak_flags(peak, ticks, seconds):
     return texts
 
 
-def flags(peaks, held_rate, median_rate, ticks, seconds):
-    """What the peaks of a server and a call, and its median rate held, break: a text for each
-    rule, in the order of the rounds."""
+def flags(peaks, ticks, seconds):
+    """What the peaks of a server and a call break: a text for each rule, in the order of the
+    rounds."""
     texts = []
     for peak in sorted(peaks, key=lambda each: each["round"]):
         texts += peak_flags(peak, ticks, seconds)
-    if held_rate is not None and median_rate and held_rate > median_rate * held_ceiling:
-        texts.append(
-            f"it held {held_rate:,.0f} a second, above its peak of {median_rate:,.0f}, "
-            "so the peak missed its fastest state"
-        )
     return texts

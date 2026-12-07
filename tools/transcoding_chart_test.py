@@ -51,27 +51,31 @@ printed = 0.05
 spread = (0.9, 1.0, 1.1)
 
 
-def results_text(rounds=3, shares=None):
+def results_text(rounds=3, shares=None, idle=()):
     """The results of `rounds` rounds, as tools/transcoding_bench_check.sh writes them: each round with
-    the same peaks, or connect-zig's at `shares` of them."""
+    the same peaks, or connect-zig's at `shares` of them. Each peak of `idle`, a set of a server and
+    a call, ran its core 60% of each second."""
     lines = []
     for round_number in range(1, rounds + 1):
         for server, rates in peaks.items():
             share = shares[round_number - 1] if shares and server == "connect-zig" else 1
             for call, rate in zip(transcoding_chart.calls, rates, strict=True):
                 if rate is not None:
+                    cpu = 600 if (server, call) in idle else 1000
                     lines.append(
-                        transcoding_bench_report_test.peak_line(round_number, server, call, round(rate * share))
+                        transcoding_bench_report_test.peak_line(
+                            round_number, server, call, round(rate * share), cpu=cpu
+                        )
                     )
         lines += [transcoding_bench_report_test.step_line(round_number, *step) for step in steps]
     return "".join(lines) + f"skip envoy list {reason}\n"
 
 
-def report_text(rounds=3, shares=None):
+def report_text(rounds=3, shares=None, idle=()):
     """What tools/transcoding_bench/transcoding_bench_report.py prints of those results."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "results")
-        pathlib.Path(path).write_text(results_text(rounds, shares))
+        pathlib.Path(path).write_text(results_text(rounds, shares, idle))
         arguments = ["h2load 1", "oha 1", versions, "a placement", str(rounds), "64", "10", "5"]
         with unittest.mock.patch.object(transcoding_bench_report.machine, "machine", return_value=f"{machine}, 4 CPUs"):
             return transcoding_bench_report.report(path, transcoding_bench_report_test.ticks, arguments)
@@ -112,11 +116,11 @@ class TranscodingChartTest(unittest.TestCase):
         svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
         layout = transcoding_chart.Layout(report, transcoding_chart.chart_change.Change(None, machine), 7)
         # grpc-gateway's create held 60,000, past its bar of 52,000.
-        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>52,000 †<', svg).group(1))
+        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>52,000<', svg).group(1))
         self.assertGreaterEqual(label, layout.x(60_000) + 1 + transcoding_chart.label_gap - printed)
         # ASP.NET Core's list held a floor of 35,000: the label starts past the arrow too, which
         # runs 3 px past its start.
-        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>30,000 †<', svg).group(1))
+        label = float(re.search(r'<text class="val" x="([0-9.]+)"[^>]*>30,000<', svg).group(1))
         arrow = re.search(r'<path class="floor" d="M([0-9.]+),', svg)
         self.assertGreaterEqual(label, float(arrow.group(1)) + 3 + transcoding_chart.label_gap - 2 * printed)
         # connect-zig's get: its label starts past its last dot, at 308,000.
@@ -162,10 +166,10 @@ class TranscodingChartTest(unittest.TestCase):
         self.assertEqual(transcoding_chart.draw(report, "7", "abc1234", "v0.9.2").count('<path class="floor"'), 1)
 
     def test_a_result_that_breaks_a_rule_has_a_mark_that_a_line_explains(self):
-        report = read(report_text())
-        # Each held more than its peak: ASP.NET Core's list 35,000 over 30,000, and grpc-gateway's
-        # create 60,000 over 52,000.
-        self.assertEqual(set(report.flags), {("aspnet", "list"), ("grpc-gateway", "create")})
+        report = read(report_text(idle={("envoy", "create"), ("vanguard-go", "get")}))
+        # A core 60% busy breaks a rule. A rate held above its peak breaks none: ASP.NET Core's
+        # list held 35,000 over 30,000, and grpc-gateway's create 60,000 over 52,000.
+        self.assertEqual(set(report.flags), {("envoy", "create"), ("vanguard-go", "get")})
         svg = transcoding_chart.draw(report, "7", "abc1234", "v0.9.2")
         self.assertEqual(svg.count(" †</text>"), 2)
         self.assertEqual(chart_text.unexplained_marks(svg, ["†"]), [])

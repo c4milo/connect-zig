@@ -141,6 +141,18 @@ class ReportTest(unittest.TestCase):
             text,
         )
 
+    def test_a_rate_held_above_its_peak_breaks_no_rule_and_the_report_says_why(self):
+        # oha's bursts cost a server less a call than h2load's closed loop (design §8 step 57).
+        self.write(
+            peak_line(1, "vanguard-go", "get", 1000),
+            step_line(1, "vanguard-go", "get", 1300, "pass"),
+            step_line(1, "vanguard-go", "get", 1500, "latency"),
+        )
+        text = report_of(self.path)
+        self.assertIn("| vanguard-go | 1,000 | 1.00 / 3.00 ms | 1000.0 µs | 1,300, p99 2.5 ms |", text)
+        self.assertIn("### Checks of the method\n\nNo result breaks a rule of the method.", text)
+        self.assertIn("- A rate held can pass the peak: oha sends its calls in a burst each millisecond", text)
+
     def test_a_climb_with_no_pass_names_its_lowest_step(self):
         text = transcoding_bench_report.held_text(self.steps((700, "short"), (500, "latency")))
         self.assertEqual(text, "none: 500 a second ended as latency")
