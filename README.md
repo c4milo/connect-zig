@@ -90,7 +90,7 @@ Zig block below is from it. [docs/guide.md](docs/guide.md) explains each step in
 ### 1. Add the package
 
 ```sh
-zig fetch --save git+https://github.com/c4milo/connect-zig#v0.11.0
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.11.1
 ```
 
 Then add its one module to your program in `build.zig`. It names the library, colibri, and the

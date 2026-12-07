@@ -8,6 +8,39 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## v0.11.1 (2026-12-07)
+
+connect-zig v0.11.1 changes only the benchmarks and their charts. The library is the same as
+v0.11.0's, on colibri v0.26.5 and stdx v0.6.1, so a program builds with no change to its code.
+
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.11.1
+```
+
+### Benchmarks
+
+- **The benchmark of HTTP transcoding has a sixth server: rest_over_grpc 0.3.2, in Rust.** Its
+  build script writes a route from each `google.api.http` rule, and each route calls a tonic
+  service in the same process, on hyper
+  ([docs/benchmarks.md](docs/benchmarks.md#http-transcoding)).
+- In the run of design §8 step 59, rest_over_grpc was the next fastest server in each call.
+  connect-zig's peak was 1.15 to 1.16 times its peak on arm64, and 1.09 to 1.12 times on x86-64.
+  rest_over_grpc used 10% to 16% more CPU a call, and 4.0 to 5.4 MiB of memory to connect-zig's
+  10.5 to 11.3 MiB.
+- The probe also sends a list call with `pageSize=1`, and requires one book. No call of the load
+  reaches the limit of `page_size`, so before, a server that ignored the limit passed.
+- The report no longer flags a rate held above its peak. oha sends its calls in a burst each
+  millisecond, and a burst costs a server less CPU a call than h2load's closed loop
+  ([decision 58](docs/decisions.md) as amended).
+
+### Charts
+
+- Each chart's title ends with its architecture, as "…, on arm64". The v0.10.0 notes showed two
+  charts with the same title.
+- The transcoding chart gives a ratio under 2 in hundredths, as "1.15×". It also gives a range in
+  hundredths when its two ends round to the same tenth.
+- The charts' gold is new, and passes the palette's validator in light and dark mode.
+
 ## v0.11.0 (2026-12-06)
 
 connect-zig v0.11.0 calls v0.10.0's feature HTTP transcoding, in its API and in its docs
