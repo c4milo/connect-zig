@@ -627,6 +627,27 @@ Each step names the check that proves it. A step is done when its check passes i
     `connect_colibri`, `tools/scripts_test.sh`, `tools/generate_check.sh`, and
     `tools/citations_check.sh`.
 
+57. **Why a rate held passes the h2load peak on arm64, and the chart's ranges** (decision 58).
+    In v0.11.0's run on the arm64 runner, oha held 1.06 to 1.16 times h2load's peak in 8
+    results. Each of those peaks kept the server's core 100% busy. On x86-64, no rate held
+    passed 1.05 times its peak.
+    - Found before the step: the report gives the measured rate held, not the step's rate. A
+      step with p99 at most 100 ms over 5 s hides a queue of about 2% at most. h2load and oha
+      send the same request but for its headers' order and oha's `accept: */*`, and neither asks
+      for compression. connect-zig, which has no JIT and no collector, passes its peak too, and
+      Envoy does not. On an arm64 VM of a Mac, connect-zig and vanguard-go show no gap: under
+      each tool, a call takes the same CPU time and the same IPIs.
+    - The owner ruled on 2026-12-07 a probe on the runner, on a branch that is not merged:
+      `probe/held-above-peak`. For each window of load, it records the server's user and
+      system time. It also records the irq, softirq and steal time of the server's CPU, and the
+      IPIs of the server's CPU and the load's CPUs. Beside each h2load peak, oha runs in a closed
+      loop. After each climb, both tools run again in the same process. Its result decides a
+      change of the method, which the owner rules.
+    - The owner ruled on 2026-12-07: a range of the chart whose two ends round to the same
+      tenth gives hundredths, as "1.6× ASP.NET Core (1.58 to 1.62)". The title's range does the
+      same.
+    No public name. Check: the chart's tests and their mutations, and the probe's run.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
