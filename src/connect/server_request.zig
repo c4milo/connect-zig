@@ -1,8 +1,8 @@
 //! The messages of a request's body, decompressed and decoded one at a time (Connect protocol,
 //! "Unary-Request" and "Streaming-Request"; PROTOCOL-HTTP2.md, "Requests").
 //!
-//! A Connect unary body is the message itself, and a GET carries it in the query. A REST body is
-//! the message's JSON, or one field's, and the path and the query hold the other fields
+//! A Connect unary body is the message itself, and a GET carries it in the query. A transcoded body
+//! is the message's JSON, or one field's, and the path and the query hold the other fields
 //! (decision 57). Every other body is envelopes. A request's envelope may not carry the
 //! end-stream or trailers flag.
 const std = @import("std");
@@ -49,14 +49,15 @@ pub const Messages = struct {
         return try message_codec.decode(T, messages.accepted.speaks.codec, octets, messages.scratch, messages.accepted.cpu_features);
     }
 
-    /// The one message of a REST request, or null after it: its body and the fields outside it,
-    /// as `rest` holds them (decision 57). A REST route calls this in place of `next`. The two
-    /// are apart so that a call of another protocol runs no REST branch: a branch in `next`
-    /// cost a routed call of the medium message 229 instructions (design §8 step 49).
-    pub fn next_rest(messages: *Messages, comptime T: type, rest: *const server_head.RestRequest) Error!?T {
-        assert(messages.accepted.speaks.protocol == .rest);
+    /// The one message of a transcoded request, or null after it: its body and the fields outside
+    /// it, as `transcoded` holds them (decision 57). A transcoded route calls this in place of
+    /// `next`. The two are apart so that a call of another protocol runs no transcoding branch: a
+    /// branch in `next` cost a routed call of the medium message 229 instructions (design §8 step
+    /// 49).
+    pub fn next_http(messages: *Messages, comptime T: type, transcoded: *const server_head.HttpRequest) Error!?T {
+        assert(messages.accepted.speaks.protocol == .http);
         const octets = try messages.next_octets() orelse return null;
-        return try message_codec.decode_rest(T, octets, rest.rule.body, rest.fields, messages.scratch, messages.accepted.cpu_features);
+        return try message_codec.decode_http(T, octets, transcoded.rule.body, transcoded.fields, messages.scratch, messages.accepted.cpu_features);
     }
 
     fn next_octets(messages: *Messages) Error!?[]const u8 {

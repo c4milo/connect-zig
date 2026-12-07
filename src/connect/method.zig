@@ -24,8 +24,8 @@ pub const Idempotency = enum {
 };
 
 /// One rule of a method's `google.api.http` option: an HTTP method and a path template that
-/// reach the RPC as a REST call (http.proto, HttpRule; decision 57). The plugin writes each rule
-/// as data, and each of a rule's `additional_bindings` after it.
+/// reach the RPC as a transcoded call (http.proto, HttpRule; decision 57). The plugin writes each
+/// rule as data, and each of a rule's `additional_bindings` after it.
 pub const HttpRule = struct {
     /// The HTTP method: "GET", "PUT", "POST", "DELETE" or "PATCH", or the kind of a `custom`
     /// pattern, where "*" leaves the method open (http.proto, HttpRule.custom).
@@ -49,7 +49,8 @@ pub const Method = struct {
     Response: type,
     stream_type: StreamType,
     idempotency: Idempotency = .unknown,
-    /// The rules of the method's `google.api.http` option, which serve it as REST (decision 57).
+    /// The rules of the method's `google.api.http` option, which serve it through HTTP transcoding
+    /// (decision 57).
     http: []const HttpRule = &.{},
 
     /// The path, "/connectrpc.eliza.v1.ElizaService/Say".

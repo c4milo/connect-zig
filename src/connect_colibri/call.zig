@@ -221,7 +221,8 @@ pub fn write_head_once(call: *Call, body: connect.server.Body) !void {
 /// A Connect unary reply has no trailer section, so its trailers go out as headers named
 /// "trailer-<name>" (Connect protocol, "Unary-Response").
 fn write_prefixed_trailers(call: *Call) !void {
-    // A REST reply has no place for a trailer, so `send_one` skips this for one (decision 57).
+    // A transcoded reply has no place for a trailer, so `send_one` skips this for one (decision
+    // 57).
     assert(call.reply.accepted.speaks.protocol == .connect);
     const prefix = "trailer-";
     var used: usize = 0;
@@ -248,9 +249,9 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
                 // A Trailers-Only reply is one header section, which holds the trailers too
                 // (gRPC PROTOCOL-HTTP2.md, "Responses").
                 .grpc => for (call.room.metadata[0..call.room.metadata_count]) |trailer| try call.response.header(trailer.name, trailer.value),
-                // gRPC-Web's trailers go in the body's last frame. A REST reply has no place
+                // gRPC-Web's trailers go in the body's last frame. A transcoded reply has no place
                 // for a trailer (decision 57).
-                .grpc_web, .rest => {},
+                .grpc_web, .http => {},
             }
             try call.reply.write_error_body(rpc_failure, call.response.body());
             return call.response.end();
@@ -280,37 +281,39 @@ pub fn trailer_fields(call: *Call, trailers: []const connect.Header) []const htt
 /// Writes a message into the body's buffer directly, or, when it has no room, through scratch
 /// storage in pieces.
 ///
-/// `rest` is a REST call's request, or `{}` for a call of another protocol. Its type chooses the
-/// reply's functions at compile time, so a call of another protocol runs no REST branch.
-fn write_message(comptime T: type, call: *Call, message: *const T, rest: anytype, body: *std.Io.Writer) !void {
-    if (comptime @TypeOf(rest) == void) {
+/// `transcoded` is a transcoded call's request, or `{}` for a call of another protocol. Its type
+/// chooses the reply's functions at compile time, so a call of another protocol runs no transcoding
+/// branch.
+fn write_message(comptime T: type, call: *Call, message: *const T, transcoded: anytype, body: *std.Io.Writer) !void {
+    if (comptime @TypeOf(transcoded) == void) {
         if (try call.reply.write_direct(T, message, body)) return;
         return call.reply.write_message(try call.reply.prepare(T, message), body);
     }
-    if (try call.reply.write_direct_rest(T, message, rest.rule, body)) return;
-    try call.reply.write_message(try call.reply.prepare_rest(T, message, rest.rule), body);
+    if (try call.reply.write_direct_http(T, message, transcoded.rule, body)) return;
+    try call.reply.write_message(try call.reply.prepare_http(T, message, transcoded.rule), body);
 }
 
-/// Sends the one message of a reply. `rest` is a REST call's request, or `{}` (`write_message`).
-pub fn send_one(comptime T: type, call: *Call, message: *const T, rest: anytype) !void {
+/// Sends the one message of a reply. `transcoded` is a transcoded call's request, or `{}`
+/// (`write_message`).
+pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: anytype) !void {
     if (call.reply.writes_direct()) {
         // The head does not depend on the message, so it goes first and the message after it.
         if (!call.reply.accepted.speaks.enveloped) {
             const head = call.reply.head(.plain);
             try apply_head(call, &head);
             call.head_written = true;
-            if (comptime @TypeOf(rest) == void) try write_prefixed_trailers(call);
+            if (comptime @TypeOf(transcoded) == void) try write_prefixed_trailers(call);
         } else try write_head_once(call, .plain);
-        try write_message(T, call, message, rest, call.response.body());
+        try write_message(T, call, message, transcoded, call.response.body());
         call.sent += 1;
         return;
     }
-    const prepared = if (comptime @TypeOf(rest) == void) try call.reply.prepare(T, message) else try call.reply.prepare_rest(T, message, rest.rule);
+    const prepared = if (comptime @TypeOf(transcoded) == void) try call.reply.prepare(T, message) else try call.reply.prepare_http(T, message, transcoded.rule);
     if (!call.reply.accepted.speaks.enveloped) {
         const head = call.reply.head(prepared.body());
         try apply_head(call, &head);
         call.head_written = true;
-        if (comptime @TypeOf(rest) == void) try write_prefixed_trailers(call);
+        if (comptime @TypeOf(transcoded) == void) try write_prefixed_trailers(call);
     } else try write_head_once(call, prepared.body());
     try call.reply.write_message(prepared, call.response.body());
     call.sent += 1;
@@ -318,10 +321,10 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T, rest: anytype)
 
 pub const One = union(enum) { message: void, failure: connect.RpcError };
 
-/// Reads the one message of a unary or server-stream request into `out`. `rest` is a REST
-/// call's request, or `{}` for a call of another protocol (`write_message`).
-pub fn read_one(comptime T: type, call: *Call, messages: *connect.server.Messages, rest: anytype, out: *T) One {
-    const first = if (comptime @TypeOf(rest) == void) messages.next(T) else messages.next_rest(T, rest);
+/// Reads the one message of a unary or server-stream request into `out`. `transcoded` is a
+/// transcoded call's request, or `{}` for a call of another protocol (`write_message`).
+pub fn read_one(comptime T: type, call: *Call, messages: *connect.server.Messages, transcoded: anytype, out: *T) One {
+    const first = if (comptime @TypeOf(transcoded) == void) messages.next(T) else messages.next_http(T, transcoded);
     const message = first catch |failure| return .{ .failure = connect.server.failure_of(failure) };
     // A unary request with no message breaks the method's cardinality, as one with two does:
     // connect-go and grpc-go answer both `unimplemented`, and the conformance suite asks it

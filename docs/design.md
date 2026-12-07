@@ -26,7 +26,7 @@ Each rule in the code cites the document that states it:
   <https://github.com/google/cel-spec> at v0.25.3, which `docs/specs/cel/langdef.md` holds as
   published. The code cites a rule by its section: `CEL language definition, "Equality"`.
   `docs/specs/README.md` lists where the code follows cel-go and not the definition.
-- For the REST routes: gRPC transcoding, which the comments of `google/api/http.proto` state,
+- For HTTP transcoding: gRPC transcoding, which the comments of `google/api/http.proto` state,
   and the HTTP status of each code, which the comments of `google/rpc/code.proto` state.
   `docs/specs/google` holds both as published. The code cites a rule by the title of its
   comment or by its field: `http.proto, "Path template syntax"` and `http.proto, HttpRule.body`.
@@ -108,10 +108,10 @@ Empty, FieldMask, Struct, Value, ListValue, and Any. An Any names its type from 
 - `compression`: the names of the codings and the choice of one, over stdx (decision 10).
 - `Method`: what generated code names for each RPC: the service, the method, the request and
   response types, the stream type, the idempotency, and the rules of `google.api.http`.
-- `rest`: gRPC transcoding (decision 57). A path template parsed at compile time into its
-  segments, its variables, and its verb, and a query read into the fields it names. A REST
-  request is a unary call in JSON whose message comes from the body, the query, and the path,
-  and whose error is a `google.rpc.Status` as JSON.
+- `http`: HTTP transcoding, which http.proto calls gRPC transcoding (decision 57). A path
+  template parsed at compile time into its segments, its variables, and its verb, and a query
+  read into the fields it names. A transcoded request is a unary call in JSON whose message comes
+  from the body, the query, and the path, and whose error is a `google.rpc.Status` as JSON.
 
 ## 7. connect_colibri
 
@@ -126,7 +126,7 @@ message with its `Sender` and reads each answer as its piece arrives, full-duple
 (decision 18 as amended). Interceptors wrap a route's handler and a client's exchange (decision
 19). The client speaks Connect, gRPC-Web, and gRPC (decision 11).
 
-`rest` maps the `google.api.http` rules of a service's unary methods onto routes of the same
+`http` maps the `google.api.http` rules of a service's unary methods onto routes of the same
 router (decision 57). Each path template becomes a colibri pattern at compile time, and the
 route joins the segments a variable took into the field's value. The rules that share an HTTP
 method and a pattern share one route, which reads the verb after the last segment.
@@ -471,7 +471,7 @@ Each step names the check that proves it. A step is done when its check passes i
     handlers, and returns a route for each HTTP method and pattern their rules name (decision
     57). The generated `Routes` lists them, so a service with rules serves REST as it serves
     Connect. A route answers 405 with `Allow` for a path that its rules do not take and a rule
-    of another HTTP method of its pattern takes, and 404 when none takes it. `examples/rest`
+    of another HTTP method of its pattern takes, and 404 when none takes it. `examples/transcoding`
     serves a small service of books, the socket server serves it too, and
     `tools/interop_check.sh` calls it with curl. New public name: `connect_colibri.rest`.
     New limits: `rest_path_bytes` and `rest_eval_branches_per_method` of
@@ -479,23 +479,23 @@ Each step names the check that proves it. A step is done when its check passes i
     does a program that lists its routes by hand. Check: `zig build test-connect-colibri`
     serves each kind of template through colibri's router, a verb after a variable, two
     methods on one pattern, a path that a rule of another HTTP method takes, and a path no
-    rule takes. `zig build rest-check` compiles each
+    rule takes. `zig build transcoding-check` compiles each
     set of rules that `connect_colibri.rest` refuses, and requires its message. `zig build
-    test-plugin` holds the generated `Routes`. `zig build example-rest` runs the example's
+    test-plugin` holds the generated `Routes`. `zig build example-transcoding` runs the example's
     calls, and `tools/interop_check.sh` calls its server with curl over h11 and h2.
 
-47. **vanguard-go as the reference.** `tools/rest_differential_check.sh` starts the example's
+47. **vanguard-go as the reference.** `tools/transcoding_differential_check.sh` starts the example's
     service on connect-zig and on vanguard-go, sends both the requests of one list, and
     requires the same status and the same JSON of each answer (decision 57). For an error it
     requires the same status and the same code, since each library words its own refusals. A
     request where the two differ on purpose is in the list with its reason, and the check
     fails when such a request gets the same answers. A reason can state that the bodies alone
     differ, and then the check requires the same status. `tools/ci.sh` runs it as
-    `rest-differential`. No public name. Check: the script itself, which needs buf, go, and
-    python3, and the tests of `tools/rest_differential/rest_compare.py` under
+    `transcoding-differential`. No public name. Check: the script itself, which needs buf, go, and
+    python3, and the tests of `tools/transcoding_differential/transcoding_compare.py` under
     `tools/scripts_test.sh`.
 
-48. **Google's REST client as a second reference.** `tools/rest_showcase_check.sh` serves the
+48. **Google's REST client as a second reference.** `tools/transcoding_showcase_check.sh` serves the
     `Compliance` service of gapic-showcase v0.45.0 on connect-zig, and calls it with the Go REST
     client that Google's generator wrote for the service (decision 57). gapic-showcase holds a
     suite of 53 calls for each of Google's client generators. A call sends a message in a
@@ -504,12 +504,13 @@ Each step names the check that proves it. A step is done when its check passes i
     requires that message to equal the one the client sent, as Google's own check of a
     generator does. It runs the suite over h11, over h2, and over h3 with quic-go's transport,
     since Go's standard client holds no HTTP/3. A call that fails on purpose is in
-    `tools/rest_showcase/known_failing.txt` with its reason, and the check fails when such a
-    call passes. The server is `showcase-server`, of `tools/rest_showcase`, which `zig build
+    `tools/transcoding_showcase/known_failing.txt` with its reason, and the check fails when such a
+    call passes. The server is `showcase-server`, of `tools/transcoding_showcase`, which `zig build
     run-showcase-server -- [port]` starts. Its schema is a copy of gapic-showcase's
     `compliance.proto`, and `tools/generate_check.sh` holds its generated code.
-    `tools/ci.sh` runs the check as `rest-showcase`. No public name. Check: the script itself,
-    which needs go, and the tests of `tools/rest_showcase/client`, which the script runs first.
+    `tools/ci.sh` runs the check as `transcoding-showcase`. No public name. Check: the script
+    itself, which needs go, and the tests of `tools/transcoding_showcase/client`, which the script
+    runs first.
 
 49. **No cost of REST on a call of another protocol.** Step 45 read a REST request's message
     and wrote its reply through `Messages.next` and `Reply.prepare`, which asked
@@ -546,7 +547,7 @@ Each step names the check that proves it. A step is done when its check passes i
     code under each property, which the property alone must catch.
 
 51. **Each form of a `google.api.http` rule under a test.** The owner asked for a test of each
-    form that the annotation can define. `docs/rest.md` lists each form by the fields and the
+    form that the annotation can define. `docs/transcoding.md` lists each form by the fields and the
     titles of http.proto, with what connect-zig does and the tests that prove it. The forms
     with no test get one.
     - `protobuf`: a body that names a map or a well-known type, and a query that names two
@@ -554,19 +555,21 @@ Each step names the check that proves it. A step is done when its check passes i
       a JSON object.
     - `connect_colibri`: a `put` rule, and a query beside the body "*". The owner ruled that a
       route takes such a query (decision 57 as amended).
-    - `zig build rest-check`: a body named by its JSON name or by a field path, and a response
-      body named by its JSON name, do not compile.
-    - `tools/citations_check.sh` reads the citations of http.proto in `docs/rest.md`, and
+    - `zig build transcoding-check`: a body named by its JSON name or by a field path, and a
+      response body named by its JSON name, do not compile.
+    - `tools/citations_check.sh` reads the citations of http.proto in `docs/transcoding.md`, and
       requires each test that the page names to exist.
-    No public name. Check: the tests, `zig build rest-check`, `tools/citations_check.sh`, and
+    No public name. Check: the tests, `zig build transcoding-check`, `tools/citations_check.sh`, and
     mutations of the code under each new test.
 
-52. **A REST benchmark against four other transcoders** (decision 58). `tools/rest_bench_check.sh`
-    starts the five servers of decision 58, each on one core, on Linux. It sends each call once
-    to each server, and fails when an answer is not status 200 with the same message. Then it
-    loads each server with h2load for the peak and with oha for the climb, three rounds each.
-    - `tools/rest_bench/` holds a program for each server but Envoy, and Envoy's configuration.
-      connect-zig's program serves `examples/rest`'s library on `colibri.Server` in cleartext.
+52. **A REST benchmark against four other transcoders** (decision 58).
+    `tools/transcoding_bench_check.sh` starts the five servers of decision 58, each on one core, on
+    Linux. It sends each call once to each server, and fails when an answer is not status 200 with
+    the same message. Then it loads each server with h2load for the peak and with oha for the climb,
+    three rounds each.
+    - `tools/transcoding_bench/` holds a program for each server but Envoy, and Envoy's
+      configuration. connect-zig's program serves `examples/transcoding`'s library on
+      `colibri.Server` in cleartext.
     - Envoy's transcoder takes a `response_body` only for a field of type `google.api.HttpBody`,
       and refuses to start with ListBooks' rule. So Envoy reads the schema without that line,
       serves no list call, and the report gives the reason in that call's table.
@@ -576,7 +579,7 @@ Each step names the check that proves it. A step is done when its check passes i
     a changed answer from one server fails it.
 
 53. **The REST benchmark in CI, with its charts** (decision 58). `tools/ci.sh` gains the check
-    `rest-bench`, which runs on each tag on arm64 and on x86-64. A chart of its peaks and its
+    `transcoding-bench`, which runs on each tag on arm64 and on x86-64. A chart of its peaks and its
     climbs joins `docs/benchmarks.md` and the README, with the test that each chart has.
     No public name. Check: the chart's test, and a CI run on a tag.
 
@@ -606,6 +609,23 @@ Each step names the check that proves it. A step is done when its check passes i
     - The line of the run says "local" for a run outside CI. The chart stops when the report
       names a commit other than the one the chart names.
     No public name. Check: the chart's tests, and the chart of step 54's run.
+
+56. **HTTP transcoding, by that name** (decision 57 as amended on 2026-12-06). The owner named
+    the feature HTTP transcoding, in the prose, the public API, and the names of the files.
+    - The public names take `http`, as the option `google.api.http` does. The folders, the
+      files, the build steps, the checks of `tools/ci.sh`, and the charts take `transcoding`.
+    - The prose says "HTTP transcoding", "transcoded route", "transcoded call", and "HTTP
+      transcoder". Released notes and the records of steps 43 to 55 keep their words.
+    Changed public names, each from `rest`: `protobuf.Format.http` and its option `.http`,
+    `protobuf.HttpEncodeError`, `protobuf.constants.limits.http_fields_max`,
+    `connect.Protocol.http`, `connect.http`, `connect.server.accept_http`,
+    `connect.server.HttpRequest`, `Messages.next_http`, `Reply.prepare_http`,
+    `Reply.write_direct_http`, `connect_colibri.http`, `connect_colibri.constants.http_path_bytes`,
+    `connect_colibri.constants.http_eval_branches_per_method`, and the generated
+    `transport.http`. A program that names an old name no longer compiles, so the version is
+    0.11.0. Check: `zig build test`, the fuzz properties of `protobuf`, `connect`, and
+    `connect_colibri`, `tools/scripts_test.sh`, `tools/generate_check.sh`, and
+    `tools/citations_check.sh`.
 
 ### Step records
 
@@ -2979,7 +2999,7 @@ ran on Linux x86-64 with Zig 0.16.0.
 - **Steps 43 to 47, REST** (decision 57). These ran on macOS arm64 with Zig 0.16.0, buf 1.75.0,
   and go 1.27.4, and not on Linux x86-64. CI runs each check on Linux.
   - `zig build test` passed: 164 of 164 steps and 797 of 797 tests. It holds `zig build lint`,
-    `zig build rest-check`, and the example's check, which printed "rest: every call answered
+    `zig build transcoding-check`, and the example's check, which printed "rest: every call answered
     as expected over h2 and h3" after 10 REST calls and 1 Connect call over each.
   - Step 43. `zig build test-plugin` printed 39 of 39 tests passed, and `zig build test-connect`
     122 of 122. Mutations, 27, each `CAUGHT`: 11 of the plugin's rules and 16 of the template,
@@ -2992,7 +3012,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Step 46. `zig build test-connect-colibri` printed 112 of 112 tests passed. Mutations
     against it, 67. 65 were `CAUGHT`: 40 of the routes, one of them after a new test of the 431
     status, and 25 of the 405 answer. 7 more against `zig build test-protobuf`, 11 against
-    `zig build rest-check`, and 2 of the generated `Routes` against `zig build test-plugin`
+    `zig build transcoding-check`, and 2 of the generated `Routes` against `zig build test-plugin`
     were each `CAUGHT`, one of the 2 after a new test. Four were `NOT CAUGHT`, and each has a
     reason:
     - A guard dropped the body of a request that the head refused. colibri runs `on_data` for
@@ -3015,22 +3035,22 @@ ran on Linux x86-64 with Zig 0.16.0.
       the section `__thread_data` alone. A test's thread-local of alignment 8 there put each
       thread-local of alignment 16 after it 8 octets off. `route_fuzz_test.zig` gives that
       variable the larger alignment. The library holds no thread-local.
-  - `tools/generate_check.sh` printed "matches buf generate" for each `gen/`, `examples/rest/gen`
-    included. `python3 tools/doc_snippets.py` passed.
+  - `tools/generate_check.sh` printed "matches buf generate" for each `gen/`,
+    `examples/transcoding/gen` included. `python3 tools/doc_snippets.py` passed.
   - `tools/interop_check.sh` printed `ok` for each of its 17 REST lines: 8 calls over h11, the
     same 8 over h2, and a Connect call of the same method. One call is a POST that gets 405
     with `Allow: GET, HEAD, DELETE, PATCH`. Its two lines failed for each of 3 mutations of
     the 405 answer. 2 of the 3 did not compile at first, and each failed the two lines in a form
     that compiles (step 50). Two older lines failed, "zstd answer decodes" and "br answer decodes":
     this Mac's curl 8.7.1 decodes gzip alone.
-  - Step 47. `tools/rest_differential_check.sh` printed "73 requests: 61 the same, 12 listed, 0
-    failed", against vanguard-go v0.6.0 on connect-go v2.0.2. The first run found one
+  - Step 47. `tools/transcoding_differential_check.sh` printed "73 requests: 61 the same, 12 listed,
+    0 failed", against vanguard-go v0.6.0 on connect-go v2.0.2. The first run found one
     difference that the list did not hold: vanguard-go drops an unknown member of a JSON
     body. The reference now refuses it, as proto3 JSON does (decision 57 as amended). For 5
     of the 12 listed requests the bodies alone differ, and the check requires the same status.
-    - `tools/scripts_test.sh tools/rest_differential/rest_compare_test.py` ran 15 tests.
-      Mutations of `rest_compare.py`, 43, each `CAUGHT`. One of them, a request sent with no
-      body, passed the whole check, since both servers refuse an empty body alike. A unit
+    - `tools/scripts_test.sh tools/transcoding_differential/transcoding_compare_test.py` ran 15
+      tests. Mutations of `transcoding_compare.py`, 43, each `CAUGHT`. One of them, a request sent
+      with no body, passed the whole check, since both servers refuse an empty body alike. A unit
       test of `send` against a local HTTP server catches it now.
     - The whole check failed for each of 16 changes made on purpose: a reason removed from the
       list, a reason added to a request with the same answers, a `body differs:` mark on a
@@ -3046,12 +3066,12 @@ ran on Linux x86-64 with Zig 0.16.0.
 
 - **Step 48, Google's REST client** (decision 57). It ran on macOS arm64 with Zig 0.16.0, buf
   1.75.0, and go 1.27.4, and not on Linux x86-64. CI runs the check on Linux.
-  - `tools/rest_showcase_check.sh` printed "53 calls: 51 passed, 2 listed, 0 failed" for each
+  - `tools/transcoding_showcase_check.sh` printed "53 calls: 51 passed, 2 listed, 0 failed" for each
     of h11, h2, and h3, with gapic-showcase v0.45.0 and quic-go v0.66.0. A first run with an
     empty list failed the same 2 calls and no other.
   - The baseline is Google's client against Google's own showcase server v0.45.0. It passed
     52 of the 53 calls. "Binding testing additional binding" failed there too, with 400.
-  - `go test` of `tools/rest_showcase/client` ran 12 tests. One runs each of the suite's 8
+  - `go test` of `tools/transcoding_showcase/client` ran 12 tests. One runs each of the suite's 8
     methods against a local server over each HTTP version, and reads the version of each
     request. Mutations of the client, 29, each `CAUGHT`. Each mutant compiles, so no result
     is a compile error.
@@ -3072,7 +3092,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   - One finding. colibri sends one ALTSVC frame on each h2 connection (RFC 7838 §4). Go's
     HTTP/2 transport logs each frame of a type it does not handle. The client drops the
     standard log, so the check's output holds the calls alone.
-  - `tools/generate_check.sh` printed "matches buf generate" for `tools/rest_showcase/gen`.
+  - `tools/generate_check.sh` printed "matches buf generate" for `tools/transcoding_showcase/gen`.
     `zig build lint` passed with the server, and gocognit and ShellCheck passed over the
     client and the script.
 
@@ -3144,11 +3164,11 @@ ran on Linux x86-64 with Zig 0.16.0.
 - **Step 51, each form of a rule under a test** (decision 57). It ran on macOS arm64 with Zig
   0.16.0, and not on Linux x86-64.
   - `zig build test-protobuf` printed 161 of 161 tests passed, and `zig build
-    test-connect-colibri` 117 of 117. `zig build rest-check` passed its 18 cases.
+    test-connect-colibri` 117 of 117. `zig build transcoding-check` passed its 18 cases.
   - `tools/citations_check.sh` printed 71 citations of http.proto, and "88 tests that
-    docs/rest.md names exist". It failed for each of 7 wrong inputs in `docs/rest.md`: a test
-    name, a file, a case, and a request that do not exist, a test name cut short, a title, and
-    a field of `HttpRule`.
+    docs/transcoding.md names exist". It failed for each of 7 wrong inputs in `docs/transcoding.md`:
+    a test name, a file, a case, and a request that do not exist, a test name cut short, a title,
+    and a field of `HttpRule`.
   - `tools/fuzz_check.sh 50K` printed "no failure" for `protobuf` after 506,787 runs, and for
     `connect_colibri` after 152,878.
   - Mutations, 7, each `CAUGHT` by its new test or case. Each mutated file passed `zig
@@ -3158,7 +3178,7 @@ ran on Linux x86-64 with Zig 0.16.0.
     - `connect_colibri`: a route drops the query beside the body "*", and the route of a PUT
       rule takes POST. The first form of the second did not compile, since the rule of kind
       "*" then made a second POST route on one pattern.
-    - `zig build rest-check`: the check of a body's name takes a JSON name, or a field path.
+    - `zig build transcoding-check`: the check of a body's name takes a JSON name, or a field path.
   - One finding. Five forms had no test: a `put` rule served end to end, a body that names a
     map or a well-known type, two members of one oneof in a query, and a query beside the body
     "*". The check of a body's name refused a JSON name and a field path, but no case held
@@ -3167,7 +3187,7 @@ ran on Linux x86-64 with Zig 0.16.0.
 - **Step 52, a REST benchmark against four other transcoders** (decision 58). It ran in an
   ubuntu:26.04 container under OrbStack on macOS arm64, with Zig 0.16.0, and not on Linux
   x86-64. Other work shared the Mac, so its times are no measure.
-  - `tools/rest_bench_check.sh quick` exited 0. Each server answered each call that it serves
+  - `tools/transcoding_bench_check.sh quick` exited 0. Each server answered each call that it serves
     with status 200 and the same JSON. Envoy started with the schema without ListBooks'
     `response_body`, and the list table gave the reason.
   - The whole run, three rounds of 10 s peaks and 5 s steps, exited 0 after 39 minutes. It gave
@@ -3207,11 +3227,12 @@ ran on Linux x86-64 with Zig 0.16.0.
 
 - **Step 53, the REST benchmark in CI, with its chart** (decision 58). It ran on macOS arm64
   with Zig 0.16.0. No CI run on a tag ran it: nothing was pushed.
-  - `tools/ci.sh --matrix tag` gives `rest-bench` a job on x86-64 and one on arm64, and
+  - `tools/ci.sh --matrix tag` gives `transcoding-bench` a job on x86-64 and one on arm64, and
     `--matrix push` gives it none. actionlint 1.7.12 found nothing in the workflow.
-  - `tools/rest_chart.py` drew `rest-vs-others.svg` from step 52's whole run, and `draw_charts`
-    drew it from the report that `rest_chart_test.py` builds. `chart_text` found no text past an
-    edge, over another, or over a bar, with and without a previous tag's values.
+  - `tools/transcoding_chart.py` drew `transcoding-vs-others.svg` from step 52's whole run, and
+    `draw_charts` drew it from the report that `transcoding_chart_test.py` builds. `chart_text`
+    found no text past an edge, over another, or over a bar, with and without a previous tag's
+    values.
   - `tools/scripts_test.sh` ran 251 tests of 29 files and skipped 2, and ruff 0.17.6 and
     ShellCheck 0.11.0 found nothing. Two files did not run: on this Mac, `charts_release_test.py`
     waits for the commit signer, and `fuzz_check_test.py` fails with no change in the tree.
@@ -3244,25 +3265,25 @@ ran on Linux x86-64 with Zig 0.16.0.
     the halves. The mutation tests of this step ran on the Mac during round 2. So the check of
     this step, a report with no flag, waits for a run in CI.
   - `quick` exited 0 after 8 minutes, with the order of each round from
-    `tools/rest_bench/rest_bench_order.sh`. Its 2 s of each call left ASP.NET Core cold, and the
-    report flagged its three calls again.
+    `tools/transcoding_bench/transcoding_bench_order.sh`. Its 2 s of each call left ASP.NET Core
+    cold, and the report flagged its three calls again.
   - With step 55, `tools/scripts_test.sh` ran 289 tests of 33 files and skipped 2. ruff 0.17.6
     and ShellCheck 0.11.0 found nothing, and `tools/complexity_check.sh` found each function at
     15 or less. On this Mac, `charts_release_test.py` waits for the commit signer, and
     `fuzz_check_test.py` fails one test with no change in the tree.
-  - CI gives `rest-bench` 120 minutes, since the whole run took 64 minutes and CI builds the
+  - CI gives `transcoding-bench` 120 minutes, since the whole run took 64 minutes and CI builds the
     servers first. actionlint 1.7.12 found nothing in the workflow.
   - Mutations, 19, each `CAUGHT`:
     - The Python scripts, 14, each by its unit test: each rule of the method off; the change of
       the halves and the busy share misread; the ratio over the slowest server, of the medians,
       or of rounds not paired; the next fastest misnamed; no range of a ratio; no rounds in a
       cell; the halves not read; no flag listed; and no rate held under the rules.
-    - The order of a round, 4, by `rest_bench_order_test.py`: no turn, a turn of two, no wrap,
-      and round 1 turned.
+    - The order of a round, 4, by `transcoding_bench_order_test.py`: no turn, a turn of two, no
+      wrap, and round 1 turned.
     - The whole script, 1: `quick`, with 2 s of each call, flagged ASP.NET Core's three calls.
   - Two findings. No test checked that the report reads the halves of a peak; one does now. No
     test held the order of a round, since the main script held it.
-    `tools/rest_bench/rest_bench_order.sh` holds it now, with its test.
+    `tools/transcoding_bench/transcoding_bench_order.sh` holds it now, with its test.
   - CI ran the whole check twice on commit 0f45050, three rounds each time: run 364 on main, and
     run 365 on the tag v0.10.0. Each cell gives connect-zig's median ratio over the next fastest
     server, then that server:
@@ -3285,16 +3306,16 @@ ran on Linux x86-64 with Zig 0.16.0.
 
 - **Step 55, the REST chart of each round** (decision 58 as amended). It ran on macOS arm64
   with Zig 0.16.0.
-  - `tools/rest_chart.py` drew step 54's run. Its title reads "connect-zig serves 1.3 to 1.8
+  - `tools/transcoding_chart.py` drew step 54's run. Its title reads "connect-zig serves 1.3 to 1.8
     times the REST calls of the next fastest transcoder", with ASP.NET Core the next fastest of
     each call. `chart_text` found no text past an edge, over another, or over a bar, and a line
     under the title explains the mark † of each flagged result.
   - `tools/scripts_test.sh`, ruff, ShellCheck, and `tools/complexity_check.sh` ran with step 54,
-    as its record says. `rest_chart_test.py` holds 19 tests, and `ci_test.py` draws the chart
+    as its record says. `transcoding_chart_test.py` holds 19 tests, and `ci_test.py` draws the chart
     through `tools/ci.sh`.
-  - Mutations, 18, each `CAUGHT` by `rest_chart_test.py`: no dots, and no rounds read; a label
-    over its dots, its tick, or its arrow; no arrow, and no floor read; no mark, no line for it,
-    and no flag read; no range drawn, and none read; no name of the next fastest; a model of
+  - Mutations, 18, each `CAUGHT` by `transcoding_chart_test.py`: no dots, and no rounds read; a
+    label over its dots, its tick, or its arrow; no arrow, and no floor read; no mark, no line for
+    it, and no flag read; no range drawn, and none read; no name of the next fastest; a model of
     "-"; no line of a local run; no stop on another commit; no legend row for the dots; and no
     check of a missing ratio.
   - Four findings. A render showed a tick over two labels, which `chart_text` does not see: a
@@ -3315,18 +3336,36 @@ ran on Linux x86-64 with Zig 0.16.0.
   - `zig build test` passed on macOS arm64 with Zig 0.16.0: 170 steps and 808 tests, the
     examples included. `zig build test-generated-fuzz` and `tools/doc_snippets.py` passed.
 
+- **Step 56, HTTP transcoding by that name** (decision 57 as amended on 2026-12-06). It ran on
+  macOS arm64 with Zig 0.16.0.
+  - `zig build test` passed: 170 steps and 808 tests, the examples, `options-check`, and
+    `transcoding-check` among them. `tools/generate_check.sh` with buf 1.76.0 printed that each
+    of the 20 `gen/` folders matches `buf generate`.
+  - `tools/fuzz_check.sh 50K` passed for `protobuf`, `connect`, `connect-colibri`, and
+    `generated-fuzz`.
+  - `tools/citations_check.sh` found each of the 88 tests that `docs/transcoding.md` names.
+    `tools/doc_snippets.py`, `tools/complexity_check.sh`, ruff, and ShellCheck passed.
+    Of the 289 tests of `tools/scripts_test.sh`, 285 passed, and it skipped 2. The other two
+    fail on this Mac with no change: `charts_release_test.py` waits for the commit signer, and in
+    `fuzz_check_test.py`, macOS's `od` writes a space after the last octet.
+  - `tools/walkthrough/walkthrough.py transcoding` drew the example's walkthrough again.
+  - One finding. A compile error of `call_options` named "a http call", and `zig build
+    options-check` refused it in 3 cases. Each message now gives the format with its article,
+    "an http call". The step adds no check, so it has no mutation.
 
-- A Rust server in the REST benchmark (decision 58). rest_over_grpc 0.3.2, of Microsoft's
-  Oxidizer project, writes a tonic service's REST routes at build time, and its JSON with pbjson.
-  The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own. tonic-rest
-  0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
+### Work not done yet
+
+- A Rust server in the transcoding benchmark (decision 58). rest_over_grpc 0.3.2, of
+  Microsoft's Oxidizer project, writes a tonic service's transcoded routes at build time, and its
+  JSON with pbjson. The owner ruled on 2026-12-06 that it joins after v0.10.0, as a step of its own.
+  tonic-rest 0.1.5 does not take `body: "field"`, and grpc-gw is not on crates.io.
 - The cause of step 54's flags in CI: each server held a rate above its peak with h2load, on
-  both machines. Step 56 looks for it, beside the Rust server above.
+  both machines. Step 57 looks for it, beside the Rust server above.
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
-- The REST chart prints each ratio with one decimal. When the two ends of a range round to the
-  same value, the label reads "(1.6 to 1.6)", as v0.10.0's chart of x86-64 does.
-- For REST (decision 57): a client; a route for a stream method's rule; the body of a
+- The transcoding chart prints each ratio with one decimal. When the two ends of a range round to
+  the same value, the label reads "(1.6 to 1.6)", as v0.10.0's chart of x86-64 does.
+- For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
   vanguard-go reads `X-Server-Timeout`.

@@ -480,10 +480,10 @@ that joins services declares one struct with the fields of each.
 The `protovalidate` module checks a message against the rules its schema states.
 [protovalidate.md](protovalidate.md) is its guide.
 
-## 8. Serve REST
+## 8. HTTP transcoding
 
-A method with a `google.api.http` rule also answers plain HTTP with JSON
-([decision 57](decisions.md)). The schema states the rule:
+A method with a `google.api.http` rule also answers plain HTTP with JSON, through HTTP
+transcoding ([decision 57](decisions.md)). The schema states the rule:
 
 ```proto
 rpc GetBook(GetBookRequest) returns (Book) {
@@ -495,8 +495,8 @@ rpc GetBook(GetBookRequest) returns (Book) {
 ```
 
 The plugin writes the rule on the method, and the generated `Routes` lists a route for it. Your
-program does not change. One handler answers Connect, gRPC, gRPC-Web, and REST, behind the same
-interceptors:
+program does not change. One handler answers Connect, gRPC, gRPC-Web, and transcoded calls,
+behind the same interceptors:
 
 ```sh
 curl https://localhost:8443/v1/shelves/1/books/dune
@@ -506,12 +506,13 @@ curl https://localhost:8443/v1/shelves/1/books/dune
 - `body: "*"` reads the whole request from the JSON body. `body: "book"` reads one field from it.
 - `response_body` names the one field that the reply's body holds.
 - An error is a `google.rpc.Status` in JSON, under the HTTP status of its code.
-- `ctx.protocol()` gives `.rest` for such a call.
+- `ctx.protocol()` gives `.http` for such a call. Each protocol runs over HTTP, but `.http` names
+  a call through a `google.api.http` rule alone.
 
 > [!IMPORTANT]
-> REST serves unary methods alone. A request for a rule with a body states
-> `content-type: application/json`. [examples/rest](../examples/rest) shows each kind of rule,
-> and lists what REST leaves out.
+> HTTP transcoding serves unary methods alone. A request for a rule with a body states
+> `content-type: application/json`. [examples/transcoding](../examples/transcoding) shows each kind
+> of rule, and lists what HTTP transcoding leaves out.
 
 ## Streams
 
@@ -531,7 +532,7 @@ missing required field ([decision 23](decisions.md)).
 
 [examples/](../examples) holds fifteen projects, each a Zig project you can copy ([decision 41](decisions.md)). They
 range from generated messages to streaming, interceptors, error details, bearer tokens, a
-GitHub-style API, REST routes, an OpenTelemetry trace receiver, and a socket server. Each checks itself
-with `zig build test`, and serves its service with `zig build serve` for curl and `buf curl`.
-[examples/std_io](../examples/std_io) runs with no Rotor: it drives colibri's engine over Zig's
-`std.Io`. [examples/README.md](../examples/README.md) says where to start.
+GitHub-style API, transcoded routes, an OpenTelemetry trace receiver, and a socket server. Each
+checks itself with `zig build test`, and serves its service with `zig build serve` for curl and
+`buf curl`. [examples/std_io](../examples/std_io) runs with no Rotor: it drives colibri's engine
+over Zig's `std.Io`. [examples/README.md](../examples/README.md) says where to start.

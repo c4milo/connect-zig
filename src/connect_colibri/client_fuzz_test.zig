@@ -64,7 +64,7 @@ const status_weights = [_]testing.Smith.Weight{ .value(u16, status_ok, common_we
 const ending_weights = [_]testing.Smith.Weight{ .value(Ending, .arrived, common_weight), .rangeAtMost(Ending, .refused, .too_large, 1) };
 
 /// The protocols a client call speaks, in the order of `connect.Protocol`: the package holds no
-/// REST client (decision 57).
+/// client for HTTP transcoding (decision 57).
 const client_protocols = [_]connect.Protocol{ .connect, .grpc, .grpc_web };
 
 /// The values a header's draw names after `none` and `drawn`.

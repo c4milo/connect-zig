@@ -6,27 +6,27 @@
 //!
 //! The options of a decode:
 //!
-//! - `.format`: `.binary`, `.json` or `.rest`, known at compile time.
+//! - `.format`: `.binary`, `.json` or `.http`, known at compile time.
 //! - `.json`, of a JSON decode alone: `.{ .binary = buffer, .tokens = buffer }`. The transcoder
 //!   writes the text's binary encoding into `binary`, which the message's strings point into, and
 //!   reads one token at a time into `tokens` (decision 9).
-//! - `.rest`, of a REST decode alone: `.{ .binary = buffer, .tokens = buffer, .body = name,
+//! - `.http`, of an HTTP decode alone: `.{ .binary = buffer, .tokens = buffer, .body = name,
 //!   .fields = fields }`. The two buffers are a JSON decode's. `body` is the rule's
 //!   `HttpRule.body`, and `fields` the `FieldText` of the request's path and query (decision 57).
 //! - `.storage`: `null`, or the buffer each repeated field's elements are read into, and a binary
 //!   decode's `Lazy` messages too (decision 37). With `null`, they stay views of the input.
 //! - `.storage_usage`: `null`, or a `*StorageUsage` that the decode writes what it took of `.storage` into.
-//! - `.any_types`, of a JSON or a REST decode: `&.{}`, or the types an Any may name besides the
+//! - `.any_types`, of a JSON or an HTTP decode: `&.{}`, or the types an Any may name besides the
 //!   well-known types (decision 21), known at compile time.
 //!
-//! The options of an encode: `.format`, `.any_types` of a JSON or a REST encode, and `.rest` of
-//! a REST encode alone: `.{ .response_body = name }`, the rule's `HttpRule.response_body`.
+//! The options of an encode: `.format`, `.any_types` of a JSON or an HTTP encode, and `.http` of
+//! an HTTP encode alone: `.{ .response_body = name }`, the rule's `HttpRule.response_body`.
 const std = @import("std");
 const constants = @import("constants.zig");
 
-/// The encoding a call reads or writes: the binary encoding, the proto3 JSON mapping, or a REST
-/// request or response as `google.api.http` maps it, whose body is JSON (decision 57).
-pub const Format = enum { binary, json, rest };
+/// The encoding a call reads or writes: the binary encoding, the proto3 JSON mapping, or a
+/// transcoded request or response as `google.api.http` maps it, whose body is JSON (decision 57).
+pub const Format = enum { binary, json, http };
 
 /// What a decode's options ask for, decided at compile time.
 pub const DecodePlan = struct {
@@ -50,7 +50,7 @@ fn decode_options(comptime format: Format) []const []const u8 {
     return switch (format) {
         .binary => &.{ "format", "storage", "storage_usage" },
         .json => &.{ "format", "json", "storage", "storage_usage", "any_types" },
-        .rest => &.{ "format", "rest", "storage", "storage_usage", "any_types" },
+        .http => &.{ "format", "http", "storage", "storage_usage", "any_types" },
     };
 }
 
@@ -58,7 +58,7 @@ fn encode_options(comptime format: Format) []const []const u8 {
     return switch (format) {
         .binary => &.{"format"},
         .json => &.{ "format", "any_types" },
-        .rest => &.{ "format", "rest", "any_types" },
+        .http => &.{ "format", "http", "any_types" },
     };
 }
 
@@ -69,7 +69,7 @@ pub fn decode_plan(comptime O: type) DecodePlan {
     const format = format_of(O, decode_call);
     expect_options(O, decode_call, format, decode_options(format));
     if (format == .json) expect_fields(O, decode_call, "json", json_buffers, "`.json` is `.{ .binary = buffer, .tokens = buffer }`");
-    if (format == .rest) expect_fields(O, decode_call, "rest", rest_request, "`.rest` is `.{ .binary = buffer, .tokens = buffer, .body = name, .fields = fields }`");
+    if (format == .http) expect_fields(O, decode_call, "http", http_request, "`.http` is `.{ .binary = buffer, .tokens = buffer, .body = name, .fields = fields }`");
     const stores = !is_null(O, "storage");
     const reports = !is_null(O, "storage_usage");
     if (reports and !stores) {
@@ -89,7 +89,7 @@ pub fn encode_plan(comptime O: type) EncodePlan {
     @setEvalBranchQuota(constants.limits.eval_branches_options);
     const format = format_of(O, encode_call);
     expect_options(O, encode_call, format, encode_options(format));
-    if (format == .rest) expect_fields(O, encode_call, "rest", rest_response, "`.rest` is `.{ .response_body = name }`");
+    if (format == .http) expect_fields(O, encode_call, "http", http_response, "`.http` is `.{ .response_body = name }`");
     return .{
         .format = format,
         .any_types = if (format == .binary) &.{} else any_types_of(O, encode_call),
@@ -106,37 +106,41 @@ fn format_of(comptime O: type, comptime call: []const u8) Format {
     }
     const field = field_of(O, "format");
     if (!field.is_comptime) {
-        @compileError("protobuf: " ++ call ++ ": `.format` is known at compile time: write `.binary`, `.json` or `.rest`");
+        @compileError("protobuf: " ++ call ++ ": `.format` is known at compile time: write `.binary`, `.json` or `.http`");
     }
     const value = field.defaultValue().?;
     if (@TypeOf(value) == Format) return value;
     if (@TypeOf(value) == @TypeOf(.enum_literal) and @hasField(Format, @tagName(value))) {
         return @field(Format, @tagName(value));
     }
-    @compileError("protobuf: " ++ call ++ ": `.format` is `.binary`, `.json` or `.rest`");
+    @compileError("protobuf: " ++ call ++ ": `.format` is `.binary`, `.json` or `.http`");
 }
 
 /// Requires `O` to hold each option of `names`, and no other.
 fn expect_options(comptime O: type, comptime call: []const u8, comptime format: Format, comptime names: []const []const u8) void {
-    const kind = @tagName(format);
+    // The format's name with its article: "a binary", "a json", "an http".
+    const kind: []const u8 = switch (format) {
+        .binary, .json => "a " ++ @tagName(format),
+        .http => "an http",
+    };
     for (names) |name| {
         if (!@hasField(O, name)) {
-            @compileError("protobuf: " ++ call ++ ": the options of a " ++ kind ++ " call lack `." ++ name ++ "`: write each option at the call site");
+            @compileError("protobuf: " ++ call ++ ": the options of " ++ kind ++ " call lack `." ++ name ++ "`: write each option at the call site");
         }
     }
     for (@typeInfo(O).@"struct".fields) |field| {
         if (!contains(names, field.name)) {
-            @compileError("protobuf: " ++ call ++ ": `." ++ field.name ++ "` is no option of a " ++ kind ++ " call");
+            @compileError("protobuf: " ++ call ++ ": `." ++ field.name ++ "` is no option of " ++ kind ++ " call");
         }
     }
 }
 
 /// The transcoder's buffers, which a JSON decode's `.json` holds.
 const json_buffers: []const []const u8 = &.{ "binary", "tokens" };
-/// What a REST decode's `.rest` holds: the transcoder's buffers, and the request's parts.
-const rest_request: []const []const u8 = &.{ "binary", "tokens", "body", "fields" };
-/// What a REST encode's `.rest` holds.
-const rest_response: []const []const u8 = &.{"response_body"};
+/// What an HTTP decode's `.http` holds: the transcoder's buffers, and the request's parts.
+const http_request: []const []const u8 = &.{ "binary", "tokens", "body", "fields" };
+/// What an HTTP encode's `.http` holds.
+const http_response: []const []const u8 = &.{"response_body"};
 
 /// Requires the option `name` to be a struct that holds each of `fields`, and no other field,
 /// or fails the compile with `form`, which shows the option as a call writes it.
@@ -205,10 +209,10 @@ test "each set of options gives its plan" {
     const named = comptime decode_plan(@TypeOf(.{ .format = Format.json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} }));
     try testing.expectEqual(@as(usize, 0), named.any_types.len);
     const fields: []const struct { path: []const u8, text: []const u8 } = &.{};
-    const rest = comptime decode_plan(@TypeOf(.{ .format = .rest, .rest = .{ .binary = &binary, .tokens = &tokens, .body = "*", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{A} }));
-    try testing.expect(rest.format == .rest and !rest.stores and rest.any_types[0] == A);
-    const rest_reply = comptime encode_plan(@TypeOf(.{ .format = .rest, .rest = .{ .response_body = "" }, .any_types = &.{A} }));
-    try testing.expect(rest_reply.format == .rest and rest_reply.any_types[0] == A);
+    const http_plan = comptime decode_plan(@TypeOf(.{ .format = .http, .http = .{ .binary = &binary, .tokens = &tokens, .body = "*", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{A} }));
+    try testing.expect(http_plan.format == .http and !http_plan.stores and http_plan.any_types[0] == A);
+    const http_reply = comptime encode_plan(@TypeOf(.{ .format = .http, .http = .{ .response_body = "" }, .any_types = &.{A} }));
+    try testing.expect(http_reply.format == .http and http_reply.any_types[0] == A);
     try testing.expect(comptime encode_plan(@TypeOf(.{ .format = .binary })).format == .binary);
     try testing.expectEqual(@as(usize, 0), comptime encode_plan(@TypeOf(.{ .format = .json, .any_types = &.{} })).any_types.len);
 }

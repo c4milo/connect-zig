@@ -24,7 +24,7 @@ const call_file = @import("call.zig");
 const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const pull = @import("pull.zig");
-const rest_fields = @import("rest/rest_fields.zig");
+const transcoding_fields = @import("transcoding/transcoding_fields.zig");
 const route_app = @import("route_app.zig");
 
 pub const Options = struct {
@@ -51,12 +51,12 @@ pub const Options = struct {
 /// What a route keeps in its request's entry of the router pool. The request and the reply each
 /// have their own areas, so a response may point into its request.
 pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
-    return StateOf(spec.options, dispatch.HandlerState(handler), dispatch.pulls(handler), if (spec.rest) rest_fields.Room else void);
+    return StateOf(spec.options, dispatch.HandlerState(handler), dispatch.pulls(handler), if (spec.transcoded) transcoding_fields.Room else void);
 }
 
-/// A call's state. It names no method, so the rules that one REST route serves share one type
-/// (`rest/rest.zig`).
-fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_messages: bool, comptime Rest: type) type {
+/// A call's state. It names no method, so the rules that one transcoded route serves share one type
+/// (`transcoding/transcoding.zig`).
+fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_messages: bool, comptime Http: type) type {
     return struct {
         /// The route reads no more of the request. A route with no `next` has then written its
         /// whole response too.
@@ -86,8 +86,9 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
         handler_state: Handler = .{},
         /// How far a route with `next` wrote its response.
         outgoing: if (pulls) pull.Outgoing else struct {} = .{},
-        /// The fields a REST route read in the request's path and query (`rest/rest_fields.zig`).
-        rest: Rest = undefined,
+        /// The fields a transcoded route read in the request's path and query
+        /// (`transcoding/transcoding_fields.zig`).
+        transcoded: Http = undefined,
 
         const reply_room_bytes = (options.reply_bytes orelse options.message_bytes) + connect.constants.protocol.envelope_prefix_len;
         /// Whether the route asks the handler for each message of the response.
@@ -157,16 +158,16 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     };
 }
 
-/// What a route's free functions need to know about it at compile time. `rest` marks a route of
-/// a `google.api.http` rule (`rest/rest.zig`).
-pub const RouteSpec = struct { method: connect.Method, options: Options, rest: bool = false };
+/// What a route's free functions need to know about it at compile time. `transcoded` marks a route
+/// of a `google.api.http` rule (`transcoding/transcoding.zig`).
+pub const RouteSpec = struct { method: connect.Method, options: Options, transcoded: bool = false };
 
 /// Reads the head: copies the headers and the query, accepts or refuses the request, and starts
-/// the call. A REST route's `begin` (`rest/rest.zig`) calls the same helpers. Each is inline, so
-/// a routed call runs one function, as it did before REST: as calls, the helpers cost a small
-/// routed call about 10 instructions. The codings are read first and the options are a literal,
-/// as before REST: options from a function cost a small Connect call 11 instructions more
-/// (design §8 step 49).
+/// the call. A transcoded route's `begin` (`transcoding/transcoding.zig`) calls the same helpers.
+/// Each is inline, so a routed call runs one function, as it did before HTTP transcoding: as calls,
+/// the helpers cost a small routed call about 10 instructions. The codings are read first and the
+/// options are a literal, as before HTTP transcoding: options from a function cost a small Connect
+/// call 11 instructions more (design §8 step 49).
 fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), request: *const server.Request, response: *server.Response) !void {
     const codings = route_app.codings_of(app);
     const query = copy_head(app, state, spec.options.message_bytes, request) catch |failure| return answer_status(state, response, head_status(failure));
@@ -268,10 +269,10 @@ fn serve_whole(comptime spec: RouteSpec, comptime handler: anytype, app: anytype
         return stop(dispatch.Interceptors(spec.options.interceptors), app, state, too_large);
     }
     var messages = connect.server.Messages.init(&state.call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
-    // Decision 57: a REST route reads and writes its message as its rule says. The choice is
-    // made here at compile time, so a call of another protocol runs no REST branch.
-    const rest = if (comptime spec.rest) &state.rest.request else {};
-    return dispatch.whole(spec.method, handler, dispatch.Interceptors(spec.options.interceptors), app, &state.call, &messages, rest);
+    // Decision 57: a transcoded route reads and writes its message as its rule says. The choice is
+    // made here at compile time, so a call of another protocol runs no transcoding branch.
+    const transcoded = if (comptime spec.transcoded) &state.transcoded.request else {};
+    return dispatch.whole(spec.method, handler, dispatch.Interceptors(spec.options.interceptors), app, &state.call, &messages, transcoded);
 }
 
 /// Takes each whole envelope of each piece that arrived, and keeps a cut one for the next piece.

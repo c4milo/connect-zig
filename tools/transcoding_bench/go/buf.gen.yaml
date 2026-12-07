@@ -1,0 +1,28 @@
+# The Go code of the transcoding example's schema, which tools/transcoding_bench_check.sh generates
+# into gen/ before it builds, with the plugins it builds at the versions go.mod pins: the messages,
+# connect-go's handlers, grpc-go's interface, and grpc-gateway's HTTP handlers. Google's
+# annotations keep the Go package that genproto holds.
+version: v2
+managed:
+  enabled: true
+  disable:
+    - file_option: go_package
+      module: buf.build/googleapis/googleapis
+  override:
+    - file_option: go_package_prefix
+      value: github.com/c4milo/connect-zig/tools/transcoding_bench/go/gen
+inputs:
+  - directory: ../../../examples/transcoding/proto
+plugins:
+  - local: protoc-gen-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-grpc-gateway
+    out: gen
+    opt: paths=source_relative

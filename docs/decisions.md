@@ -1064,8 +1064,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       One field of colibri's `client.Config` that its own pools read would cut that, and that
       change is colibri's.
 
-57. **A service's `google.api.http` rules are served as REST routes of the generated
-    `Routes`.** Ruled by the owner on 2026-12-05, in four parts
+57. **A service's `google.api.http` rules are served as transcoded routes of the generated
+    `Routes`, through HTTP transcoding.** Ruled by the owner on 2026-12-05, in four parts
     (https://github.com/c4milo/connect-zig/issues/11). REST here is gRPC transcoding as the
     comments of `google/api/http.proto` state it: a JSON body, and fields in the path and in the
     query (`docs/specs/google/api/http.proto`).
@@ -1094,7 +1094,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       Presence, oneofs, closed enums, and storage keep their one code path. A path value is
       written last, so it wins ("Last One Wins"). `protobuf.Format` gains `rest`, with options
       of its own, so no decode call that exists changes (decision 53).
-    - Ruling 4, the reference. `tools/rest_differential_check.sh` sends the same requests to
+    - Ruling 4, the reference. `tools/transcoding_differential_check.sh` sends the same requests to
       connect-zig and to a vanguard-go server on one schema, and compares each status and each
       JSON body, as `tools/cel_differential_check.sh` compares with protovalidate-go
       (decision 56). vanguard-go is connectrpc's own transcoder.
@@ -1150,7 +1150,7 @@ first. Cite an entry by number in code and commits ("decision 6").
         one the client sent. The suite runs over h11, over h2, and over h3. The owner ruled
         the h3 run on the same day: Go's standard client holds no HTTP/3, so Google's client
         takes the transport of quic-go. 51 of the suite's 53 calls pass over each version. Two
-        fail on purpose, and `tools/rest_showcase/known_failing.txt` lists them:
+        fail on purpose, and `tools/transcoding_showcase/known_failing.txt` lists them:
         - One request holds a "/" in the value of a variable of one segment, and Google's Go
           client writes the "/" as it is. http.proto, "Path template syntax", gives such a
           variable one segment, so no rule takes the path. Google's showcase server matches
@@ -1164,7 +1164,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       - The reference server changes two settings of vanguard-go's JSON codec, so that it
         follows proto3 JSON as connect-zig does. It leaves out a field that holds its default
         value. It refuses a member of a body that the message does not name (decision 38).
-      - `tools/rest_differential/requests.txt` lists each request whose two answers differ on
+      - `tools/transcoding_differential/requests.txt` lists each request whose two answers differ on
         purpose, with its reason. A line `body differs:` marks a request whose two answers
         hold the same status, and the check requires that. These are the reasons:
         - colibri's router and connect-zig's route answer 404 and 405 with no body.
@@ -1200,6 +1200,30 @@ first. Cite an entry by number in code and commits ("decision 6").
         instructions. Now each operation of the benchmarks counts as many instructions as on
         main, or fewer. Beaten: the field as a pointer, and the REST code out of line, which
         each kept most of the cost.
+    - Amended by the owner on 2026-12-06: the feature is HTTP transcoding, in the prose, in the
+      public API, and in the names of the files (design §8 step 56). The version is 0.11.0,
+      since a program that names the old public names no longer compiles.
+      - The public names take `http`, as the option `google.api.http` and the rules on
+        `connect.Method` do: `connect.Protocol.http`, `protobuf.Format.http` with its option
+        `.http`, `protobuf.HttpEncodeError`, the namespace `connect.http`, `connect_colibri.http`,
+        and the generated `transport.http`. Each protocol runs over HTTP, so the docs state that
+        `.http` names a call through a `google.api.http` rule.
+      - The names of the protocol core follow: `server.accept_http`, `server.HttpRequest`,
+        `Messages.next_http`, `Reply.prepare_http`, and `Reply.write_direct_http`. So do the
+        limits `http_fields_max`, `http_path_bytes`, and `http_eval_branches_per_method`.
+      - The folders and the files, the build steps, the checks of `tools/ci.sh`, and the charts
+        take `transcoding`: `src/connect/transcoding/`, `examples/transcoding`,
+        `zig build transcoding-check`, the checks `transcoding-differential`,
+        `transcoding-showcase`, and `transcoding-bench`, and the chart `transcoding-vs-others`.
+      - The prose says "transcoded route", "transcoded call", and "HTTP transcoder". Google's
+        generated Go REST client and vanguard-go's `RESTCodec` keep their names.
+      - Before: `rest` in each of these names, and "REST" in the prose. Beaten, for the scope:
+        the prose alone, which kept the public names and broke nothing; and the prose with the
+        public API, which kept the names of the files. Beaten, for the public names: `http_json`,
+        Google's term "HTTP/JSON", which is longer and does not read as plain HTTP; and
+        `transcoded`, which names what happens to a call and not its format. Beaten, for the
+        files: the API's word, as `http_bench_check.sh`, since each check of connect-zig
+        measures HTTP.
 
     Beaten: a change to colibri's router first, for variables of several segments and for
     verbs, which makes the REST work wait on a colibri release; one wildcard route for each
@@ -1214,15 +1238,15 @@ first. Cite an entry by number in code and commits ("decision 6").
     query parameter and on a stream's JSON; Envoy's test vectors copied into the tree, which
     do not grow with new cases; and unit tests with a curl check alone.
 
-58. **A REST benchmark loads five transcoders over sockets, each on one core.** Asked for by
-    the owner on 2026-12-05, who ruled its method on the same day. It measures connect-zig's
+58. **A transcoding benchmark loads five HTTP transcoders over sockets, each on one core.** Asked
+    for by the owner on 2026-12-05, who ruled its method on the same day. It measures connect-zig's
     REST routes against the transcoders of other languages (design §8 steps 52 and 53).
     - The servers: connect-zig's routes on `colibri.Server`; vanguard-go v0.6.0 on connect-go,
-      the reference of `tools/rest_differential_check.sh`; grpc-gateway v2.34.0, with its
+      the reference of `tools/transcoding_differential_check.sh`; grpc-gateway v2.34.0, with its
       handlers in the same process; ASP.NET Core's gRPC JSON transcoding 11.0.0 on Kestrel; and
       Envoy v1.40.2's `grpc_json_transcoder` filter.
-    - Each serves the schema of `examples/rest`, with its rules, and the same five books, which
-      no call changes. CreateBook answers the book that it names and does not keep it, so each
+    - Each serves the schema of `examples/transcoding`, with its rules, and the same five books,
+      which no call changes. CreateBook answers the book that it names and does not keep it, so each
       call answers 200 again. So a call costs the HTTP server, the router, and the transcoder,
       and its handler costs almost nothing.
     - Found on 2026-12-05: Envoy's transcoder takes a `response_body` only for a field of type
@@ -1276,6 +1300,11 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Beaten: one call in memory, as `bench/call.zig` runs it, which leaves Envoy out, since
       Envoy is a proxy; h2 and TLS, as production serves REST; one core for Envoy and its
       upstream, which charges Envoy for a second server; and a local run with a table alone.
+    - Amended on 2026-12-06, with decision 57: the benchmark takes the word `transcoding`. Its
+      script is `tools/transcoding_bench_check.sh`, its check is `transcoding-bench`, and its
+      charts are `transcoding-vs-others-<arch>.svg`. Before: `rest`. The charts job compares
+      a chart with the previous tag's chart of the same name (`tools/charts_compare.py`). So
+      v0.11.0's comparison gives each value of these charts as new.
 
 ## Validation
 

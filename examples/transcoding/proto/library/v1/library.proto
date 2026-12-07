@@ -1,0 +1,110 @@
+// The transcoding example's service: a library of books. Each method holds a google.api.http rule,
+// so the service answers transcoded calls beside Connect, gRPC and gRPC-Web calls (decision 57).
+syntax = "proto3";
+
+package library.v1;
+
+import "google/api/annotations.proto";
+
+service LibraryService {
+  // GET /v1/shelves/1/books/dune. The variable takes four segments of the path. The second
+  // rule takes the same name after /v1/books/, with a variable of any number of segments.
+  rpc GetBook(GetBookRequest) returns (Book) {
+    option (google.api.http) = {
+      get: "/v1/{name=shelves/*/books/*}"
+      additional_bindings {get: "/v1/books/{name=**}"}
+    };
+  }
+  // GET /v1/shelves/1/books?pageSize=2&genre=GENRE_FICTION. The query holds each field that
+  // the path does not. The reply's body is the list alone.
+  rpc ListBooks(ListBooksRequest) returns (ListBooksResponse) {
+    option (google.api.http) = {
+      get: "/v1/{parent=shelves/*}/books"
+      response_body: "books"
+    };
+  }
+  // POST /v1/shelves/2/books?bookId=emma. The body is the field `book`.
+  rpc CreateBook(CreateBookRequest) returns (Book) {
+    option (google.api.http) = {
+      post: "/v1/{parent=shelves/*}/books"
+      body: "book"
+    };
+  }
+  // PATCH /v1/shelves/3/books/ulysses. The path names a field of the body's message.
+  rpc UpdateBook(UpdateBookRequest) returns (Book) {
+    option (google.api.http) = {
+      patch: "/v1/{book.name=shelves/*/books/*}"
+      body: "book"
+    };
+  }
+  // DELETE /v1/shelves/5/books/walden.
+  rpc DeleteBook(DeleteBookRequest) returns (DeleteBookResponse) {
+    option (google.api.http) = {delete: "/v1/{name=shelves/*/books/*}"};
+  }
+  // POST /v1/shelves/4/books/solaris:lend. A verb follows the variable, and the body is the
+  // whole request.
+  rpc LendBook(LendBookRequest) returns (Book) {
+    option (google.api.http) = {
+      post: "/v1/{name=shelves/*/books/*}:lend"
+      body: "*"
+    };
+  }
+}
+
+enum Genre {
+  GENRE_UNSPECIFIED = 0;
+  GENRE_FICTION = 1;
+  GENRE_SCIENCE = 2;
+}
+
+message Book {
+  // The book's resource name: shelves/{shelf}/books/{book}.
+  string name = 1;
+  string title = 2;
+  string author = 3;
+  int32 pages = 4;
+  Genre genre = 5;
+  // Who holds the book, or empty when the book is on its shelf.
+  string reader = 6;
+}
+
+message GetBookRequest {
+  string name = 1;
+}
+
+message ListBooksRequest {
+  // The shelf: shelves/{shelf}.
+  string parent = 1;
+  // The most books the reply holds, or 0 for all.
+  int32 page_size = 2;
+  // The genre of each book the reply holds, or GENRE_UNSPECIFIED for any.
+  Genre genre = 3;
+}
+
+message ListBooksResponse {
+  repeated Book books = 1;
+}
+
+message CreateBookRequest {
+  // The shelf: shelves/{shelf}.
+  string parent = 1;
+  // The last segment of the new book's name.
+  string book_id = 2;
+  Book book = 3;
+}
+
+message UpdateBookRequest {
+  // The book's new title, author, pages and genre, under its name.
+  Book book = 1;
+}
+
+message DeleteBookRequest {
+  string name = 1;
+}
+
+message DeleteBookResponse {}
+
+message LendBookRequest {
+  string name = 1;
+  string reader = 2;
+}

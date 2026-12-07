@@ -196,7 +196,7 @@ EXAMPLES = {
         ("serve", None),
         ("sh", "../../interop/otel/run.sh " + URL + " $PWD/../harness/tls/ca.pem"),
     ],
-    "rest": [
+    "transcoding": [
         ("run", None),
         ("serve", None),
         ("sh", "curl --cacert " + CA + " " + URL + "/v1/shelves/1/books/dune"),

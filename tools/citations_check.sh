@@ -12,9 +12,9 @@
 #   comments of docs/specs/google/api/http.proto: a comment line that holds the title alone. The
 #   citation is in a comment, or in a string, where a backslash comes before each quote. Each
 #   citation `http.proto, HttpRule.<field>` names a field of the message `HttpRule`, or its oneof.
-#   docs/rest.md holds such citations too.
-# - Each test that docs/rest.md names, as `<file>`: "<name>", exists: a `test "<name>"` of a Zig
-#   file, a case `.name = "<name>"` of build/rest_check.zig, or a line of a text file.
+#   docs/transcoding.md holds such citations too.
+# - Each test that docs/transcoding.md names, as `<file>`: "<name>", exists: a `test "<name>"` of a
+#   Zig file, a case `.name = "<name>"` of build/transcoding_check.zig, or a line of a text file.
 #
 # It needs python3.
 set -eu
@@ -60,7 +60,7 @@ rule_fields = set(re.findall(r"^ +(?:repeated +)?[\w.]+ +(\w+) += +\d+;", rule_t
 rule_fields |= set(re.findall(r"^ +oneof +(\w+) +\{", rule_text, re.M))
 http_count = 0
 http_paths = glob.glob("src/**/*.zig", recursive=True) + glob.glob("build/*.zig") + glob.glob("tools/fixtures/*.zig")
-http_paths += ["docs/rest.md"]
+http_paths += ["docs/transcoding.md"]
 for path in sorted(http_paths):
     joined = re.sub(r"\n\s*//[/!]?\s*", " ", pathlib.Path(path).read_text(encoding="utf-8"))
     for title in re.findall(r'http\.proto,\s*\\?"([^"\\]+)\\?"', joined):
@@ -80,16 +80,16 @@ def holds_test(path, name):
     return name in text.splitlines()
 
 
-# docs/rest.md names the tests of each form of a rule (decision 57).
+# docs/transcoding.md names the tests of each form of a rule (decision 57).
 test_count = 0
-for path, name in re.findall(r'`([\w./-]+\.(?:zig|txt))`: "([^"]+)"', pathlib.Path("docs/rest.md").read_text(encoding="utf-8")):
+for path, name in re.findall(r'`([\w./-]+\.(?:zig|txt))`: "([^"]+)"', pathlib.Path("docs/transcoding.md").read_text(encoding="utf-8")):
     test_count += 1
     if not pathlib.Path(path).is_file() or not holds_test(path, name):
-        wrong.append(f"docs/rest.md: {path} holds no test \"{name}\"")
+        wrong.append(f"docs/transcoding.md: {path} holds no test \"{name}\"")
 if wrong:
     print("\n".join(wrong))
     sys.exit(1)
 print(f"{count} citations of the CEL specifications name a section of them")
 print(f"{http_count} citations of http.proto name a title of its comments or a field of HttpRule")
-print(f"{test_count} tests that docs/rest.md names exist")
+print(f"{test_count} tests that docs/transcoding.md names exist")
 PYTHON

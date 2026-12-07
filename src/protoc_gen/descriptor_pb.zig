@@ -213,7 +213,7 @@ pub const CustomHttpPattern = struct {
     } };
 };
 
-/// google.api.HttpRule: one REST mapping of a method (http.proto, HttpRule; decision 57). The
+/// google.api.HttpRule: one HTTP mapping of a method (http.proto, HttpRule; decision 57). The
 /// file is proto3, so a field with no value is its default. `selector` is not read: it names a
 /// method in a service configuration, and an option sits on its method.
 pub const HttpRule = struct {
@@ -240,7 +240,7 @@ pub const HttpRule = struct {
 
 pub const MethodOptions = struct {
     idempotency_level: ?IdempotencyLevel = null,
-    /// `(google.api.http)`: the extension of MethodOptions that maps the method to REST
+    /// `(google.api.http)`: the extension of MethodOptions that maps the method to HTTP
     /// (annotations.proto; decision 57).
     http: ?HttpRule = null,
     pub const FieldNumber = enum(u29) { idempotency_level = 34, http = 72295728 };

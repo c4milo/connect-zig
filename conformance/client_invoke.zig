@@ -160,7 +160,7 @@ fn read_end(self: anytype, now_ns: u64) void {
     assert(self.finished);
     assert(!self.stopped);
     var response = self.call.read(self.storage);
-    reading.read_rest(self, &response);
+    reading.read_http(self, &response);
     self.result.failure = outcome_at(self.result.failure, self.deadline_ns, now_ns);
 }
 

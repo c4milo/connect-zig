@@ -9,14 +9,16 @@ pub const Protocol = enum {
     connect,
     grpc,
     grpc_web,
-    /// gRPC transcoding: a method's `google.api.http` rule served as REST (decision 57). No
-    /// Content-Type names it. A route that a rule made knows that its request speaks it.
-    rest,
+    /// HTTP transcoding, which http.proto calls gRPC transcoding: a call through a method's
+    /// `google.api.http` rule (decision 57). Each protocol runs over HTTP, but `http` names such a
+    /// call alone. No Content-Type names it. A route that a rule made knows that its request is
+    /// transcoded.
+    http,
 };
 
-/// What a REST request speaks: one JSON message, with no envelope (http.proto, "Rules for HTTP
-/// mapping").
-pub const rest: Speaks = .{ .protocol = .rest, .codec = .json, .enveloped = false };
+/// What a transcoded request speaks: one JSON message, with no envelope (http.proto, "Rules for
+/// HTTP mapping").
+pub const http: Speaks = .{ .protocol = .http, .codec = .json, .enveloped = false };
 
 /// How a message is serialized.
 pub const Codec = enum {
@@ -91,8 +93,8 @@ pub fn content_type(speaks: Speaks) []const u8 {
         // gRPC: "application/grpc" alone means proto (PROTOCOL-HTTP2.md, "Content-Type").
         .grpc => if (json) "application/grpc+json" else "application/grpc",
         .grpc_web => if (json) "application/grpc-web+json" else "application/grpc-web+proto",
-        // A REST body is one JSON message (decision 57).
-        .rest => "application/json",
+        // A transcoded body is one JSON message (decision 57).
+        .http => "application/json",
     };
 }
 
@@ -136,8 +138,9 @@ test "each protocol writes the content type it reads, for each codec" {
     }
 }
 
-test "REST writes JSON's content type, which reads as Connect's unary JSON" {
-    try testing.expectEqualStrings("application/json", content_type(rest));
-    // No Content-Type names REST: the route of a rule knows its request speaks it.
-    try testing.expectEqual(Protocol.connect, (try of_content_type(content_type(rest))).protocol);
+test "http writes JSON's content type, which reads as Connect's unary JSON" {
+    try testing.expectEqualStrings("application/json", content_type(http));
+    // No Content-Type names HTTP transcoding: the route of a rule knows that its request is
+    // transcoded.
+    try testing.expectEqual(Protocol.connect, (try of_content_type(content_type(http))).protocol);
 }

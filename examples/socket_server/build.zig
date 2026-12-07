@@ -12,7 +12,7 @@ const services = [_]struct { project: []const u8, modules: []const []const u8 }{
     .{ .project = "github", .modules = &.{"github_service"} },
     .{ .project = "oidc", .modules = &.{"account_service"} },
     .{ .project = "otlp", .modules = &.{ "otlp", "otlp_service" } },
-    .{ .project = "rest", .modules = &.{"library_service"} },
+    .{ .project = "transcoding", .modules = &.{"library_service"} },
 };
 
 pub fn build(b: *std.Build) void {

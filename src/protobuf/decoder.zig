@@ -1,13 +1,13 @@
-//! `Decoder`: what decodes a message, binary, JSON or REST, with the program's CPU features. A program
-//! makes one as it starts, with the features it detected once, and decodes with it from then on.
-//! The decode checks each string of its input for UTF-8 with those features, once: a repeated
-//! field's iterator and `Lazy.get` read the checked bytes later and check them no more.
+//! `Decoder`: what decodes a message, binary, JSON or HTTP transcoding, with the program's CPU
+//! features. A program makes one as it starts, with the features it detected once, and decodes with
+//! it from then on. The decode checks each string of its input for UTF-8 with those features, once:
+//! a repeated field's iterator and `Lazy.get` read the checked bytes later and check them no more.
 const std = @import("std");
 const platform = @import("stdx").platform;
 const constants = @import("constants.zig");
 const decode_file = @import("decode.zig");
 const json_decode = @import("json_decode.zig");
-const rest_decode = @import("rest/rest_decode.zig");
+const transcoding_decode = @import("transcoding/transcoding_decode.zig");
 const json_scalar = @import("json_scalar.zig");
 const any = @import("any.zig");
 const call_options = @import("call_options.zig");
@@ -40,14 +40,14 @@ pub const Decoder = struct {
     /// - `.format = .json`: `input` is a proto3 JSON text, which the transcoder writes as the
     ///   binary encoding into `.json.binary`, reading one token at a time into `.json.tokens`
     ///   (decision 9). Strings and bytes point into `.json.binary`.
-    /// - `.format = .rest`: `input` is the JSON body of a REST request, and `.rest.fields` the
-    ///   fields its path and its query name (`FieldText`). `.rest.body` says what the body is,
+    /// - `.format = .http`: `input` is the JSON body of a transcoded request, and `.http.fields`
+    ///   the fields its path and its query name (`FieldText`). `.http.body` says what the body is,
     ///   as the rule's `HttpRule.body` does: "*" for the message, a field's .proto name for that
     ///   field's value, and "" for a request with no body, whose `input` is empty. The
     ///   transcoder writes the body and then the fields as one binary encoding into
-    ///   `.rest.binary`, which strings and bytes point into (decision 57). A field of the path
+    ///   `.http.binary`, which strings and bytes point into (decision 57). A field of the path
     ///   or the query wins over the body's. A field that is not repeated takes one of
-    ///   `.rest.fields`, which holds at most `constants.limits.rest_fields_max`.
+    ///   `.http.fields`, which holds at most `constants.limits.http_fields_max`.
     /// - `.storage`: the buffer the decode reads each repeated field's elements into while it has
     ///   room, so a later read of them parses nothing again, and a binary decode each `Lazy`
     ///   field's message too (decision 37). A program that reads every field passes one. A field
@@ -56,9 +56,9 @@ pub const Decoder = struct {
     /// - `.storage_usage`: what the decode took of `.storage`, and whether a field found no room.
     /// - `.any_types`: the types a JSON Any may name besides the well-known types (decision 21).
     ///
-    /// A JSON or a REST decode with storage takes what the decode with none takes, and refuses what it
-    /// refuses. That decode reads one level, so a message that the stored decode refuses below
-    /// its top level is decoded as it would decode it, with nothing in `.storage`: a list
+    /// A JSON or an HTTP decode with storage takes what the decode with none takes, and refuses
+    /// what it refuses. That decode reads one level, so a message that the stored decode refuses
+    /// below its top level is decoded as it would decode it, with nothing in `.storage`: a list
     /// element's field that the text names twice, which it leaves for the read of the element.
     ///
     /// Each call compiles to the private function its options name, and no option is tested as
@@ -72,9 +72,9 @@ pub const Decoder = struct {
             if (comptime !plan.reports) return json_stored(decoder, T, input, options.json.binary, options.json.tokens, options.storage, registry);
             return json_stored_usage(decoder, T, input, options.json.binary, options.json.tokens, options.storage, options.storage_usage, registry);
         }
-        if (comptime plan.format == .rest) {
+        if (comptime plan.format == .http) {
             const registry = comptime registry_of(plan.any_types);
-            const bytes = try rest_decode.transcode(T, input, options.rest.body, options.rest.fields, options.rest.binary, options.rest.tokens, decoder.cpu_features, registry);
+            const bytes = try transcoding_decode.transcode(T, input, options.http.body, options.http.fields, options.http.binary, options.http.tokens, decoder.cpu_features, registry);
             if (comptime !plan.stores) return decode_transcoded(T, bytes);
             if (comptime !plan.reports) return transcoded_stored(decoder, T, bytes, options.storage);
             return transcoded_stored_usage(decoder, T, bytes, options.storage, options.storage_usage);
@@ -86,11 +86,11 @@ pub const Decoder = struct {
 };
 
 /// What a decode with options of the type `O` fails with: `Error` for the binary encoding, and
-/// `JsonDecodeError` for JSON and for REST.
+/// `JsonDecodeError` for JSON and for HTTP transcoding.
 fn DecodeFailure(comptime O: type) type {
     return switch (call_options.decode_plan(O).format) {
         .binary => decode_file.Error,
-        .json, .rest => json_scalar.DecodeError,
+        .json, .http => json_scalar.DecodeError,
     };
 }
 
@@ -145,8 +145,8 @@ fn json_stored_usage(decoder: *const Decoder, comptime T: type, text: []const u8
     return message;
 }
 
-/// Decodes the binary a REST request's transcoder wrote into `storage`, as `json_stored` decodes
-/// a JSON text's.
+/// Decodes the binary a transcoded request's transcoder wrote into `storage`, as `json_stored`
+/// decodes a JSON text's.
 fn transcoded_stored(decoder: *const Decoder, comptime T: type, bytes: []const u8, storage: []u8) json_scalar.DecodeError!T {
     var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };
     const message = decode_file.decode_depth(T, bytes, constants.limits.depth_max, .transcoded, &store) catch

@@ -91,11 +91,11 @@ pub const limits = struct {
     /// as 10^-15 > 2^-52 and 10^-6 > 2^-23 (json_float.zig says why).
     pub const json_double_exact_digits_max = 15;
     pub const json_float_exact_digits_max = 6;
-    /// The most fields of a REST request's path and query that one decode takes
+    /// The most fields of a transcoded request's path and query that one decode takes
     /// (`FieldText`). The transcoder keeps the fields of each message as the bits of one
     /// integer, and each field is compared with the others, at most 2,016 pairs for each
     /// level of a path.
-    pub const rest_fields_max = 64;
+    pub const http_fields_max = 64;
 };
 
 comptime {

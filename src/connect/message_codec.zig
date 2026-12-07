@@ -25,7 +25,7 @@ pub const Scratch = struct {
     storage_short: ?*u64 = null,
 };
 
-pub const EncodeError = proto.EncodeError || proto.JsonEncodeError || proto.RestEncodeError;
+pub const EncodeError = proto.EncodeError || proto.JsonEncodeError || proto.HttpEncodeError;
 pub const DecodeError = proto.Error || proto.JsonDecodeError;
 
 /// Encodes `message` in `codec`. JSON is written with the program's CPU features, which the
@@ -67,26 +67,26 @@ fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: [
     return message;
 }
 
-/// Decodes a REST request's message: the JSON `octets` of its body, which is what `body` names,
-/// then each of `fields`, which the path and the query name (decision 57). The message's
+/// Decodes a transcoded request's message: the JSON `octets` of its body, which is what `body`
+/// names, then each of `fields`, which the path and the query name (decision 57). The message's
 /// strings point into `scratch.work`, and its repeated fields into `scratch.storage` while it
 /// has room.
-pub fn decode_rest(comptime T: type, octets: []const u8, body: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
+pub fn decode_http(comptime T: type, octets: []const u8, body: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     if (scratch.storage.len == 0) {
-        return decoder.decode(T, octets, .{ .format = .rest, .rest = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+        return decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
     }
     var usage: proto.StorageUsage = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .rest, .rest = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
+    const message = try decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
     count_short(usage, scratch);
     return message;
 }
 
-/// Encodes a REST reply's body: `message` as JSON, or its one field that `response_body` names
-/// (http.proto, HttpRule.response_body).
-pub fn encode_rest(comptime T: type, message: *const T, response_body: []const u8, buffer: []u8, cpu_features: platform.CpuFeatures) EncodeError![]const u8 {
+/// Encodes a transcoded reply's body: `message` as JSON, or its one field that `response_body`
+/// names (http.proto, HttpRule.response_body).
+pub fn encode_http(comptime T: type, message: *const T, response_body: []const u8, buffer: []u8, cpu_features: platform.CpuFeatures) EncodeError![]const u8 {
     const encoder: proto.Encoder = .init(cpu_features);
-    return encoder.encode(T, message, buffer, .{ .format = .rest, .rest = .{ .response_body = response_body }, .any_types = &.{} });
+    return encoder.encode(T, message, buffer, .{ .format = .http, .http = .{ .response_body = response_body }, .any_types = &.{} });
 }
 
 fn count_short(usage: proto.StorageUsage, scratch: Scratch) void {

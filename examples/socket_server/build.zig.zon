@@ -13,7 +13,7 @@
         .github = .{ .path = "../github" },
         .oidc = .{ .path = "../oidc" },
         .otlp = .{ .path = "../otlp" },
-        .rest = .{ .path = "../rest" },
+        .transcoding = .{ .path = "../transcoding" },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src" },
 }

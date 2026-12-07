@@ -30,8 +30,8 @@ const files = struct {
     pub const json_encode = @import("json_encode.zig");
     pub const json_decode = @import("json_decode.zig");
     pub const json_decode_wkt = @import("json_decode_wkt.zig");
-    pub const rest_decode = @import("rest/rest_decode.zig");
-    pub const rest_encode = @import("rest/rest_encode.zig");
+    pub const transcoding_decode = @import("transcoding/transcoding_decode.zig");
+    pub const transcoding_encode = @import("transcoding/transcoding_encode.zig");
     pub const any = @import("any.zig");
     pub const time_text = @import("time_text.zig");
     pub const wkt = @import("wkt.zig");
@@ -61,15 +61,15 @@ pub const Error = files.decode.Error;
 /// What a binary encode and `encoded_len` fail with.
 pub const EncodeError = files.encode.Error;
 
-/// The encoding a decode reads or an encode writes: `.binary`, `.json` or `.rest` (decisions 53
+/// The encoding a decode reads or an encode writes: `.binary`, `.json` or `.http` (decisions 53
 /// and 57).
 pub const Format = files.call_options.Format;
-/// One field that a REST request's path or query names, with its value's text (decision 57).
-pub const FieldText = files.rest_decode.FieldText;
+/// One field that a transcoded request's path or query names, with its value's text (decision 57).
+pub const FieldText = files.transcoding_decode.FieldText;
 /// Why one text cannot fill the field a path names, which a route asks of each variable of a
 /// path template at compile time (decision 57).
-pub const field_text_refusal = files.rest_decode.field_text_refusal;
-pub const FieldTextRefusal = files.rest_decode.FieldTextRefusal;
+pub const field_text_refusal = files.transcoding_decode.field_text_refusal;
+pub const FieldTextRefusal = files.transcoding_decode.FieldTextRefusal;
 /// Decodes either format with the program's CPU features, which it takes once, at `init`.
 pub const Decoder = files.decoder.Decoder;
 /// Encodes either format with the program's CPU features, which it takes once, at `init`.
@@ -84,11 +84,11 @@ pub fn encoded_len(comptime T: type, message: *const T) EncodeError!usize {
 
 /// What a JSON encode fails with.
 pub const JsonEncodeError = files.json_scalar.EncodeError;
-/// What a JSON decode and a REST decode refuse a text with, or fail with for want of room.
+/// What a JSON decode and an HTTP decode refuse a text with, or fail with for want of room.
 pub const JsonDecodeError = files.json_scalar.DecodeError;
-/// What a REST encode fails with: a JSON encode's errors, and a `response_body` that names no
+/// What an HTTP encode fails with: a JSON encode's errors, and a `response_body` that names no
 /// field.
-pub const RestEncodeError = files.rest_encode.Error;
+pub const HttpEncodeError = files.transcoding_encode.Error;
 
 /// The well-known types with their own JSON form (design §5).
 pub const wkt = struct {
@@ -121,7 +121,7 @@ test "the root exports the names a program calls" {
         "View",            "Unknown",         "Repeated",           "Lazy",             "Error",     "EncodeError",
         "Decoder",         "Encoder",         "StorageUsage",       "encoded_len",      "Format",    "map_get",
         "JsonEncodeError", "JsonDecodeError", "wkt",                "FieldOptions",     "field_of",  "WireType",
-        "FieldText",       "RestEncodeError", "field_text_refusal", "FieldTextRefusal",
+        "FieldText",       "HttpEncodeError", "field_text_refusal", "FieldTextRefusal",
     });
 }
 
@@ -147,8 +147,8 @@ test {
     _ = @import("protobuf_fast_path_number_test.zig");
     _ = @import("protobuf_round_trip_test.zig");
     _ = @import("protobuf_json_round_trip_test.zig");
-    _ = @import("rest/rest_decode_test.zig");
-    _ = @import("rest/rest_encode_test.zig");
-    _ = @import("rest/rest_forms_test.zig");
-    _ = @import("rest/rest_fuzz_test.zig");
+    _ = @import("transcoding/transcoding_decode_test.zig");
+    _ = @import("transcoding/transcoding_encode_test.zig");
+    _ = @import("transcoding/transcoding_forms_test.zig");
+    _ = @import("transcoding/transcoding_fuzz_test.zig");
 }

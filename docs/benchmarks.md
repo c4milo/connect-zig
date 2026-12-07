@@ -10,7 +10,8 @@ Each chart also compares connect-zig's bars with the previous tag's. A dashed li
 at the previous tag's value, and ▲ or ▼ after its label marks a value 5% or more better or worse.
 A chart whose CPU model differs from the previous tag's marks nothing, since its times do not
 compare. A full-stack bar's change counts against connect-rust's change in the same job, and a
-REST bar's against vanguard-go's, so a runner that is slower for every server marks nothing. The release's notes and the run's summary list the same changes as a table. A time compares only
+transcoding bar's against vanguard-go's, so a runner that is slower for every server marks nothing.
+The release's notes and the run's summary list the same changes as a table. A time compares only
 with times of the same job on the same machine, as [performance.md](performance.md) asks.
 
 ## The codec
@@ -152,15 +153,15 @@ validator and times the median of 11 batches of about 20 ms. connect-zig decodes
 The run's summary holds the nanoseconds of each case, with the decode and without it, on both
 machines.
 
-## REST transcoding
+## HTTP transcoding
 
-The REST example's library on five transcoders, each on one core, over HTTP/1.1 in cleartext
+The transcoding example's library on five transcoders, each on one core, over HTTP/1.1 in cleartext
 (decision 58).
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three REST calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
 
-`tools/rest_bench_check.sh` serves `examples/rest`'s library on each server, with the same rules
-and the same five books:
+`tools/transcoding_bench_check.sh` serves `examples/transcoding`'s library on each server, with the
+same rules and the same five books:
 
 | Server | Language | How it transcodes |
 | --- | --- | --- |

@@ -18,9 +18,9 @@ const files = struct {
     pub const end_stream = @import("end_stream.zig");
     pub const trailers = @import("trailers.zig");
     pub const get = @import("get.zig");
-    pub const rest_template = @import("rest/rest_template.zig");
-    pub const rest_query = @import("rest/rest_query.zig");
-    pub const rest_error = @import("rest/rest_error.zig");
+    pub const transcoding_template = @import("transcoding/transcoding_template.zig");
+    pub const transcoding_query = @import("transcoding/transcoding_query.zig");
+    pub const transcoding_error = @import("transcoding/transcoding_error.zig");
     pub const message_codec = @import("message_codec.zig");
     pub const server_head = @import("server_head.zig");
     pub const server_request = @import("server_request.zig");
@@ -68,9 +68,9 @@ pub const Lookup = files.server_head.Lookup;
 /// A server's side of a call: the head, the request's messages, and the reply.
 pub const server = struct {
     pub const accept = files.server_head.accept;
-    /// Reads the head of a REST request, which a route matched to a method's rule.
-    pub const accept_rest = files.server_head.accept_rest;
-    pub const RestRequest = files.server_head.RestRequest;
+    /// Reads the head of a transcoded request, which a route matched to a method's rule.
+    pub const accept_http = files.server_head.accept_http;
+    pub const HttpRequest = files.server_head.HttpRequest;
     pub const Options = files.server_head.Options;
     pub const Accepted = files.server_head.Accepted;
     pub const Refused = files.server_head.Refused;
@@ -176,15 +176,16 @@ pub const get = struct {
     pub const Error = files.get.Error;
 };
 
-/// gRPC transcoding, which serves a method's `google.api.http` rules as REST (decision 57).
-pub const rest = struct {
-    pub const Template = files.rest_template.Template;
-    pub const Segment = files.rest_template.Segment;
-    pub const Variable = files.rest_template.Variable;
-    pub const TemplateError = files.rest_template.Error;
-    /// Reads a query's parameters as the fields of a REST request.
-    pub const read_query = files.rest_query.read_query;
-    pub const QueryError = files.rest_query.Error;
+/// HTTP transcoding, which serves a method's `google.api.http` rules (decision 57): what parses
+/// a rule's path template and reads a request's query.
+pub const http = struct {
+    pub const Template = files.transcoding_template.Template;
+    pub const Segment = files.transcoding_template.Segment;
+    pub const Variable = files.transcoding_template.Variable;
+    pub const TemplateError = files.transcoding_template.Error;
+    /// Reads a query's parameters as the fields of a transcoded request.
+    pub const read_query = files.transcoding_query.read_query;
+    pub const QueryError = files.transcoding_query.Error;
 };
 
 /// google.rpc.Status in binary.
@@ -201,7 +202,7 @@ test "the root exports the names a program calls" {
         "GzipDecoder", "ZstdDecoder", "BrotliDecoder", "Envelope",    "EnvelopeFlags", "EnvelopeReader",
         "EndStream",   "envelope",    "protocol",      "timeout",     "compression",   "error_json",
         "end_stream",  "trailers",    "get",           "status",      "Scratch",       "Lookup",
-        "server",      "client",      "Client",        "HttpRule",    "rest",
+        "server",      "client",      "Client",        "HttpRule",    "http",
     });
 }
 
@@ -209,6 +210,6 @@ test {
     std.testing.refAllDecls(files);
     _ = @import("exchange_test.zig");
     _ = @import("client_response_test.zig");
-    _ = @import("rest/rest_test.zig");
-    _ = @import("rest/rest_fuzz_test.zig");
+    _ = @import("transcoding/transcoding_test.zig");
+    _ = @import("transcoding/transcoding_fuzz_test.zig");
 }

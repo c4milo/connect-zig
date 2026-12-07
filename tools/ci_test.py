@@ -13,8 +13,8 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
-import rest_chart_test
 import speed_chart_test
+import transcoding_chart_test
 
 script = pathlib.Path(__file__).resolve().parent / "ci.sh"
 benchmarks = {
@@ -25,7 +25,7 @@ benchmarks = {
     "fullstack-compression",
     "fullstack-compression-cleartext",
     "validate-compare",
-    "rest-bench",
+    "transcoding-bench",
 }
 tag_checks = benchmarks | {"fuzz-long"}
 
@@ -52,7 +52,8 @@ class MatrixTest(unittest.TestCase):
         jobs = matrix("push") + matrix("tag")
         arm = {check for check, runner in jobs if runner == "ubuntu-26.04-arm"}
         self.assertEqual(
-            arm, {"test", "bench-compare", "fullstack", "fullstack-compression", "validate-compare", "rest-bench"}
+            arm,
+            {"test", "bench-compare", "fullstack", "fullstack-compression", "validate-compare", "transcoding-bench"},
         )
         for check in arm:
             self.assertIn((check, "ubuntu-26.04"), jobs)
@@ -102,7 +103,7 @@ class DrawChartsTest(unittest.TestCase):
             self.assertIn('class="was"', (second / "speed-vs-go.svg").read_text())
             self.assertTrue((second / "speed-vs-go.json").exists())
 
-    def test_the_rest_benchmark_draws_its_chart(self):
+    def test_the_transcoding_benchmark_draws_its_chart(self):
         # The chart stops on a report that measured another commit than the checkout's, which
         # ci.sh names.
         head = subprocess.run(
@@ -112,12 +113,12 @@ class DrawChartsTest(unittest.TestCase):
             text=True,
             check=True,
         ).stdout.strip()
-        report = rest_chart_test.report_text().replace("connect-zig abc1234;", f"connect-zig {head};")
+        report = transcoding_chart_test.report_text().replace("connect-zig abc1234;", f"connect-zig {head};")
         self.assertIn(f"connect-zig {head};", report)
         with tempfile.TemporaryDirectory() as work:
-            draw_charts(report, pathlib.Path(work), check="rest-bench")
+            draw_charts(report, pathlib.Path(work), check="transcoding-bench")
             # An arm64 runner's chart takes the name's "-arm64" form.
-            drawn = sorted(path.name for path in pathlib.Path(work).glob("rest-vs-others*.svg"))
+            drawn = sorted(path.name for path in pathlib.Path(work).glob("transcoding-vs-others*.svg"))
             self.assertEqual(len(drawn), 1)
             self.assertIn("connect-zig serves", pathlib.Path(work, drawn[0]).read_text())
 

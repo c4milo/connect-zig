@@ -124,7 +124,7 @@ pub fn check(comptime method: connect.Method, comptime handler: anytype) void {
 }
 
 /// The state of a handler that keeps none. Each such handler has this one type, so the rules of
-/// one REST route share one `CallState` (`rest/rest.zig`).
+/// one transcoded route share one `CallState` (`transcoding/transcoding.zig`).
 pub const NoState = struct {};
 
 /// The state a type handler keeps for one call: its `State`, or none.
@@ -134,18 +134,18 @@ pub fn HandlerState(comptime handler: anytype) type {
 }
 
 /// Calls a function handler with its whole request, between the interceptors, and ends the call.
-pub fn whole(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, rest: anytype) !void {
+pub fn whole(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, transcoded: anytype) !void {
     comptime assert(!is_streaming(handler));
     if (I.on_call(app, call)) |refusal| return call_file.finish(call, I.on_finish(app, call, refusal));
     switch (comptime method.stream_type) {
         .unary, .client_stream => {
             var response: Response(method.Response) = .{ .any = .{ .call = call } };
-            const failure = invoke(method, handler, I, app, call, messages, rest, &response);
-            return respond_one(method.Response, I, app, call, failure, &response.message, rest);
+            const failure = invoke(method, handler, I, app, call, messages, transcoded, &response);
+            return respond_one(method.Response, I, app, call, failure, &response.message, transcoded);
         },
         .server_stream, .bidi_stream => {
             var stream: ResponseStream(method.Response) = .{ .any = .{ .call = call } };
-            const failure = invoke(method, handler, I, app, call, messages, rest, &stream);
+            const failure = invoke(method, handler, I, app, call, messages, transcoded, &stream);
             return call_file.finish(call, I.on_finish(app, call, failure));
         },
     }
@@ -155,11 +155,11 @@ pub fn whole(comptime method: connect.Method, comptime handler: anytype, comptim
 /// message, or a `RequestStream`. `response` is the `*Response` or the `*ResponseStream` the
 /// handler writes to. The interceptors' `on_message` reads each message first: the one message
 /// here, and a stream's as the handler asks for each.
-fn invoke(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, rest: anytype, response: anytype) ?connect.RpcError {
+fn invoke(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, transcoded: anytype, response: anytype) ?connect.RpcError {
     var ctx: Context = .{ .call = call };
     if (comptime method.stream_type == .unary or method.stream_type == .server_stream) {
         var request: Request(method.Request) = .{ .message = .{}, .any = .{ .call = call } };
-        return switch (call_file.read_one(method.Request, call, messages, rest, &request.message)) {
+        return switch (call_file.read_one(method.Request, call, messages, transcoded, &request.message)) {
             .failure => |failure| failure,
             .message => I.on_message(app, call, method.Request, &request.message) orelse handler(app, &ctx, &request, response),
         };
@@ -185,9 +185,9 @@ fn stream_hook(comptime I: type, comptime T: type, app: anytype) ?RequestStream(
 
 /// Ends a call answered with one message. The interceptors see the outcome before the message
 /// goes out, so `on_finish` may still turn it into an error.
-fn respond_one(comptime T: type, comptime I: type, app: anytype, call: *Call, failure: ?connect.RpcError, response: *const T, rest: anytype) !void {
+fn respond_one(comptime T: type, comptime I: type, app: anytype, call: *Call, failure: ?connect.RpcError, response: *const T, transcoded: anytype) !void {
     const outcome = I.on_finish(app, call, failure);
-    if (outcome == null) try call_file.send_one(T, call, response, rest);
+    if (outcome == null) try call_file.send_one(T, call, response, transcoded);
     return call_file.finish(call, outcome);
 }
 
@@ -246,7 +246,7 @@ pub fn end_stream(comptime method: connect.Method, comptime handler: type, compt
         return call_file.finish(call, I.on_finish(app, call, failure));
     }
     var response: Response(method.Response) = .{ .any = .{ .call = call } };
-    // Decision 57: a REST call is unary, so a client stream's reply is never REST.
+    // Decision 57: a transcoded call is unary, so a client stream's reply is never transcoded.
     return respond_one(method.Response, I, app, call, handler.on_end(app, &ctx, state, &request, &response), &response.message, {});
 }
 

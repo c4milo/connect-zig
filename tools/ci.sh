@@ -13,18 +13,18 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers rest-differential rest-showcase rest-bench coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
+checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers transcoding-differential transcoding-showcase transcoding-bench coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
-benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare rest-bench"
+benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare transcoding-bench"
 # The checks that run on a tag alone: the benchmarks, and the long pass of the fuzzer, which a job
 # of each push has no time for (decision 54). Every other check runs on each push and pull request.
 tag_checks="${benchmarks} fuzz-long"
 # The checks that run a second time on an arm64 runner: `test` because an aarch64 Linux link can
-# fail where x86-64's passes, the next three and `rest-bench` for the arm64 charts, and
+# fail where x86-64's passes, the next three and `transcoding-bench` for the arm64 charts, and
 # `validate-compare` for its hardware counters, which GitHub's x86-64 runners do not expose.
-arm64_checks="test bench-compare fullstack fullstack-compression validate-compare rest-bench"
+arm64_checks="test bench-compare fullstack fullstack-compression validate-compare transcoding-bench"
 x86_64_runner="ubuntu-26.04"
 arm64_runner="ubuntu-26.04-arm"
 
@@ -124,7 +124,7 @@ draw_charts() {
         validate-compare) drawings="validate_chart:validate-vs-go" ;;
         fullstack) drawings="fullstack_chart:fullstack:tls fullstack_chart:fullstack-validate:validate" ;;
         fullstack-compression) drawings="compression_chart:fullstack-compression:tls" ;;
-        rest-bench) drawings="rest_chart:rest-vs-others" ;;
+        transcoding-bench) drawings="transcoding_chart:transcoding-vs-others" ;;
         *) drawings="" ;;
     esac
     for drawing in ${drawings}; do
@@ -212,19 +212,19 @@ check() {
         interop) tools/interop_check.sh ;;
         interop-languages) tools/interop_languages_check.sh ;;
         interop-servers) tools/interop_servers_check.sh ;;
-        # The REST example's requests on connect-zig and on vanguard-go, connectrpc's transcoder:
-        # each status and each JSON body (decision 57).
-        rest-differential) tools/rest_differential_check.sh ;;
+        # The transcoding example's requests on connect-zig and on vanguard-go, connectrpc's
+        # transcoder: each status and each JSON body (decision 57).
+        transcoding-differential) tools/transcoding_differential_check.sh ;;
         # gapic-showcase's compliance suite, with Google's generated Go REST client against
         # the Compliance service on connect-zig (decision 57).
-        rest-showcase) tools/rest_showcase_check.sh ;;
-        # The REST example's library on connect-zig and on four other transcoders, each on one
-        # core, over HTTP/1.1 in cleartext (decision 58). The times report and never gate; every
+        transcoding-showcase) tools/transcoding_showcase_check.sh ;;
+        # The transcoding example's library on connect-zig and on four other transcoders, each on
+        # one core, over HTTP/1.1 in cleartext (decision 58). The times report and never gate; every
         # server must answer each call with the same JSON.
-        rest-bench) rest="$(tools/rest_bench_check.sh)" && rest_status=0 || rest_status=$?
-            report_only rest-bench "${rest}"
-            draw_charts "${rest}" rest-bench
-            return "${rest_status}" ;;
+        transcoding-bench) transcoding="$(tools/transcoding_bench_check.sh)" && transcoding_status=0 || transcoding_status=$?
+            report_only transcoding-bench "${transcoding}"
+            draw_charts "${transcoding}" transcoding-bench
+            return "${transcoding_status}" ;;
         coverage) tools/coverage_check.sh ;;
         # Each module's share of lines that its tests run, under kcov: the README's badge takes the
         # total from this report.

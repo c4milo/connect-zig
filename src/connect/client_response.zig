@@ -209,8 +209,8 @@ pub const Response = struct {
                 response.failure = trailers.read(lines, rpc_error.find_header, status_storage(response.storage, response.cpu_features));
             },
             .grpc => return error.InvalidEnvelope,
-            // `start` reads no REST response (decision 57).
-            .rest => unreachable,
+            // `start` reads no transcoded response (decision 57).
+            .http => unreachable,
         }
     }
 
@@ -232,7 +232,7 @@ pub const Response = struct {
             // Connect protocol, "Streaming-Response": the end-stream message is mandatory.
             .connect => .{ .code = .internal, .message = "missing end-stream message" },
             .grpc_web => .{ .code = .internal, .message = "missing trailers frame" },
-            .rest => unreachable,
+            .http => unreachable,
             .grpc => if (response.incoming.trailers) |lookup|
                 trailers.read(lookup, find_lookup, status_storage(response.storage, response.cpu_features))
             else
@@ -277,8 +277,8 @@ pub fn start(client: *const Client, speaks: protocol.Speaks, incoming: *const In
     };
     // Only an enveloped stream arrives in pieces: a bare message is the whole body.
     assert(!incoming.streamed or (speaks.enveloped and incoming.body.len == 0));
-    // Decision 57: the package holds no REST client, so no call spoke REST.
-    assert(speaks.protocol != .rest);
+    // Decision 57: the package holds no client for HTTP transcoding, so no call was transcoded.
+    assert(speaks.protocol != .http);
     if (incoming.status != constants.protocol.status.ok) {
         response.done = true;
         response.failure = http_failure(speaks, incoming.*, storage.*, client.decoders, client.cpu_features);
@@ -321,7 +321,7 @@ fn coding_header(speaks: protocol.Speaks) []const u8 {
     return switch (speaks.protocol) {
         .connect => if (speaks.enveloped) "connect-content-encoding" else "content-encoding",
         .grpc, .grpc_web => "grpc-encoding",
-        .rest => unreachable,
+        .http => unreachable,
     };
 }
 

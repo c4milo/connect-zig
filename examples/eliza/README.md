@@ -105,7 +105,7 @@ pub const Router = server.Router(App, .{
         github_service.Service(App).routes ++
         account_service.Service(App).routes ++
         otlp_service.Service(App).routes ++
-        // The library service's Connect routes, and the REST route of each of its rules.
+        // The library service's Connect routes, and the transcoded route of each of its rules.
         library_service.Service(App).routes ++
         rpc.Refusals(App, eliza.ElizaService.say).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

@@ -43,25 +43,26 @@ pull request. The benchmarks run on each tag instead (decision 44), and
   connect-zig's client, 831 calls. Each covers every protocol, codec, stream shape, and error.
 - `tools/interop_check.sh` calls the example server with `buf curl` and curl, and with
   OpenTelemetry's Go SDK, which exports spans to the example trace receiver. curl also calls the
-  REST routes of the library service over h11 and h2.
-- `tools/rest_differential_check.sh` sends the 73 requests of
-  `tools/rest_differential/requests.txt` to the library service on connect-zig and on
-  [vanguard-go](https://github.com/connectrpc/vanguard-go) v0.6.0, connectrpc's REST transcoder
+  transcoded routes of the library service over h11 and h2.
+- `tools/transcoding_differential_check.sh` sends the 73 requests of
+  `tools/transcoding_differential/requests.txt` to the library service on connect-zig and on
+  [vanguard-go](https://github.com/connectrpc/vanguard-go) v0.6.0, connectrpc's HTTP transcoder
   ([decision 57](decisions.md)). It requires the same status and the same JSON of each answer,
   and for an error the same status and the same code. 61 requests get the same answers. The list
   gives a reason for each of the other 12, and the check fails when such a request gets the same
   answers. For 5 of the 12 the bodies alone differ, and the check requires the same status. No
   official conformance suite exists for gRPC transcoding.
-- `tools/rest_showcase_check.sh` calls connect-zig with a REST client that Google wrote
+- `tools/transcoding_showcase_check.sh` calls connect-zig with a REST client that Google wrote
   ([decision 57](decisions.md)). It serves the `Compliance` service of
   [gapic-showcase](https://github.com/googleapis/gapic-showcase) v0.45.0, the API that each of
   Google's client generators proves its code against. Google's generated Go client runs the 53
   calls of gapic-showcase's compliance suite, over h11, h2, and h3. A call sends a message in a
   body, in a query, or in a path, and passes when the answer holds the same message. 51 calls
-  pass. `tools/rest_showcase/known_failing.txt` gives the reason of the other 2, and the check
-  fails when one of them passes.
-- [rest.md](rest.md) lists each form that a `google.api.http` rule can take, what connect-zig
-  does with it, and its tests. `tools/citations_check.sh` requires each of those tests to exist.
+  pass. `tools/transcoding_showcase/known_failing.txt` gives the reason of the other 2, and the
+  check fails when one of them passes.
+- [transcoding.md](transcoding.md) lists each form that a `google.api.http` rule can take, what
+  connect-zig does with it, and its tests. `tools/citations_check.sh` requires each of those tests
+  to exist.
 - `tools/package_check.sh` builds `examples/quickstart` against connect-zig as `zig fetch` keeps
   it, and calls it over TLS on h11, h2, and h3.
 - `tools/perf_check.sh` counts each benchmark operation's instructions under callgrind, and
@@ -96,8 +97,8 @@ zig build test            # the lint, every module's tests and the examples
 tools/package_check.sh    # a project that fetches connect-zig builds against it
 tools/generate_check.sh   # buf generate still writes each gen/
 tools/interop_check.sh    # buf curl, curl and OpenTelemetry's SDK against the example server
-tools/rest_differential_check.sh  # the REST example's requests on connect-zig and on vanguard-go
-tools/rest_showcase_check.sh      # Google's compliance suite, with Google's Go REST client
+tools/transcoding_differential_check.sh  # the transcoding example's requests on connect-zig and on vanguard-go
+tools/transcoding_showcase_check.sh      # Google's compliance suite, with Google's Go REST client
 tools/coverage_check.sh   # every protobuf type against Go's runtime
 tools/conformance_check.sh  # the connectrpc conformance suite against the server and client
 tools/protovalidate_conformance_check.sh  # protovalidate's conformance harness
@@ -105,7 +106,7 @@ tools/interop_languages_check.sh  # Go, TypeScript, Python and Rust clients agai
 tools/interop_servers_check.sh    # the client against Go, TypeScript, Python and Rust servers
 tools/perf_check.sh       # instructions of each benchmark operation against the baseline
 tools/bench_check.sh      # the benchmark beside Go's and Rust's
-tools/rest_bench_check.sh # the REST routes beside four other transcoders, one core each, on Linux
+tools/transcoding_bench_check.sh # the transcoded routes beside four other transcoders, one core each, on Linux
 tools/scripts_check.sh    # ruff and ShellCheck over the Python and shell scripts, then their tests
 tools/scripts_test.sh     # the unit tests of the Python and shell scripts alone
 tools/complexity_check.sh # cognitive complexity 15 over the Python, Go, Rust and JavaScript

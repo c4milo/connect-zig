@@ -7,8 +7,8 @@
 //! - gRPC: envelopes, then the status in HTTP trailers. An error before any message is sent
 //!   "Trailers-Only": the status goes in the head and the body is empty.
 //! - gRPC-Web: envelopes, then the status in a trailers frame flagged 0x80.
-//! - REST: the message's JSON is the body, or the JSON of the one field `response_body` names,
-//!   and an error is a `google.rpc.Status` in JSON with its HTTP status (decision 57).
+//! - HTTP transcoding: the message's JSON is the body, or the JSON of the one field `response_body`
+//!   names, and an error is a `google.rpc.Status` in JSON with its HTTP status (decision 57).
 const std = @import("std");
 const assert = std.debug.assert;
 const platform = @import("stdx").platform;
@@ -16,7 +16,7 @@ const protocol = @import("protocol.zig");
 const compression = @import("compression.zig");
 const envelope = @import("envelope.zig");
 const error_json = @import("error_json.zig");
-const rest_error = @import("rest/rest_error.zig");
+const transcoding_error = @import("transcoding/transcoding_error.zig");
 const end_stream = @import("end_stream.zig");
 const trailers = @import("trailers.zig");
 const message_codec = @import("message_codec.zig");
@@ -76,12 +76,13 @@ pub const Reply = struct {
         return message_codec.prepare(T, reply.accepted.speaks.codec, reply.accepted.response_coding, &reply.encoders, message, room, reply.accepted.cpu_features);
     }
 
-    /// `prepare` for a REST reply: its body is the message's JSON, or the JSON of the one field
-    /// that `rule` names (http.proto, HttpRule.response_body; decision 57). A REST route calls
-    /// this in place of `prepare`, so a reply of another protocol runs no REST branch.
-    pub fn prepare_rest(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule) Error!Prepared {
-        assert(reply.accepted.speaks.protocol == .rest);
-        const octets = try message_codec.encode_rest(T, message, rule.response_body, reply.scratch.message, reply.accepted.cpu_features);
+    /// `prepare` for a transcoded reply: its body is the message's JSON, or the JSON of the one
+    /// field that `rule` names (http.proto, HttpRule.response_body; decision 57). A transcoded
+    /// route calls this in place of `prepare`, so a reply of another protocol runs no transcoding
+    /// branch.
+    pub fn prepare_http(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule) Error!Prepared {
+        assert(reply.accepted.speaks.protocol == .http);
+        const octets = try message_codec.encode_http(T, message, rule.response_body, reply.scratch.message, reply.accepted.cpu_features);
         return message_codec.compress(reply.accepted.response_coding, &reply.encoders, octets, reply.scratch.work, reply.accepted.cpu_features);
     }
 
@@ -108,8 +109,8 @@ pub const Reply = struct {
         result.add("content-type", protocol.content_type(speaks));
         const coding = reply.accepted.response_coding;
         switch (speaks.protocol) {
-            // A REST body is coded as a whole, as a Connect unary body is (RFC 9110 §8.4).
-            .connect, .rest => if (!speaks.enveloped) {
+            // A transcoded body is coded as a whole, as a Connect unary body is (RFC 9110 §8.4).
+            .connect, .http => if (!speaks.enveloped) {
                 if (body == .compressed) result.add("content-encoding", coding.name());
             } else if (coding != .identity) result.add("connect-content-encoding", coding.name()),
             .grpc, .grpc_web => if (coding != .identity) result.add("grpc-encoding", coding.name()),
@@ -146,11 +147,11 @@ pub const Reply = struct {
         return true;
     }
 
-    /// `write_direct` for a REST reply, with the rule that names its body (`prepare_rest`). A
-    /// REST reply holds no envelope, and is written direct only when it is not compressed.
-    pub fn write_direct_rest(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule, body: *std.Io.Writer) Error!bool {
-        assert(reply.accepted.speaks.protocol == .rest and reply.writes_direct());
-        const encoded = message_codec.encode_rest(T, message, rule.response_body, body.unusedCapacitySlice(), reply.accepted.cpu_features) catch |failure| switch (failure) {
+    /// `write_direct` for a transcoded reply, with the rule that names its body (`prepare_http`). A
+    /// transcoded reply holds no envelope, and is written direct only when it is not compressed.
+    pub fn write_direct_http(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule, body: *std.Io.Writer) Error!bool {
+        assert(reply.accepted.speaks.protocol == .http and reply.writes_direct());
+        const encoded = message_codec.encode_http(T, message, rule.response_body, body.unusedCapacitySlice(), reply.accepted.cpu_features) catch |failure| switch (failure) {
             error.NoSpaceLeft => return false,
             else => |other| return other,
         };
@@ -175,11 +176,11 @@ pub const Reply = struct {
     }
 
     /// Whether `failure` is answered with `error_head` and `write_error_body` alone: a Connect
-    /// unary error, a REST error, or a gRPC error before any message (Trailers-Only).
+    /// unary error, a transcoded error, or a gRPC error before any message (Trailers-Only).
     pub fn error_only(reply: *const Reply) bool {
         const speaks = reply.accepted.speaks;
         return switch (speaks.protocol) {
-            .connect, .rest => !speaks.enveloped,
+            .connect, .http => !speaks.enveloped,
             .grpc => !reply.sent,
             .grpc_web => false,
         };
@@ -191,7 +192,7 @@ pub const Reply = struct {
         assert(reply.error_only());
         const speaks = reply.accepted.speaks;
         // google/rpc/code.proto names each code's HTTP status, which is the Connect protocol's.
-        if (speaks.protocol == .connect or speaks.protocol == .rest) {
+        if (speaks.protocol == .connect or speaks.protocol == .http) {
             var result: Head = .{ .status = failure.code.http_status() };
             result.add("content-type", "application/json");
             return result;
@@ -204,14 +205,14 @@ pub const Reply = struct {
         return result;
     }
 
-    /// Writes a Connect unary error's JSON body, or a REST error's `google.rpc.Status`. A gRPC
-    /// Trailers-Only error has no body.
+    /// Writes a Connect unary error's JSON body, or a transcoded error's `google.rpc.Status`. A
+    /// gRPC Trailers-Only error has no body.
     pub fn write_error_body(reply: *const Reply, failure: RpcError, body: *std.Io.Writer) Error!void {
         const scratch = reply.scratch;
         const text = switch (reply.accepted.speaks.protocol) {
             .connect => error_json.encode(&failure, scratch.work, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
             // The reply holds no message when its error goes out, so the error takes its room.
-            .rest => rest_error.encode(&failure, &.{ .text = scratch.work, .binary = scratch.message, .type_url = scratch.tokens }, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
+            .http => transcoding_error.encode(&failure, &.{ .text = scratch.work, .binary = scratch.message, .type_url = scratch.tokens }, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
             .grpc, .grpc_web => return,
         };
         try body.writeAll(text);
@@ -249,8 +250,8 @@ pub const Reply = struct {
                 @memcpy(out[status.len..][0..metadata.len], metadata);
                 return .{ .octets = try trailers.write_web_frame(out[0 .. status.len + metadata.len], storage[half..]) };
             },
-            // A REST reply holds no envelope (decision 57: a REST call is unary).
-            .rest => unreachable,
+            // A transcoded reply holds no envelope (decision 57: a transcoded call is unary).
+            .http => unreachable,
         }
     }
 

@@ -75,9 +75,9 @@ Each protocol supports the same features:
     gRPC-Web keeps that request shape.
 [^duplex]: Over h11 a stream is half-duplex: the whole request goes before the response is read.
 
-A method with a `google.api.http` rule also answers REST: plain HTTP paths with JSON, from the
-same handler and behind the same interceptors. [Serve REST](#serve-rest) shows a rule and its
-call.
+A method with a `google.api.http` rule also answers plain HTTP paths with JSON, through HTTP
+transcoding, from the same handler and behind the same interceptors.
+[HTTP transcoding](#http-transcoding) shows a rule and its call.
 
 The protobuf runtime reads proto2, proto3, and editions 2023 and 2024, with every well-known type
 and its JSON form. A message keeps the fields its schema does not know.
@@ -232,12 +232,12 @@ const answer = try response.next(greet_v1.GreetResponse) orelse return error.Cal
 
 [examples/](examples) holds fifteen projects to copy.
 
-## Serve REST
+## HTTP transcoding
 
-connect-zig serves gRPC transcoding, as the comments of
-[google/api/http.proto](docs/specs/google/api/http.proto) define it. A method with a
+connect-zig serves HTTP transcoding, which the comments of
+[google/api/http.proto](docs/specs/google/api/http.proto) call gRPC transcoding. A method with a
 `google.api.http` rule also answers plain HTTP with JSON. The schema states the rule, as in
-[examples/rest](examples/rest):
+[examples/transcoding](examples/transcoding):
 
 ```proto
 rpc GetBook(GetBookRequest) returns (Book) {
@@ -249,8 +249,8 @@ rpc GetBook(GetBookRequest) returns (Book) {
 ```
 
 The plugin writes the rule on the method, and the generated `Routes` lists a route for it. Your
-program does not change. One handler answers Connect, gRPC, gRPC-Web, and REST, behind the same
-interceptors. Start the example with `zig build serve`, and call it from its folder:
+program does not change. One handler answers Connect, gRPC, gRPC-Web, and transcoded calls,
+behind the same interceptors. Start the example with `zig build serve`, and call it from its folder:
 
 ```sh
 curl --cacert ../harness/tls/ca.pem https://127.0.0.1:8443/v1/shelves/1/books/dune
@@ -265,18 +265,18 @@ The path fills the field `name`, and the answer is the message in JSON:
 - The query fills each field that the path does not name. `body` reads the message, or one
   field of it, from the JSON body. `response_body` names the one field that the answer holds.
 - An error is a `google.rpc.Status` in JSON, under the HTTP status of its code.
-- REST serves unary methods, over h11, h2, and h3.
+- HTTP transcoding serves unary methods, over h11, h2, and h3.
 
-[The guide](docs/guide.md#8-serve-rest) describes each part of a rule. Two checks hold the routes
-to other implementations: [vanguard-go](https://github.com/connectrpc/vanguard-go) answers the
-same requests, and Google's generated REST client calls the routes
-([tools/rest_showcase](tools/rest_showcase)). [docs/rest.md](docs/rest.md) lists each form that a
-rule can take, with its tests.
+[The guide](docs/guide.md#8-http-transcoding) describes each part of a rule. Two checks hold the
+routes to other implementations: [vanguard-go](https://github.com/connectrpc/vanguard-go) answers
+the same requests, and Google's generated REST client calls the routes
+([tools/transcoding_showcase](tools/transcoding_showcase)).
+[docs/transcoding.md](docs/transcoding.md) lists each form that a rule can take, with its tests.
 
 A benchmark loads the routes beside four other transcoders, each on one core, over HTTP/1.1 in
-cleartext ([docs/benchmarks.md](docs/benchmarks.md#rest-transcoding)):
+cleartext ([docs/benchmarks.md](docs/benchmarks.md#http-transcoding)):
 
-![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three REST calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
+![Bars of the peak calls a second of connect-zig, vanguard-go, grpc-gateway, ASP.NET Core, and Envoy, each on one core, for three transcoded calls, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/rest-vs-others-arm64.svg)
 
 ## Encode and decode messages
 
@@ -395,7 +395,7 @@ median of three rounds:
 CI runs the benchmarks on each tag and attaches the charts to the tag's
 [release](https://github.com/c4milo/connect-zig/releases). Each chart names its run, and the version and the commit it measured.
 [docs/benchmarks.md](docs/benchmarks.md) holds every chart and the method: the codec, a routed
-call, validation, REST transcoding, and the receivers with protovalidate and with compression.
+call, validation, HTTP transcoding, and the receivers with protovalidate and with compression.
 
 ## How it is tested
 
@@ -406,10 +406,10 @@ call, validation, REST transcoding, and the receivers with protovalidate and wit
 - [protovalidate's conformance suite](https://github.com/bufbuild/protovalidate/blob/main/docs/conformance.md):
   all 2,872 cases.
 - Interop with clients and servers in Go, TypeScript, Python, and Rust, in every protocol.
-- REST against [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder:
-  73 requests to one service on both. 61 get the same status and the same JSON, and a list gives
-  the reason for each of the other 12.
-- REST with Google's generated Go client, against the `Compliance` service of
+- HTTP transcoding against [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's
+  transcoder: 73 requests to one service on both. 61 get the same status and the same JSON, and a
+  list gives the reason for each of the other 12.
+- HTTP transcoding with Google's generated Go client, against the `Compliance` service of
   [gapic-showcase](https://github.com/googleapis/gapic-showcase): the 53 calls of Google's
   compliance suite over h11, h2, and h3. 51 pass, and a list gives the reason for the other 2.
 - Fuzz properties at each parser of network input: the binary and JSON codecs, the code the
@@ -425,8 +425,8 @@ call, validation, REST transcoding, and the receivers with protovalidate and wit
 
 - A function handler writes its whole stream in one call; a long stream needs a type handler.
 - The library does not report a missing `required` field.
-- REST serves unary methods alone, and has no client. A path with `%2F` in a segment matches no
-  route.
+- HTTP transcoding serves unary methods alone, and connect-zig has no client for it. A path with
+  `%2F` in a segment matches no route.
 - A server stream cannot yet wait for your program's own events once its request has ended
   ([colibri issue 130](https://github.com/c4milo/colibri/issues/130)).
 

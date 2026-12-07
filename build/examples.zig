@@ -26,7 +26,7 @@ const projects = [_]Project{
     .{ .name = "std_io", .description = "Call the std.Io server over TCP, with no Rotor" },
     .{ .name = "otlp", .description = "Export a trace to the OTLP receiver and read it back" },
     .{ .name = "quickstart", .description = "Serve the README's GreetService and call it over h11, h2 and h3" },
-    .{ .name = "rest", .description = "Run REST calls that the google.api.http rules of a schema serve" },
+    .{ .name = "transcoding", .description = "Run the transcoded calls that the google.api.http rules of a schema serve" },
     .{ .name = "socket_server", .description = "Build the server of every example's service" },
     .{ .name = "validate", .description = "Run calls behind an interceptor that validates each request message" },
 };

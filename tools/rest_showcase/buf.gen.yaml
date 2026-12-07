@@ -1,9 +1,0 @@
-# `tools/generate_check.sh` runs `buf generate --template tools/rest_showcase/buf.gen.yaml` from
-# the root: the Zig code of gapic-showcase's Compliance service, with the plugin this repository
-# builds (design §8 step 48).
-version: v2
-inputs:
-  - directory: tools/rest_showcase/proto
-plugins:
-  - local: zig-out/bin/protoc-gen-connect-zig
-    out: tools/rest_showcase/gen

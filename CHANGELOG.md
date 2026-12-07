@@ -8,6 +8,47 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+connect-zig v0.11.0 calls v0.10.0's feature HTTP transcoding, in its API and in its docs
+([decision 57](docs/decisions.md) as amended). Each answer on the wire stays the same. A program
+that names a public name of the feature needs the new name, and its generated code needs v0.11.0's
+plugin. It builds on the same colibri v0.26.5 and stdx v0.6.1 as v0.10.1.
+
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.11.0
+```
+
+### Changed
+
+- **Breaking: each public name of HTTP transcoding takes `http`.** Rename each one in your
+  program:
+
+  | v0.10 | v0.11 |
+  | --- | --- |
+  | `connect.Protocol.rest` | `connect.Protocol.http` |
+  | `protobuf.Format.rest`, and its option `.rest` | `protobuf.Format.http`, and its option `.http` |
+  | `protobuf.RestEncodeError` | `protobuf.HttpEncodeError` |
+  | `protobuf.constants.limits.rest_fields_max` | `protobuf.constants.limits.http_fields_max` |
+  | `connect.rest` | `connect.http` |
+  | `connect.server.accept_rest` | `connect.server.accept_http` |
+  | `connect.server.RestRequest` | `connect.server.HttpRequest` |
+  | `next_rest` of `connect.server.Messages` | `next_http` |
+  | `prepare_rest` and `write_direct_rest` of `connect.server.Reply` | `prepare_http` and `write_direct_http` |
+  | `connect_colibri.rest` | `connect_colibri.http` |
+  | `connect_colibri.constants.rest_path_bytes` | `connect_colibri.constants.http_path_bytes` |
+  | `connect_colibri.constants.rest_eval_branches_per_method` | `connect_colibri.constants.http_eval_branches_per_method` |
+
+- **Breaking: generate your code again.** The generated `Routes` names `transport.http`, so code
+  that v0.10's plugin wrote does not compile against v0.11.0.
+- `ctx.protocol()` gives `.http` for a transcoded call. Each protocol runs over HTTP, but `.http`
+  names a call through a `google.api.http` rule alone.
+- The example is [examples/transcoding](examples/transcoding), and
+  [docs/transcoding.md](docs/transcoding.md) lists the test of each form of a rule. The checks
+  of `tools/ci.sh` are `transcoding-differential`, `transcoding-showcase`, and
+  `transcoding-bench`, and the benchmark's chart is `transcoding-vs-others`. So the comparison
+  with v0.10.1 gives each value of that chart as new.
+
 ## v0.10.1 (2026-12-06)
 
 connect-zig v0.10.1 moves to colibri v0.26.5 and stdx v0.6.1. connect-zig's API does not change,
@@ -61,7 +102,8 @@ exhaustive `switch` on one of them needs a new case.
   - An error is a `google.rpc.Status` in JSON, under the HTTP status of its code.
   - A path that a rule takes under another HTTP method gets 405, with those methods in `Allow`.
   - `ctx.protocol()` gives `.rest` for such a call, so a handler and an interceptor can tell.
-  - [examples/rest](examples/rest) serves a library of books, and calls each kind of rule.
+  - [examples/transcoding](examples/transcoding) serves a library of books, and calls each kind of
+    rule.
 - `connect_colibri.rest` returns the REST routes of a service's methods, for a program that
   lists its routes by hand.
 - `connect.rest` parses a path template (`Template`) and reads a query into fields
@@ -71,21 +113,21 @@ exhaustive `switch` on one of them needs a new case.
   uses them.
 - `protobuf.Format.rest`: a decode reads a JSON body together with the fields that a path and a
   query name, each a `protobuf.FieldText`. An encode writes a message, or one field of it.
-- `tools/rest_differential_check.sh` sends the example's requests to connect-zig and to
+- `tools/transcoding_differential_check.sh` sends the example's requests to connect-zig and to
   [vanguard-go](https://github.com/connectrpc/vanguard-go), connectrpc's transcoder. It requires
   the same status and the same JSON. A list names each request whose answers differ on purpose,
   with its reason.
-- `tools/rest_showcase_check.sh` calls the `Compliance` service of
+- `tools/transcoding_showcase_check.sh` calls the `Compliance` service of
   [gapic-showcase](https://github.com/googleapis/gapic-showcase) on connect-zig with Google's
   generated Go REST client. It runs the 53 calls of Google's compliance suite over h11, h2, and
   h3. 51 pass, and a list gives the reason of the other 2.
 - `tools/fuzz_check.sh` fuzzes REST too: a path template and a query in `connect`, a message
   written as a body and as a query in `protobuf`, and requests to the REST routes in
   `connect_colibri`.
-- [docs/rest.md](docs/rest.md) lists each form that a `google.api.http` rule can take, what
-  connect-zig does with it, and its tests. `tools/citations_check.sh` requires each of those
+- [docs/transcoding.md](docs/transcoding.md) lists each form that a `google.api.http` rule can take,
+  what connect-zig does with it, and its tests. `tools/citations_check.sh` requires each of those
   tests to exist.
-- `tools/rest_bench_check.sh` loads connect-zig's REST routes beside four other transcoders,
+- `tools/transcoding_bench_check.sh` loads connect-zig's REST routes beside four other transcoders,
   each on one core, over HTTP/1.1 in cleartext: vanguard-go, grpc-gateway, ASP.NET Core, and
   Envoy. Each server answers the same three calls, and the check requires the same message from
   each. It gives each server's peak in its steady state, and the highest rate that it holds with

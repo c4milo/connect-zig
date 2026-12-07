@@ -103,8 +103,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Test: `zig build test` runs the lint, every module's tests, the examples, and the check of the
   generated code. `zig build test-<module>` runs one module's tests alone. It also runs `zig build
   options-check`, which compiles each set of decode or encode options that `call_options`
-  refuses, and requires the compiler's message (decision 53). `zig build rest-check` does the
-  same for each set of `google.api.http` rules that `connect_colibri.rest` refuses
+  refuses, and requires the compiler's message (decision 53). `zig build transcoding-check` does the
+  same for each set of `google.api.http` rules that `connect_colibri.http` refuses
   (decision 57).
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
@@ -131,8 +131,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `zig build examples` runs `zig build test` in each, with the root's package folder and cache;
   `zig build example-<name>` runs one project's check; `examples/README.md` lists them. The
   in-memory checks (`eliza`, `streaming`, `interceptors`, `errors`, `github`, `oidc`,
-  `validate`, `rest`) run over `examples/harness`, whose h3 rounds use its test-only identity in
-  `examples/harness/tls` (decision 25). `validate`'s schema takes validate.proto from the Buf
+  `validate`, `transcoding`) run over `examples/harness`, whose h3 rounds use its test-only identity
+  in `examples/harness/tls` (decision 25). `validate`'s schema takes validate.proto from the Buf
   Schema Registry, at the commit its `proto/buf.lock` pins. In a project's folder, run `zig
   build test --system ../../zig-pkg --cache-dir ../../.zig-cache`, never a plain `zig build`,
   which fetches 500 MB again. `zig build serve -- [port]` serves a project's service over TLS on
@@ -166,26 +166,26 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Interop: `tools/interop_check.sh` calls the socket server with `buf curl` in Connect, gRPC, and
   gRPC-Web, over h2 and h3, with curl over h11 and h2, and with OpenTelemetry's Go SDK, which
   exports spans to the OTLP receiver and reads them back (decision 40), all over TLS with the
-  test CA, and checks that Chat answers full-duplex. curl also calls the REST routes of the
-  library service of `examples/rest` over h11 and h2 (decision 57). It needs buf, curl, python3,
-  and go.
-- REST differential: `tools/rest_differential_check.sh` starts the socket server and
-  `tools/rest_differential/reference`, the library service of `examples/rest` on vanguard-go
-  v0.6.0. `tools/rest_differential/rest_compare.py` sends each request of
-  `tools/rest_differential/requests.txt` to both, and requires the same status and the same
+  test CA, and checks that Chat answers full-duplex. curl also calls the transcoded routes of the
+  library service of `examples/transcoding` over h11 and h2 (decision 57). It needs buf, curl,
+  python3, and go.
+- Transcoding differential: `tools/transcoding_differential_check.sh` starts the socket server and
+  `tools/transcoding_differential/reference`, the library service of `examples/transcoding` on
+  vanguard-go v0.6.0. `tools/transcoding_differential/transcoding_compare.py` sends each request of
+  `tools/transcoding_differential/requests.txt` to both, and requires the same status and the same
   JSON, or for an error the same status and the same code (decision 57). A request whose
   answers differ on purpose has a line `differs: <reason>` before it, and fails when its
   answers are the same. A line `body differs: <reason>` also requires the same status. It is
-  the check `rest-differential` of `tools/ci.sh`, and needs buf, go, and python3.
-- REST showcase: `tools/rest_showcase_check.sh` starts `showcase-server`, the `Compliance`
-  service of gapic-showcase v0.45.0 on connect-zig, which `zig build run-showcase-server --
-  [port]` starts too. `tools/rest_showcase/client` runs the 53 calls of gapic-showcase's
-  compliance suite through Google's generated Go REST client, over h11, h2, and h3 with
-  quic-go's transport, and requires each answer to hold the request it sent (decision 57). A
-  call that fails on purpose is in
-  `tools/rest_showcase/known_failing.txt` with its status and its reason, and fails the check
+  the check `transcoding-differential` of `tools/ci.sh`, and needs buf, go, and python3.
+- Transcoding showcase: `tools/transcoding_showcase_check.sh` starts `showcase-server`, the
+  `Compliance` service of gapic-showcase v0.45.0 on connect-zig, which
+  `zig build run-showcase-server -- [port]` starts too. `tools/transcoding_showcase/client` runs the
+  53 calls of gapic-showcase's compliance suite through Google's generated Go REST client, over h11,
+  h2, and h3 with quic-go's transport, and requires each answer to hold the request it sent
+  (decision 57). A call that fails on purpose is in
+  `tools/transcoding_showcase/known_failing.txt` with its status and its reason, and fails the check
   when it passes. The script runs the client's `go test` first. It is the check
-  `rest-showcase` of `tools/ci.sh`, and needs go.
+  `transcoding-showcase` of `tools/ci.sh`, and needs go.
 - Benchmark: `zig build bench` times binary and JSON encode and decode, then, in a program of
   its own (`bench/call_main.zig`), a routed unary call of the small and the medium message in
   Connect and in gRPC, the small one also in tables of 16 and 256 routes, ReleaseFast;
@@ -375,32 +375,33 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   its route's storage (decision 37). It fails when a server answered an export wrongly or did not
   take every span, or when a validating one took an export that breaks a rule. It runs on Linux and needs
   h2load, buf, python3, curl, go, and cargo.
-- REST benchmark: `tools/rest_bench_check.sh [quick]` loads five REST transcoders over the REST
-  example's library, each on one core, over HTTP/1.1 in cleartext (decision 58): connect-zig's
-  routes, `zig build rest-bench-server`; vanguard-go and grpc-gateway, `tools/rest_bench/go`;
-  ASP.NET Core's gRPC JSON transcoding, `tools/rest_bench/aspnet`; and Envoy's
-  `grpc_json_transcoder`, whose upstream runs on cores of its own. It fails when a server answers
-  a call with another status or message. h2load gives each server's peak, and oha climbs at shares
-  of it until p99 passes 100 ms, in three rounds. Each server first takes 15 s of each call, and
-  the report flags a result that breaks a rule of the method. `quick` runs one round of short
-  runs. It runs on Linux and needs h2load, buf, go, python3, and curl. It downloads Envoy v1.40.2,
-  oha v1.17.0, and the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`, `OHA`, and
-  `DOTNET` name them. `tools/ci.sh` runs it on each tag as `rest-bench`, and `tools/rest_chart.py`
-  draws its chart for `docs/benchmarks.md` and the README.
+- Transcoding benchmark: `tools/transcoding_bench_check.sh [quick]` loads five HTTP transcoders over
+  the transcoding example's library, each on one core, over HTTP/1.1 in cleartext (decision 58):
+  connect-zig's routes, `zig build transcoding-bench-server`; vanguard-go and grpc-gateway,
+  `tools/transcoding_bench/go`; ASP.NET Core's gRPC JSON transcoding,
+  `tools/transcoding_bench/aspnet`; and Envoy's `grpc_json_transcoder`, whose upstream runs on cores
+  of its own. It fails when a server answers a call with another status or message. h2load gives
+  each server's peak, and oha climbs at shares of it until p99 passes 100 ms, in three rounds. Each
+  server first takes 15 s of each call, and the report flags a result that breaks a rule of the
+  method. `quick` runs one round of short runs. It runs on Linux and needs h2load, buf, go, python3,
+  and curl. It downloads Envoy v1.40.2, oha v1.17.0, and the .NET SDK 11.0.100, each pinned by its
+  digest, unless `ENVOY`, `OHA`, and `DOTNET` name them. `tools/ci.sh` runs it on each tag as
+  `transcoding-bench`, and `tools/transcoding_chart.py` draws its chart for `docs/benchmarks.md` and
+  the README.
 - Performance: `tools/perf_check.sh` counts each benchmark operation's instructions under
   callgrind against `bench/instructions.txt` and fails past 2%; `--write` records a new baseline,
   which the commit that pays for it explains. It needs valgrind.
 - CI: `tools/ci.sh` runs every check and writes a report; `--only <check>` runs one and `--list`
   names them. `.github/workflows/main.yml` runs each job of `tools/ci.sh --matrix push` on each
   push and pull request, and of `--matrix tag` on each tag: the benchmarks, `bench-compare`,
-  `validate-compare`, `rest-bench`, and the `fullstack` checks, and the long fuzz pass,
+  `validate-compare`, `transcoding-bench`, and the `fullstack` checks, and the long fuzz pass,
   `fuzz-long`, which run on a tag alone (decision 44 as amended, and decisions 54 and 58). A new
   check joins `tools/ci.sh`, never the workflow file. `test`, `bench-compare`, `fullstack`,
-  `fullstack-compression`, `validate-compare`, and `rest-bench` run a second time on an arm64
+  `fullstack-compression`, `validate-compare`, and `transcoding-bench` run a second time on an arm64
   runner: `test` because an aarch64 Linux link can fail where x86-64's passes, `validate-compare`
   for its hardware counters, which GitHub's x86-64 runners do not expose, and the others for the
-  arm64 charts. A `fullstack` check has 90 minutes, `rest-bench` 120, and every other check 60.
-  The benchmarks draw the charts of `docs/benchmarks.md` and the README into `ci-charts/`, which
+  arm64 charts. A `fullstack` check has 90 minutes, `transcoding-bench` 120, and every other check
+  60. The benchmarks draw the charts of `docs/benchmarks.md` and the README into `ci-charts/`, which
   CI keeps with the run as `charts-<check>-<arch>`. On a tag, once every benchmark passed, the
   job `charts` attaches each chart to the tag's GitHub release and writes them to the branch
   `charts` (`tools/charts_release.sh`). The README and `docs/benchmarks.md` show the latest tag's

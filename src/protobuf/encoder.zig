@@ -1,14 +1,14 @@
-//! `Encoder`: what writes a message, binary, proto3 JSON or REST, with the program's CPU features. A
-//! program makes one as it starts, with the features it detected once, and encodes with it from
-//! then on. The binary encoding uses no CPU feature; it is the encoder's so that a program writes
-//! either form with one call (decision 53).
+//! `Encoder`: what writes a message, binary, proto3 JSON or HTTP transcoding, with the program's
+//! CPU features. A program makes one as it starts, with the features it detected once, and encodes
+//! with it from then on. The binary encoding uses no CPU feature; it is the encoder's so that a
+//! program writes either form with one call (decision 53).
 const std = @import("std");
 const json = @import("stdx").encoding.json;
 const platform = @import("stdx").platform;
 const wire = @import("wire.zig");
 const encode_file = @import("encode.zig");
 const json_encode = @import("json_encode.zig");
-const rest_encode = @import("rest/rest_encode.zig");
+const transcoding_encode = @import("transcoding/transcoding_encode.zig");
 const json_scalar = @import("json_scalar.zig");
 const any = @import("any.zig");
 const call_options = @import("call_options.zig");
@@ -32,8 +32,8 @@ pub const Encoder = struct {
     ///   `encoded_len` gives its length.
     /// - `.format = .json`: one proto3 JSON text. An Any names its type from the well-known types
     ///   and `.any_types` (decision 21).
-    /// - `.format = .rest`: the body of a REST response, in JSON (decision 57).
-    ///   `.rest.response_body` says what the body is, as the rule's `HttpRule.response_body`
+    /// - `.format = .http`: the body of a transcoded response, in JSON (decision 57).
+    ///   `.http.response_body` says what the body is, as the rule's `HttpRule.response_body`
     ///   does: "" for the message, and a field's .proto name for that field's value, which is
     ///   written when it holds its default too.
     ///
@@ -41,18 +41,18 @@ pub const Encoder = struct {
     pub inline fn encode(encoder: *const Encoder, comptime T: type, message: *const T, output: []u8, options: anytype) EncodeFailure(@TypeOf(options))![]const u8 {
         const plan = comptime call_options.encode_plan(@TypeOf(options));
         if (comptime plan.format == .binary) return encode_binary(T, message, output);
-        if (comptime plan.format == .rest) return encode_rest(encoder, T, message, options.rest.response_body, output, comptime registry_of(plan.any_types));
+        if (comptime plan.format == .http) return encode_http(encoder, T, message, options.http.response_body, output, comptime registry_of(plan.any_types));
         return encode_json(encoder, T, message, output, comptime registry_of(plan.any_types));
     }
 };
 
 /// What an encode with options of the type `O` fails with: `EncodeError` for the binary
-/// encoding, `JsonEncodeError` for JSON, and `RestEncodeError` for REST.
+/// encoding, `JsonEncodeError` for JSON, and `HttpEncodeError` for HTTP transcoding.
 fn EncodeFailure(comptime O: type) type {
     return switch (call_options.encode_plan(O).format) {
         .binary => encode_file.Error,
         .json => json_scalar.EncodeError,
-        .rest => rest_encode.Error,
+        .http => transcoding_encode.Error,
     };
 }
 
@@ -79,8 +79,8 @@ fn encode_json_registry(comptime T: type, message: *const T, buffer: []u8, cpu_f
     return text.written();
 }
 
-fn encode_rest(encoder: *const Encoder, comptime T: type, message: *const T, response_body: []const u8, buffer: []u8, comptime registry: []const type) rest_encode.Error![]const u8 {
+fn encode_http(encoder: *const Encoder, comptime T: type, message: *const T, response_body: []const u8, buffer: []u8, comptime registry: []const type) transcoding_encode.Error![]const u8 {
     var text = json.TextWriter.init(buffer, .text, encoder.cpu_features);
-    try rest_encode.write(T, message, response_body, &text, registry);
+    try transcoding_encode.write(T, message, response_body, &text, registry);
     return text.written();
 }
