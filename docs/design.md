@@ -742,8 +742,8 @@ Each step names the check that proves it. A step is done when its check passes i
     transcoded call, and 4.7 to 6.1 µs of system time. So half the user time gives about 10% to
     20% more peak. No instrument counts the instructions of a transcoded call yet.
     - The owner ruled on 2026-12-07: `bench-call` runs the transcoding benchmark's get, list and
-      create calls in memory. They go through the routes of `tools/transcoding_bench/zig/library.zig`,
-      the routes of the benchmark's server.
+      create calls in memory. They go through the routes of the benchmark's server, in
+      `tools/transcoding_bench/zig/library.zig`.
     - Each call sends the load's request: its method, its path and query, and its JSON body. One
       call of each checks the status and the body of its reply before the calls are timed or
       counted. The table gives the reply's octets as a call's bytes, because a GET sends no body.
@@ -3663,6 +3663,46 @@ ran on Linux x86-64 with Zig 0.16.0.
     a function of awk, so awk refused the program. The quick run gave each server's user and
     system time in the order of step 63's probe.
   - The probe's branch was deleted after its run.
+- **Step 65, the callgrind check counts a transcoded call, and connect-zig's user time a call
+  falls** (decision 58). The checks ran on macOS arm64, in arm64 Linux containers with valgrind
+  3.26, and on CI's runners.
+  - `bench-call` runs the transcoding benchmark's get, list and create calls in memory, through the
+    routes of its server. Mutations of its checks, 4, each `CAUGHT`: a list that ignores the genre,
+    a create that answers no name, a create with no content type, and a GET whose head says that a
+    body follows.
+  - CI run 47986753496 counted each call on x86-64: get 4,653, list 7,419 and create 9,322
+    instructions. The routed calls moved by -0.11% to +0.73%, because the program grew.
+  - A profile of each call on arm64, by the inline stack of each instruction: connect-zig's code,
+    with the stdx and std code that it inlines, ran 53% to 70% of each call. colibri's router and
+    response ran about 1,300 to 1,500 instructions of each.
+  - In a list call, the transcoder read each field path once for each pair of fields at a level,
+    with `std.mem.splitScalar`: about 500 instructions. It now reads each path once a level, and
+    compares the indexes it read. In CI run 47988520882 on x86-64: get 4,653 to 4,601 (-1.12%),
+    list 7,419 to 6,384 (-13.95%), and create 9,322 to 9,017 (-3.27%).
+  - Mutations of the change, 5, each `CAUGHT`: `naming` ignores the index, or whether a name is the
+    last, or visits the first member alone; `read_names` marks no name as last; and an unknown name
+    is written as field 0.
+  - A first form skipped each field outside the members with a check of its own. Its mutation was
+    NOT CAUGHT: a Debug build fills `undefined` with 0xaa, so no such entry matched. A release
+    build can hold an index from an earlier frame there. `naming` now visits the members' bits
+    alone.
+  - The fuzz check of `protobuf` passed 1,008,942 runs.
+  - The benchmark's server ran under callgrind on arm64, in ReleaseSafe as CI builds it, for a
+    Neoverse-N1. h2load sent each call 4,000 times over h1 on 64 connections, after 500 calls that
+    warmed it:
+
+    | Call | Instructions a call | colibri and Rotor | connect-zig | stdx | std alone |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | get | 19,332 | 79.5% | 9.7% | 4.6% | 6.0% |
+    | list | 21,823 | 72.1% | 15.6% | 4.5% | 7.0% |
+    | create | 31,132 | 67.7% | 17.4% | 6.8% | 7.9% |
+
+  - Each share is the innermost module of each instruction's inline stack. colibri's part holds
+    its h11 parse, its connection states and deadlines, its engine, and its router.
+  - So the plan's estimate does not hold: it took all the user time as connect-zig's. Half of
+    connect-zig's instructions are 5% to 9% of the server's, which is about 1% to 3% of its CPU
+    time a call.
+  - The probe's branch was deleted after its run.
 
 ### Work not done yet
 
@@ -3672,6 +3712,9 @@ ran on Linux x86-64 with Zig 0.16.0.
   on the EPYC 9V74, is about none on the EPYC 9V45 (step 63). On the 9V45, connect-zig's peak is
   0.99 to 1.06 times rest_over_grpc's, and 1.08 to 1.18 times on the other runners. The two
   servers' user time a call differs by 0.4 µs at most.
+- The user time of a transcoded call. In the benchmark's server, colibri and Rotor run 68% to 80%
+  of each call's user-space instructions, and connect-zig 10% to 17% (step 65). A cut of the user
+  time a call is mostly colibri's work, which the owner has not ruled.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and

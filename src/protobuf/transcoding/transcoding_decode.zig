@@ -47,6 +47,17 @@ const Mask = std.meta.Int(.unsigned, constants.limits.http_fields_max);
 /// One name of a field path, and whether it is the path's last.
 const Name = struct { text: []const u8, last: bool };
 
+/// The field that each path names at one level: its index in the level's message, or
+/// `unknown_index`, and whether the name is its path's last. `read_names` reads each path once a
+/// level, and `naming` compares what it read (design §8 step 65).
+const Names = struct {
+    index: [constants.limits.http_fields_max]u32,
+    last: Mask,
+};
+
+/// The index of a name that is no field of its message.
+const unknown_index = std.math.maxInt(u32);
+
 /// Writes the binary encoding of a `T` that a transcoded request holds into `binary`: the JSON
 /// `text` of its body, then each of `fields`, at most `limits.http_fields_max` of them. `body` says
 /// what the text is, as `HttpRule.body` does: "*" for the message, a field's .proto name for
@@ -114,7 +125,10 @@ fn write_body_field(comptime T: type, comptime field: Field, index: usize, trans
         try json_decode.read_field(T, field, transcoder, value, depth, registry);
         return 0;
     }
-    const under = naming(T, fields, first(fields.len), 0, index, false);
+    const all = first(fields.len);
+    var names: Names = undefined;
+    read_names(T, fields, all, 0, &names);
+    const under = naming(&names, all, @intCast(index), false);
     const writer = &transcoder.writer;
     try writer.tag(field.number, .len);
     const at = try writer.padded_varint();
@@ -136,14 +150,17 @@ fn FieldType(comptime T: type, comptime field: Field) type {
 fn write_level(comptime T: type, transcoder: *Transcoder, fields: []const FieldText, members: Mask, level: u32, depth_left: u32, comptime registry: []const type) Error!void {
     comptime descriptor.check(T);
     if (depth_left == 0) return error.DepthExceeded;
+    var names: Names = undefined;
+    read_names(T, fields, members, level, &names);
     var left = members;
     for (fields, 0..) |field_text, each| {
         if (left & bit(each) == 0) continue;
-        const name = name_at(field_text.path, level);
-        const index = json_decode.field_index(T, name.text) orelse return error.UnknownField;
-        const same = naming(T, fields, left, level, index, name.last);
+        const index = names.index[each];
+        if (index == unknown_index) return error.UnknownField;
+        const last = names.last & bit(each) != 0;
+        const same = naming(&names, left, index, last);
         assert(same & bit(each) != 0);
-        if (name.last) {
+        if (last) {
             try write_leaf(T, transcoder, index, field_text.text, same == bit(each), depth_left, registry);
             continue;
         }
@@ -160,21 +177,38 @@ fn name_at(path: []const u8, level: u32) Name {
     return .{ .text = text, .last = names.peek() == null };
 }
 
-/// The fields of `members` whose name at `level` is a name of the field `index` of a `T`, its
-/// .proto name or its JSON name, and is its path's last name as `last` says.
-fn naming(comptime T: type, fields: []const FieldText, members: Mask, level: u32, index: usize, last: bool) Mask {
-    var same: Mask = 0;
+/// Writes into `names` the field that the name at `level` of each path of `members` names in a
+/// `T`, by its .proto name or its JSON name. In place: a copy of `Names` costs a call more than
+/// its reads save.
+fn read_names(comptime T: type, fields: []const FieldText, members: Mask, level: u32, names: *Names) void {
+    names.last = 0;
     for (fields, 0..) |field_text, each| {
         if (members & bit(each) == 0) continue;
         const name = name_at(field_text.path, level);
-        if (name.last != last) continue;
-        if (json_decode.field_index(T, name.text) == index) same |= bit(each);
+        const index = json_decode.field_index(T, name.text) orelse unknown_index;
+        names.index[each] = @intCast(index);
+        if (name.last) names.last |= bit(each);
     }
+}
+
+/// The fields of `members` whose name in `names` is the field `index`, and is its path's last
+/// name as `last` says. It visits the members' bits alone: `names` holds nothing for another
+/// field.
+fn naming(names: *const Names, members: Mask, index: u32, last: bool) Mask {
+    assert(index != unknown_index);
+    var same: Mask = 0;
+    var rest = members;
+    for (0..@popCount(members)) |_| {
+        const each = @ctz(rest);
+        rest &= rest - 1;
+        if (names.index[each] == index and (names.last & bit(each) != 0) == last) same |= bit(each);
+    }
+    assert(rest == 0);
     return same;
 }
 
 /// Writes one record of the message field `index`, with each field of `under` in it.
-fn write_child(comptime T: type, transcoder: *Transcoder, index: usize, fields: []const FieldText, under: Mask, level: u32, depth_left: u32, comptime registry: []const type) Error!void {
+fn write_child(comptime T: type, transcoder: *Transcoder, index: u32, fields: []const FieldText, under: Mask, level: u32, depth_left: u32, comptime registry: []const type) Error!void {
     inline for (T.protobuf.fields, 0..) |field, each| {
         if (each == index) return open_child(T, field, transcoder, fields, under, level, depth_left, registry);
     }
@@ -194,7 +228,7 @@ fn open_child(comptime T: type, comptime field: Field, transcoder: *Transcoder, 
 }
 
 /// Writes the field `index` of a `T` from its text. `alone` says that no other field names it.
-fn write_leaf(comptime T: type, transcoder: *Transcoder, index: usize, text: []const u8, alone: bool, depth_left: u32, comptime registry: []const type) Error!void {
+fn write_leaf(comptime T: type, transcoder: *Transcoder, index: u32, text: []const u8, alone: bool, depth_left: u32, comptime registry: []const type) Error!void {
     inline for (T.protobuf.fields, 0..) |field, each| {
         if (each == index) return write_text(T, field, transcoder, text, alone, depth_left, registry);
     }

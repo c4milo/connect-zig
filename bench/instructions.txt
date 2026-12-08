@@ -1,6 +1,6 @@
 # Instructions of one run of each benchmark operation, x86-64-v3, from tools/perf_check.sh.
-decode and validate medium invalid|6268
-decode and validate medium valid|6602
+decode and validate medium invalid|6273
+decode and validate medium valid|6607
 decode and validate rules invalid|2173
 decode and validate rules valid|2332
 decode and validate small invalid|797
@@ -17,9 +17,9 @@ large JSON encode|3171391
 large binary decode+walk|1127805
 large binary decode|799826
 large binary encode|706570
-library transcoded create|9322
-library transcoded get|4653
-library transcoded list|7419
+library transcoded create|9017
+library transcoded get|4601
+library transcoded list|6384
 medium Connect unary call|28140
 medium JSON decode+walk|51437
 medium JSON decode|48102
