@@ -84,6 +84,27 @@ that must not compile. The plugin writes each rule, and the routes check it at c
 | A oneof's member | Its value when set, and its default otherwise. | `src/protobuf/transcoding/transcoding_encode_test.zig`: "a response_body names a oneof's member: its value when set, and its default otherwise" |
 | A field by its JSON name, or no field of the response | It does not compile, and the reply fails. | `build/transcoding_check.zig`: "response_body_json_name"; `build/transcoding_check.zig`: "response_body_unknown"; `src/protobuf/transcoding/transcoding_encode_test.zig`: "a response_body that names no field, or a buffer with no room, fails the encode"; `src/connect/transcoding/transcoding_test.zig`: "a response_body that names no field of the message fails the reply" |
 
+## A raw body
+
+[httpbody.proto](specs/google/api/httpbody.proto) defines `google.api.HttpBody`, a body that is no
+JSON: its `data` is the octets, and its `content_type` the Content-Type. connect-zig ships the
+type as `connect_zig.google_api_httpbody` (decision 57 as amended on 2026-12-08). Where
+httpbody.proto says nothing, connect-zig answers as vanguard-go v0.6.0 does.
+
+| What the rule or the request says | What connect-zig does | Tests |
+| --- | --- | --- |
+| A file that imports httpbody.proto | The generated code takes the type from connect-zig. | `src/protoc_gen/main_test.zig`: "a file that names google.api.HttpBody names connect-zig's copy through connect_zig" |
+| The body `*` of a request that is an `HttpBody` | The body is its `data`, raw, and the request's Content-Type its `content_type`. A route takes each content type, and none. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "the body `*` of an HttpBody is its data, raw, under the request's content type"; `src/connect/transcoding/transcoding_test.zig`: "a rule whose body is a raw HttpBody takes each content type, and none"; `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "the body `*` of an HttpBody takes each content type, and none, and fills it raw"; `tools/transcoding_differential/requests.txt`: "POST /v1/covers:check raw image/png 89504e470d0a1a0a00ff" |
+| A body that names a field that holds an `HttpBody` | The field is the body, raw. The path and the query fill each other field. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a body that names a field of an HttpBody fills that field raw, and the path fills the rest"; `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "a body that names an HttpBody fills it raw, and response_body sends it raw"; `tools/transcoding_differential/requests.txt`: "PUT /v1/shelves/1/books/dune/cover raw image/png 89504e470d0a1a0a00ff" |
+| A field of the path or the query under a raw body | `invalid_argument`: the body sets it. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a field of the path or the query under a raw body is refused, as vanguard-go refuses it"; `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "a query that names a field under a raw body gets invalid_argument, as vanguard-go answers"; `tools/transcoding_differential/requests.txt`: "PUT /v1/shelves/1/books/dune/cover?cover.data=aGk raw text/plain 6869" |
+| A Content-Type that is no UTF-8 | `invalid_argument`, as for each string of a message. vanguard-go v0.6.0 closes the connection. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a raw content type that is no UTF-8 is refused, as each string of a message is" |
+| A raw body past the route's room | Refused. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a raw body fills the transcoder's buffer, and one octet more is refused" |
+| The body `*` of a message that holds an `HttpBody`, or a body that names a field of one | The body is JSON, as for each other message. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a body that is no raw HttpBody stays JSON" |
+| A response that is an `HttpBody`, or a `response_body` that names a field that holds one | The reply is its `data`, raw, under its `content_type`. `extensions` stays out. A `response_body` field that is not set is a reply of no octets. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a reply that is an HttpBody, or whose response_body names one, is its data, raw"; `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "a reply that is an HttpBody goes out raw under its content type, or the default"; `tools/transcoding_differential/requests.txt`: "GET /v1/shelves/1/books/dune/cover" |
+| A raw reply with no `content_type` | The Content-Type is `application/octet-stream`. | `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "a reply that is an HttpBody goes out raw under its content type, or the default"; `tools/transcoding_differential/requests.txt`: "PUT /v1/shelves/1/books/dune/cover raw -" |
+| A raw reply whose `content_type` holds CR, LF or NUL (RFC 9110 §5.5) | `internal`, before the head goes out. The interceptors see it. vanguard-go v0.6.0 sends a space in place of each. | `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "a reply whose content type is no field value fails internal, and the interceptor sees it"; `src/connect_colibri/transcoding/transcoding_raw_test.zig`: "an interceptor that clears that error does not send the content type" |
+| A raw reply past the route's room | Refused. | `src/protobuf/transcoding/transcoding_raw_test.zig`: "a raw reply longer than the output is refused" |
+
 ## Additional bindings
 
 | What the rule says | What connect-zig does | Tests |

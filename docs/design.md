@@ -771,13 +771,19 @@ Each step names the check that proves it. A step is done when its check passes i
       request is `HttpBody`, or a body that names a top-level field of that type.
       - `content_type` takes the request's `Content-Type`, and `data` takes the body's octets.
       - Such a rule takes each content type, so its request gets no 415.
-      - The path and the query fill the other fields, as for each rule.
+      - The path and the query fill the other fields, as for each rule. A field under the body
+        is refused, since the body sets it.
+      - `connect.server.HttpRequest` gains `raw_content_type`. The route sets it for a raw rule,
+        since it knows the method's types, and `accept_http` then skips the 415 check.
       - `protobuf.Format.http`'s options gain `content_type`, the value that the decode writes.
+        Each decode of the `.http` format states it, "" for a JSON body.
+      - A `content_type` that is no UTF-8 is refused, as each string of a message is.
     - The reply. A reply is raw when the method returns `HttpBody`, or when `response_body` names
       a field of that type.
       - The reply's body is `data`, and its `Content-Type` is `content_type`.
       - A `content_type` that is not a valid field value is the server's error, and the call
-        gets `internal` (RFC 9110 §5.5).
+        gets `internal` (RFC 9110 §5.5). The interceptors see that error, and one that clears it
+        does not send the head.
       - An error stays a `google.rpc.Status` in JSON.
     - The build finds an `HttpBody` from each type's full name, as `wkt.form` finds a well-known
       type. A route of another message keeps its JSON code, and its call costs no instruction
@@ -787,7 +793,12 @@ Each step names the check that proves it. A step is done when its check passes i
       - a request with no `Content-Type`, and a request with an empty body;
       - a reply whose `content_type` is empty;
       - a reply whose `extensions` hold an `Any`;
-      - a query parameter that names a field of the `HttpBody` that is the body "*".
+      - a query parameter that names a field of the `HttpBody` that is the body "*", or a field
+        under the field that holds the body.
+
+      Two cases differ from vanguard-go v0.6.0. A `content_type` with CR or LF fails `internal`,
+      where Go's net/http sends a space for each. A request `Content-Type` that is no UTF-8 gets
+      `invalid_argument`, where vanguard-go closes the connection.
     - The example. `examples/transcoding` gains `CoverService`, in a file of its own,
       `covers.proto`. Each book can keep a cover in storage the program owns, with its content
       type:
@@ -803,7 +814,9 @@ Each step names the check that proves it. A step is done when its check passes i
       a raw body. `transcoding_compare.py` compares a raw reply's status, its `Content-Type`, and
       its octets. The reference serves `CoverService` too.
     - `docs/transcoding.md` gives each form a row, with the test that covers it.
-    New public name: `connect_zig.google_api_httpbody`. Check: the tests of each form in
+    New public name: `connect_zig.google_api_httpbody`. Two public types gain a field:
+    `connect.server.HttpRequest.raw_content_type`, and the `content_type` of the `.http` decode
+    options, which each caller now states. Check: the tests of each form in
     `protobuf`, `connect`, and `connect_colibri`, and their mutations; the example's check;
     `tools/transcoding_differential_check.sh`; `tools/generate_check.sh`; and
     `tools/citations_check.sh`.
