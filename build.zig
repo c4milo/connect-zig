@@ -128,11 +128,22 @@ fn modules(b: *std.Build, stdx: *std.Build.Dependency, colibri: *std.Build.Depen
     });
     const oidc = if (with_colibri) oidc_module(b, stdx, connect, public_names, target, optimize) else null;
     const validate = protovalidate_module(b, protobuf, public_names, stdx, target, optimize);
+    // The generated code of google/api/httpbody.proto, whose body a transcoded route reads and
+    // writes raw (decision 57 as amended on 2026-12-08). The library finds the type by its full
+    // name and imports no generated code, so the module stands apart, and a program names it
+    // through `connect_zig`.
+    const http_body = b.createModule(.{
+        .root_source_file = b.path("src/protobuf/transcoding/gen/google/api/httpbody.pb.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "protobuf", .module = protobuf }},
+    });
     const exports: Exports = .{
         .protobuf = protobuf,
         .connect = connect,
         .connect_colibri = connect_colibri,
         .protovalidate = validate,
+        .http_body = http_body,
         .oidc = oidc,
         .colibri = colibri,
         .stdx = stdx.module("stdx"),
@@ -164,6 +175,8 @@ const Exports = struct {
     connect: *std.Build.Module,
     connect_colibri: *std.Build.Module,
     protovalidate: *std.Build.Module,
+    /// The generated code of google/api/httpbody.proto.
+    http_body: *std.Build.Module,
     oidc: ?*std.Build.Module,
     colibri: *std.Build.Dependency,
     stdx: *std.Build.Module,
@@ -189,6 +202,7 @@ fn connect_zig_module(b: *std.Build, exports: Exports, with_colibri: bool, targe
             .{ .name = "stdx", .module = exports.stdx },
             .{ .name = "buf_validate_validate", .module = exports.protovalidate.import_table.get("buf_validate_validate").? },
             .{ .name = "google_protobuf_descriptor", .module = exports.protovalidate.import_table.get("google_protobuf_descriptor").? },
+            .{ .name = "google_api_httpbody", .module = exports.http_body },
             .{ .name = "public_names", .module = exports.public_names },
         },
     });

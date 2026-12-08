@@ -16,10 +16,13 @@ pub const Error = index_file.Error || error{
 };
 
 /// The .proto files whose generated code connect-zig builds and `connect_zig` exports, under
-/// the module names the plugin gives them (decision 47).
+/// the module names the plugin gives them: protovalidate's (decision 47), and
+/// `google.api.HttpBody`, whose body a transcoded route reads and writes raw (decision 57 as
+/// amended on 2026-12-08).
 const library_files = [_]struct { file: []const u8, module: []const u8 }{
     .{ .file = "buf/validate/validate.proto", .module = "buf_validate_validate" },
     .{ .file = "google/protobuf/descriptor.proto", .module = "google_protobuf_descriptor" },
+    .{ .file = "google/api/httpbody.proto", .module = "google_api_httpbody" },
 };
 
 pub const Out = struct {

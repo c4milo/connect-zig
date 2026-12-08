@@ -1,0 +1,13 @@
+# `tools/generate_check.sh` runs `buf generate --template src/protobuf/transcoding/buf.gen.yaml`
+# from the root: the Zig code of google/api/httpbody.proto, from the copy in docs/specs, with the
+# plugin this repository builds (decision 57 as amended on 2026-12-08). The build gives the file
+# as the module `google_api_httpbody`, the name the plugin gives httpbody.proto, and
+# `connect_zig` exports it.
+version: v2
+inputs:
+  - directory: docs/specs
+    paths:
+      - docs/specs/google/api/httpbody.proto
+plugins:
+  - local: zig-out/bin/protoc-gen-connect-zig
+    out: src/protobuf/transcoding/gen

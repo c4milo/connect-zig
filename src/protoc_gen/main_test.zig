@@ -251,6 +251,27 @@ test "a file of messages alone imports connect_zig, and names connect-zig's own 
     try testing.expect(std.mem.indexOf(u8, text, "@import(\"protobuf\")") == null);
 }
 
+test "a file that names google.api.HttpBody names connect-zig's copy through connect_zig" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var cover = field("cover", 1, .message, .optional);
+    cover.type_name = ".google.api.HttpBody";
+    const http_body: pb.FileDescriptorProto = .{ .name = "google/api/httpbody.proto", .package = "google.api", .message_type = .of(&.{.{ .name = "HttpBody" }}), .syntax = "proto3" };
+    const file: pb.FileDescriptorProto = .{
+        .name = "demo/v1/demo.proto",
+        .package = "demo.v1",
+        .dependency = .of(&.{"google/api/httpbody.proto"}),
+        .message_type = .of(&.{.{ .name = "Holder", .field = .of(&.{cover}) }}),
+        .syntax = "proto3",
+    };
+    const request: pb.CodeGeneratorRequest = .{ .file_to_generate = .of(&.{"demo/v1/demo.proto"}), .proto_file = .of(&.{ http_body, file }) };
+    const text = try generated(arena, &request);
+    try expect_contains(text, "//! The build gives this file the modules connect_zig.\nconst proto = @import(\"connect_zig\").protobuf;\n");
+    try expect_contains(text, "const google_api_httpbody = @import(\"connect_zig\").google_api_httpbody;\n");
+    try expect_contains(text, "    cover: ?google_api_httpbody.HttpBody = null,\n");
+}
+
 test "connect-zig's own generated code names its other file by module, through protobuf" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
