@@ -9,7 +9,10 @@
 //! - a GET whose query selects the books of a shelf, and whose reply is the list alone;
 //! - a POST and a PATCH whose body is one field of the request;
 //! - a POST with a verb, whose body is the whole request;
-//! - a DELETE, an error as a `google.rpc.Status`, and a path no rule takes.
+//! - a DELETE, an error as a `google.rpc.Status`, and a path no rule takes;
+//! - a PUT whose body is a book's cover, raw, under its Content-Type, and a reply that is the
+//!   cover, raw, under the same Content-Type;
+//! - a POST whose body is a whole `google.api.HttpBody`, raw, and whose reply is JSON.
 //!
 //! A Connect call then reads a book through the same handler. One round runs over h2, and one
 //! over h3.
@@ -34,12 +37,20 @@ const cosmos =
     \\{"name":"shelves/1/books/cosmos","title":"Cosmos","author":"Carl Sagan","pages":365,"genre":"GENRE_SCIENCE"}
 ;
 
-/// A transcoded request, and the status and the body that its reply must hold.
+/// The octets of a cover: a PNG's signature, then a NUL and 0xff. They are no JSON and no UTF-8.
+const cover_octets = "\x89PNG\r\n\x1a\n\x00\xff";
+
+const json = "application/json";
+
+/// A transcoded request, and the status, the Content-Type and the body that its reply must hold.
+/// A reply with no Content-Type to check holds null.
 const Expected = struct {
     method: []const u8,
     path: []const u8,
+    content_type: []const u8 = json,
     body: []const u8 = "",
     status: client.Status = .ok,
+    reply_content_type: ?[]const u8 = null,
     reply: []const u8,
 };
 
@@ -110,24 +121,54 @@ const expected_calls = [_]Expected{
     },
     // No rule takes the path, so colibri's router answers, with no body.
     .{ .method = "GET", .path = "/v1/shelves", .status = .not_found, .reply = "" },
+    // The body is the field `cover`, a google.api.HttpBody: its octets, raw, under the request's
+    // Content-Type. `response_body` names the cover, so the reply is raw too.
+    .{
+        .method = "PUT",
+        .path = "/v1/shelves/1/books/dune/cover",
+        .content_type = "image/png",
+        .body = cover_octets,
+        .reply_content_type = "image/png",
+        .reply = cover_octets,
+    },
+    .{
+        .method = "GET",
+        .path = "/v1/shelves/3/books/ulysses/cover",
+        .status = .not_found,
+        .reply_content_type = json,
+        .reply =
+        \\{"code":5,"message":"the book has no cover"}
+        ,
+    },
+    // The whole request is a google.api.HttpBody. The reply is JSON: what the service read.
+    .{
+        .method = "POST",
+        .path = "/v1/covers:check",
+        .content_type = "text/plain",
+        .body = "a plain cover",
+        .reply_content_type = json,
+        .reply =
+        \\{"contentType":"text/plain","data":"YSBwbGFpbiBjb3Zlcg=="}
+        ,
+    },
 };
-
-/// A request with a body states its type (RFC 9110 §8.3).
-const json_headers = [_]client.Header{.{ .name = "content-type", .value = "application/json" }};
 
 /// A transcoded call, as any HTTP client sends it: connect-zig holds no client for HTTP transcoding
 /// (decision 57).
 const TranscodedCall = struct {
     request: client.Request,
+    /// A request with a body states its type (RFC 9110 §8.3).
+    request_headers: [1]client.Header,
     response: client.Response,
     headers: [constants.reply_header_bytes]u8,
     body: [constants.reply_body_bytes]u8,
 
     fn init(call: *TranscodedCall, expected: *const Expected) void {
+        call.request_headers = .{.{ .name = "content-type", .value = expected.content_type }};
         call.request = .{
             .method = expected.method,
             .path = expected.path,
-            .headers = if (expected.body.len == 0) &.{} else &json_headers,
+            .headers = if (expected.body.len == 0) &.{} else &call.request_headers,
             .body = expected.body,
         };
         call.response = .{ .headers = .{ .buffer = &call.headers }, .body = &call.body };
@@ -135,7 +176,9 @@ const TranscodedCall = struct {
 
     fn expect(call: *const TranscodedCall, expected: *const Expected) Error!void {
         const response = &call.response;
-        if (response.result == .response and response.status == expected.status and
+        const content_type = response.headers.get("content-type") orelse "";
+        const content_type_right = if (expected.reply_content_type) |value| std.mem.eql(u8, content_type, value) else true;
+        if (response.result == .response and response.status == expected.status and content_type_right and
             std.mem.eql(u8, response.body_received(), expected.reply)) return;
         std.debug.print("transcoding: {s} {s} answered wrongly\n", .{ expected.method, expected.path });
         return error.CallWrong;

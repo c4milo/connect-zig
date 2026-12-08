@@ -19,9 +19,10 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
     response.status = .internal_server_error;
 }
 
-/// The library service's routes: each method's Connect route, and the transcoded route of each of
-/// its rules. A method Connect does not serve gets 405 on a Connect path.
+/// The routes of the library service and of its covers: each method's Connect route, and the
+/// transcoded route of each of its rules. A method Connect does not serve gets 405 on a Connect
+/// path.
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
-    .routes = service.Service(App).routes ++ rpc.Refusals(App, library.LibraryService.get_book).routes,
+    .routes = service.Service(App).routes ++ service.Covers(App).routes ++ rpc.Refusals(App, library.LibraryService.get_book).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

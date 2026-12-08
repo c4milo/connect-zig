@@ -5,6 +5,8 @@ const library = @import("library");
 pub const books_max = 8;
 /// The longest name, title, author or reader of a book, in octets.
 pub const text_len_max = 128;
+/// The longest cover of a book, in octets. A cover's content type is a text.
+pub const cover_bytes_max = 2048;
 /// The longest message and JSON token a route reads or writes: room for a list of every book.
 pub const message_bytes = 8192;
 

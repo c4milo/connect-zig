@@ -1,6 +1,7 @@
 //! The library service, library.v1.LibraryService: a few books on shelves, which a call reads,
 //! adds, changes, lends and removes. A program's `App` holds the service's `Room` in its field
-//! `library`, so one route table may serve it beside other services (decision 41).
+//! `library`, so one route table may serve it beside other services (decision 41). `Covers`
+//! serves the cover of each book, library.v1.CoverService, from the same room (`covers.zig`).
 //!
 //! Each method holds a `google.api.http` rule. So the generated `Routes` lists a transcoded route
 //! for each rule, beside the method's route for Connect, gRPC and gRPC-Web (decision 57). One
@@ -12,12 +13,16 @@ const connect = @import("connect_zig").connect;
 const rpc = @import("connect_zig").connect_colibri;
 const library = @import("library");
 const constants = @import("constants.zig");
+const covers = @import("covers.zig");
+
+/// The covers service's handlers over `App`, and their entries in a route table.
+pub const Covers = covers.Service;
 
 /// What follows a shelf's name in the name of each of its books.
 const books_segment = "/books/";
 
-const no_book: connect.RpcError = .{ .code = .not_found, .message = "the library holds no book of this name" };
-const too_long: connect.RpcError = .{ .code = .invalid_argument, .message = "a text is longer than the library keeps" };
+pub const no_book: connect.RpcError = .{ .code = .not_found, .message = "the library holds no book of this name" };
+pub const too_long: connect.RpcError = .{ .code = .invalid_argument, .message = "a text is longer than the library keeps" };
 
 /// A text that a book keeps, in the room's own memory. A request's strings last one call.
 const Text = struct {
@@ -44,6 +49,8 @@ const Slot = struct {
     reader: Text = .{},
     pages: i32 = 0,
     genre: library.Genre = .genre_unspecified,
+    /// The book's cover. A new book has none.
+    cover: covers.Kept = .{},
 
     /// The book as a message, whose strings point into the slot.
     fn book(slot: *const Slot) library.Book {
@@ -92,7 +99,7 @@ pub const Room = struct {
         }
     }
 
-    fn find(room: *Room, name: []const u8) ?*Slot {
+    pub fn find(room: *Room, name: []const u8) ?*Slot {
         for (&room.slots) |*slot| {
             if (slot.used and std.mem.eql(u8, slot.name.slice(), name)) return slot;
         }

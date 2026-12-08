@@ -1,0 +1,64 @@
+// The covers of the library's books. A cover is a google.api.HttpBody, so a transcoded call
+// sends and gets it as the raw body of the request and of the reply, with its content type
+// (google/api/httpbody.proto; decision 57 as amended on 2026-12-08).
+syntax = "proto3";
+
+package library.v1;
+
+import "google/api/annotations.proto";
+import "google/api/httpbody.proto";
+
+service CoverService {
+  // GET /v1/shelves/1/books/dune/cover. The reply's body is the cover's octets, and its
+  // Content-Type is the cover's content type.
+  rpc GetCover(GetCoverRequest) returns (google.api.HttpBody) {
+    option (google.api.http) = {get: "/v1/{name=shelves/*/books/*}/cover"};
+  }
+
+  // PUT /v1/shelves/1/books/dune/cover, with the cover as the body, under its Content-Type.
+  // The body is the field `cover`, and the reply's body is the cover that the book keeps.
+  rpc UpdateCover(UpdateCoverRequest) returns (Cover) {
+    option (google.api.http) = {
+      put: "/v1/{name=shelves/*/books/*}/cover"
+      body: "cover"
+      response_body: "cover"
+    };
+  }
+
+  // POST /v1/covers:check, with a cover as the body. The whole request is the cover, and the
+  // reply is JSON: the content type and the octets that the service read.
+  rpc CheckCover(google.api.HttpBody) returns (CoverCheck) {
+    option (google.api.http) = {
+      post: "/v1/covers:check"
+      body: "*"
+    };
+  }
+}
+
+message GetCoverRequest {
+  // The book's name: "shelves/1/books/dune".
+  string name = 1;
+}
+
+message UpdateCoverRequest {
+  // The book's name: "shelves/1/books/dune".
+  string name = 1;
+  // The new cover.
+  google.api.HttpBody cover = 2;
+}
+
+// A book's cover.
+message Cover {
+  // The book's name: "shelves/1/books/dune".
+  string name = 1;
+  // The cover's octets and its content type.
+  google.api.HttpBody cover = 2;
+}
+
+// What CheckCover read.
+message CoverCheck {
+  // The request's content type.
+  string content_type = 1;
+  // The request's body.
+  bytes data = 2;
+}

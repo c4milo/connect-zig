@@ -1,6 +1,6 @@
-//! The transcoding example (decision 41): library.v1.LibraryService, whose methods hold
-//! `google.api.http` rules, and a client that calls it through HTTP transcoding in memory over h2
-//! and h3 (decision 57).
+//! The transcoding example (decision 41): library.v1.LibraryService and library.v1.CoverService,
+//! whose methods hold `google.api.http` rules, and a client that calls them through HTTP
+//! transcoding in memory over h2 and h3 (decision 57).
 //!
 //! - `zig build run` runs the client against the service; `zig build test` does the same, and
 //!   fails on a wrong answer.
@@ -8,8 +8,8 @@
 //!   curl.
 //! - `zig build plugin` installs connect-zig's plugin, and `buf generate` then writes gen/ from
 //!   proto/.
-//! - The package exports `library`, the generated code, and `library_service`, the handlers, for
-//!   a project that serves the library beside its own services.
+//! - The package exports `library` and `covers`, the generated code, and `library_service`, the
+//!   handlers, for a project that serves the library beside its own services.
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
@@ -30,6 +30,15 @@ pub fn build(b: *std.Build) void {
             .{ .name = "connect_zig", .module = connect_zig.module("connect_zig") },
         },
     });
+    // covers.proto imports google/api/httpbody.proto, which connect-zig ships.
+    const covers = b.addModule("covers", .{
+        .root_source_file = b.path("gen/library/v1/covers.pb.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "connect_zig", .module = connect_zig.module("connect_zig") },
+        },
+    });
     const service = b.addModule("library_service", .{
         .root_source_file = b.path("src/service/service.zig"),
         .target = target,
@@ -37,6 +46,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "connect_zig", .module = connect_zig.module("connect_zig") },
             .{ .name = "library", .module = library },
+            .{ .name = "covers", .module = covers },
         },
     });
     const exe = b.addExecutable(.{ .name = "transcoding", .root_module = b.createModule(.{
