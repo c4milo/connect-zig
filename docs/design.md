@@ -3565,29 +3565,55 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Mutations of the servers, under the probe, each `CAUGHT`: a Rust list that passes
     `page_size`; a Rust list that ignores it; and a Zig list that passes it.
   - The probe's branch was deleted after its run.
+- **Step 63, the CPU time an EPYC 9V45 adds to each transcoded call** (decision 58). The probe ran
+  on CI's runners.
+  - The probe, `probe/epyc-call-cost` at 6d65312, ran the peaks alone in CI runs 47954425127 and
+    47954442027. x86-64 drew an EPYC 9V45, then an EPYC 9V74, and arm64 a Neoverse-N2 each time.
+    Each runner was a guest of Microsoft's hypervisor, on Linux 7.0.0-1020-azure.
+  - On each runner, the server's user and system time made all the time of its CPU. So its system
+    time holds its CPU's softirq time. Steal time was 0. The server's CPU took no IPI, and
+    neither server switched context.
+  - The kernel holds most of each call. The ratio is connect-zig's median peak over
+    rest_over_grpc's, and each time is in µs a call, the median of three rounds. The N2's rows
+    are from the first run.
+
+    | Runner | Call | Ratio | connect-zig, user and system | rest_over_grpc, user and system |
+    | --- | --- | ---: | --- | --- |
+    | EPYC 9V45 | get | 1.01 | 1.09 and 6.09 | 1.40 and 5.91 |
+    | EPYC 9V45 | list | 1.05 | 1.55 and 5.99 | 1.79 and 6.13 |
+    | EPYC 9V45 | create | 1.06 | 2.06 and 5.94 | 2.27 and 6.14 |
+    | EPYC 9V74 | get | 1.08 | 1.92 and 5.88 | 1.94 and 6.41 |
+    | EPYC 9V74 | list | 1.17 | 2.35 and 5.82 | 2.63 and 6.67 |
+    | EPYC 9V74 | create | 1.12 | 2.83 and 6.01 | 3.20 and 6.72 |
+    | Neoverse-N2 | get | 1.14 | 2.26 and 5.41 | 2.39 and 6.37 |
+    | Neoverse-N2 | list | 1.15 | 2.72 and 5.40 | 3.06 and 6.32 |
+    | Neoverse-N2 | create | 1.11 | 3.60 and 5.75 | 3.78 and 6.65 |
+
+  - The two servers' user time a call differed by 0.4 µs at most. The gap is in system time:
+    rest_over_grpc took 0.7 to 1.2 µs more on the N2, and 0.5 to 0.9 µs more on the 9V74. On the
+    9V45, it took between 0.2 µs less and 0.2 µs more.
+  - rest_over_grpc's answers woke the load's CPUs more: 0.12 to 0.31 IPIs a call, against 0.03
+    to 0.08 for connect-zig's. Its CPU's softirq time was 0.2 to 0.8 µs more a call.
+  - So connect-zig's lead over rest_over_grpc is mostly in the kernel, and the 9V45 takes that
+    part away. The probe does not show why. One candidate: an IPI costs its sender less on the
+    9V45. rest_over_grpc sends about 0.2 more a call, and its extra system time is about 1 µs on
+    the N2 and about none on the 9V45.
+  - Part of the 3.1 to 4.3 µs of the step's plan comes from the VM, not from the CPU model. In
+    this run, connect-zig's get peak was 138,192 calls a second, against 106,834 in v0.11.1's
+    run. rest_over_grpc's rose by about as much, 26% against 29%. So two VMs of one CPU model
+    differ, but the ratio stays: 1.01 to 1.06 here, and 0.99 to 1.05 in v0.11.1's run.
+  - The EPYCs' kernels report SRSO's Safe RET mitigation, which the N2 does not need. connect-zig's
+    system time a call was close on each: 5.4 to 6.1 µs.
+  - The probe's branch was deleted after its runs. CI keeps the runs' logs.
 
 ### Work not done yet
 
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
-- Why connect-zig's lead over rest_over_grpc on x86-64 depends on the runner's CPU. In v0.11.1's
-  run, 47930238650, x86-64 drew an AMD EPYC 9V45, and connect-zig's peak was 0.99 to 1.05 times
-  rest_over_grpc's. In step 59's run, on a Xeon 6975P-C, it was 1.09 to 1.12 times. On the
-  Neoverse-N2, each run gave 1.13 to 1.18 times.
-  - From the Xeon to the EPYC 9V45, each server but Envoy took 3.1 to 4.3 µs more CPU a call,
-    whatever its cost on the Xeon. connect-zig's get went from 5.2 to 8.8 µs, rest_over_grpc's
-    from 5.7 to 8.8 µs, and vanguard-go's from 12.6 to 16.8 µs. Envoy took less on its own core,
-    and its upstream runs on other cores.
-  - So the EPYC 9V45 adds a cost to each call that does not depend on the server, and the ratio
-    of two fast servers falls toward 1. In list and create, rest_over_grpc still took 0.5 to
-    0.6 µs more a call than connect-zig, and 0.6 to 0.7 µs on the Xeon. In get, the gap of
-    0.5 µs is gone.
-  - The report gives the CPU time a call, but not its user and system parts. For each call, each
-    server reads and writes the same bytes over TCP, so the kernel or the hypervisor can hold the
-    cost. No measure shows it yet.
-  - A probe as step 57's can split each server's CPU time a call into user, system and softirq
-    time, and count its IPIs. GitHub chooses the runner's CPU, so the probe can need more than
-    one run to draw an EPYC 9V45.
+- Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs
+  on the EPYC 9V74, is about none on the EPYC 9V45 (step 63). On the 9V45, connect-zig's peak is
+  0.99 to 1.06 times rest_over_grpc's, and 1.08 to 1.18 times on the other runners. The two
+  servers' user time a call differs by 0.4 µs at most.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
