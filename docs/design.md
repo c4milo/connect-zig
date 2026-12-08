@@ -725,6 +725,18 @@ Each step names the check that proves it. A step is done when its check passes i
     - Its result decides a change of the method or of connect-zig, which the owner rules.
     No public name. Check: the probe's runs.
 
+64. **The report splits each server's CPU time a call into user and system time** (decision 58).
+    Step 63 found that the kernel holds most of each call, and that connect-zig's lead over
+    rest_over_grpc is mostly system time.
+    - The owner ruled on 2026-12-07: the report's "CPU a call" gives the user and the system time
+      after the total, from the utime and stime that the check reads already. Each peak's line of
+      the results ends with the server's user and system ticks, so a line without them still reads.
+    - `docs/benchmarks.md` says that the kernel holds most of each call, and that the ratio on
+      x86-64 depends on the CPU that GitHub draws.
+    - The chart stays the same.
+    No public name. Check: the report's tests and their mutations, and a quick run of the
+    benchmark on CI's runners, from a branch that is not merged.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
