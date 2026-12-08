@@ -3554,6 +3554,24 @@ ran on Linux x86-64 with Zig 0.16.0.
 
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
+- Why connect-zig's lead over rest_over_grpc on x86-64 depends on the runner's CPU. In v0.11.1's
+  run, 47930238650, x86-64 drew an AMD EPYC 9V45, and connect-zig's peak was 0.99 to 1.05 times
+  rest_over_grpc's. In step 59's run, on a Xeon 6975P-C, it was 1.09 to 1.12 times. On the
+  Neoverse-N2, each run gave 1.13 to 1.18 times.
+  - From the Xeon to the EPYC 9V45, each server but Envoy took 3.1 to 4.3 µs more CPU a call,
+    whatever its cost on the Xeon. connect-zig's get went from 5.2 to 8.8 µs, rest_over_grpc's
+    from 5.7 to 8.8 µs, and vanguard-go's from 12.6 to 16.8 µs. Envoy took less on its own core,
+    and its upstream runs on other cores.
+  - So the EPYC 9V45 adds a cost to each call that does not depend on the server, and the ratio
+    of two fast servers falls toward 1. In list and create, rest_over_grpc still took 0.5 to
+    0.6 µs more a call than connect-zig, and 0.6 to 0.7 µs on the Xeon. In get, the gap of
+    0.5 µs is gone.
+  - The report gives the CPU time a call, but not its user and system parts. For each call, each
+    server reads and writes the same bytes over TCP, so the kernel or the hypervisor can hold the
+    cost. No measure shows it yet.
+  - A probe as step 57's can split each server's CPU time a call into user, system and softirq
+    time, and count its IPIs. GitHub chooses the runner's CPU, so the probe can need more than
+    one run to draw an EPYC 9V45.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
