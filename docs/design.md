@@ -3843,9 +3843,9 @@ ran on Linux x86-64 with Zig 0.16.0.
   of each call's user-space instructions, and connect-zig 10% to 17% (step 65). The owner ruled
   on 2026-12-08 that colibri cuts there, in its design §8 step 104. connect-zig takes the cuts
   with a colibri release, and its benchmark then counts its server again.
-- For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
-  `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
-  refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
+- For HTTP transcoding (decision 57): a client; a route for a stream method's rule; a system
+  parameter such as `$alt` or `$fields`, which the query refuses as an unknown field; and a
+  timeout. http.proto names no header for a timeout, and
   vanguard-go reads `X-Server-Timeout`.
 - A stream that waits for an event of the program once its request ended (colibri issue 130).
   colibri v0.16.0 left it out, as ruled on 2026-11-10. No release up to v0.17.0 holds it, and
