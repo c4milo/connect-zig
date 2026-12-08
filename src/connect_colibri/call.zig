@@ -7,6 +7,7 @@ const connect = @import("connect");
 const server = @import("colibri").server;
 const http = @import("colibri").http;
 const constants = @import("constants.zig");
+const transcoding_raw = @import("transcoding/transcoding_raw.zig");
 
 /// The request's headers, copied at its head into the request's entry of the router pool, so the
 /// handler and its interceptors read them for the whole call.
@@ -199,6 +200,35 @@ fn apply_head(call: *Call, head: *const connect.server.Head) !void {
     for (call.room.response_headers[0..call.room.response_header_count]) |header| try call.response.header(header.name, header.value);
 }
 
+/// Writes the head of a reply that carries one message `message`. A transcoded reply whose body is
+/// raw goes out under its `HttpBody`'s content type (`transcoding_raw.zig`). `transcoded` is as in
+/// `write_message`.
+fn apply_reply_head(comptime T: type, call: *Call, head: *const connect.server.Head, message: *const T, transcoded: anytype) !void {
+    if (comptime @TypeOf(transcoded) != void) {
+        if (transcoding_raw.reply_content_type(T, message, transcoded.rule.response_body)) |content_type| return apply_raw_head(call, head, content_type);
+    }
+    return apply_head(call, head);
+}
+
+/// `apply_head`, with `content_type` in place of the head's Content-Type.
+fn apply_raw_head(call: *Call, head: *const connect.server.Head, content_type: []const u8) !void {
+    call.response.status = @enumFromInt(head.status);
+    for (head.headers()) |header| {
+        const value = if (std.ascii.eqlIgnoreCase(header.name, "content-type")) content_type else header.value;
+        try call.response.header(header.name, value);
+    }
+    for (call.room.response_headers[0..call.room.response_header_count]) |header| try call.response.header(header.name, header.value);
+}
+
+/// The error that a transcoded reply fails with before its head goes out, or null: a raw body
+/// whose content type is no field value (`transcoding_raw.zig`). `transcoded` is as in
+/// `write_message`.
+pub fn reply_refusal(comptime T: type, message: *const T, transcoded: anytype) ?connect.RpcError {
+    if (comptime @TypeOf(transcoded) == void) return null;
+    const content_type = transcoding_raw.reply_content_type(T, message, transcoded.rule.response_body) orelse return null;
+    return transcoding_raw.refusal_of(content_type);
+}
+
 /// Writes the message the call holds into the response memory, and returns whether the call
 /// then holds none. colibri's `Response.body` takes one slice whole or not at all, so a
 /// message that still finds no room stays held, whole.
@@ -300,7 +330,7 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: an
         // The head does not depend on the message, so it goes first and the message after it.
         if (!call.reply.accepted.speaks.enveloped) {
             const head = call.reply.head(.plain);
-            try apply_head(call, &head);
+            try apply_reply_head(T, call, &head, message, transcoded);
             call.head_written = true;
             if (comptime @TypeOf(transcoded) == void) try write_prefixed_trailers(call);
         } else try write_head_once(call, .plain);
@@ -311,7 +341,7 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: an
     const prepared = if (comptime @TypeOf(transcoded) == void) try call.reply.prepare(T, message) else try call.reply.prepare_http(T, message, transcoded.rule);
     if (!call.reply.accepted.speaks.enveloped) {
         const head = call.reply.head(prepared.body());
-        try apply_head(call, &head);
+        try apply_reply_head(T, call, &head, message, transcoded);
         call.head_written = true;
         if (comptime @TypeOf(transcoded) == void) try write_prefixed_trailers(call);
     } else try write_head_once(call, prepared.body());

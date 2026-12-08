@@ -166,12 +166,13 @@ const token_bytes = 64;
 const router_bytes = 1024;
 pub const options: rpc.RouteOptions = .{ .message_bytes = message_bytes, .token_bytes = token_bytes, .interceptors = &.{Watch} };
 
-pub const Router = server.Router(App, .{
-    .error_handler = on_error,
-    // A Connect route joined to the transcoded routes with `++`, as a generated `Routes` joins
-    // them.
-    .routes = .{rpc.post(App, plain, answer("Plain"), options)} ++ rpc.http(App, methods, options),
-}, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
+/// A router of `routes` over `App`, with room for one request.
+pub fn RouterOf(comptime routes: anytype) type {
+    return server.Router(App, .{ .error_handler = on_error, .routes = routes }, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
+}
+
+// A Connect route joined to the transcoded routes with `++`, as a generated `Routes` joins them.
+pub const Router = RouterOf(.{rpc.post(App, plain, answer("Plain"), options)} ++ rpc.http(App, methods, options));
 
 /// The smallest reply a server compresses: `compress_len_min` of `connect`'s `message_codec.zig`.
 pub const compressed_reply_len_min = 1024;
@@ -180,7 +181,7 @@ pub const long_message_bytes = compressed_reply_len_min + router_bytes;
 /// Routes with room for a reply that the server compresses, Connect's and a transcoded route's, and
 /// for a request's string of its length. The router's response room holds the compressed reply.
 const long_options: rpc.RouteOptions = .{ .message_bytes = long_message_bytes, .token_bytes = long_message_bytes };
-const LongRouter = server.Router(App, .{ .error_handler = on_error, .routes = .{rpc.post(App, plain, answer("Plain"), long_options)} ++ rpc.http(App, methods, long_options) }, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
+const LongRouter = RouterOf(.{rpc.post(App, plain, answer("Plain"), long_options)} ++ rpc.http(App, methods, long_options));
 
 const field_len_max = 64;
 
@@ -291,7 +292,7 @@ pub const Fixture = FixtureOf(Router);
 pub const LongFixture = FixtureOf(LongRouter);
 
 /// What sends a test's requests to a router of type `Pool`, and keeps its answers.
-fn FixtureOf(comptime Pool: type) type {
+pub fn FixtureOf(comptime Pool: type) type {
     return struct {
         app: App = .{},
         engine: Engine = .{},

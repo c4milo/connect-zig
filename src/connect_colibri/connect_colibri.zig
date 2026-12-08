@@ -73,5 +73,6 @@ test {
     _ = @import("client_fuzz_test.zig");
     _ = @import("route_fuzz_test.zig");
     _ = @import("transcoding/transcoding_test.zig");
+    _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");
 }

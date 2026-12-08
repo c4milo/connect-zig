@@ -184,9 +184,12 @@ fn stream_hook(comptime I: type, comptime T: type, app: anytype) ?RequestStream(
 }
 
 /// Ends a call answered with one message. The interceptors see the outcome before the message
-/// goes out, so `on_finish` may still turn it into an error.
+/// goes out, so `on_finish` may still turn it into an error. A transcoded reply whose raw body
+/// has a content type that is no field value fails (`call_file.reply_refusal`). The interceptors
+/// see that error. An interceptor that clears it does not send the head: the call still fails.
 fn respond_one(comptime T: type, comptime I: type, app: anytype, call: *Call, failure: ?connect.RpcError, response: *const T, transcoded: anytype) !void {
-    const outcome = I.on_finish(app, call, failure);
+    const refused = failure orelse call_file.reply_refusal(T, response, transcoded);
+    const outcome = I.on_finish(app, call, refused) orelse call_file.reply_refusal(T, response, transcoded);
     if (outcome == null) try call_file.send_one(T, call, response, transcoded);
     return call_file.finish(call, outcome);
 }

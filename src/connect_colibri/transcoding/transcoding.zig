@@ -15,6 +15,7 @@ const dispatch = @import("../dispatch.zig");
 const pattern = @import("transcoding_pattern.zig");
 const transcoding_allow = @import("transcoding_allow.zig");
 const transcoding_fields = @import("transcoding_fields.zig");
+const transcoding_raw = @import("transcoding_raw.zig");
 const route = @import("../route.zig");
 const route_app = @import("../route_app.zig");
 
@@ -124,7 +125,8 @@ fn begin(comptime methods: anytype, comptime options: route.Options, comptime bi
             error.InvalidQuery => break :decide refusal(.invalid_argument, "malformed query", &accept_options),
             error.TooManyFields => break :decide refusal(.resource_exhausted, "more query parameters than the server reads", &accept_options),
         };
-        state.transcoded.request = .{ .rule = binding.rule, .fields = fields };
+        const raw_content_type = transcoding_raw.request_content_type(spec.method.Request, binding.rule, &state.headers);
+        state.transcoded.request = .{ .rule = binding.rule, .fields = fields, .raw_content_type = raw_content_type };
         break :decide connect.server.accept_http(state.headers.lookup(), &state.transcoded.request, &accept_options);
     };
     return route.start(spec, methods[binding.method][1], app, ctx, state, response, &decision, query);
