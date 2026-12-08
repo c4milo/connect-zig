@@ -3702,6 +3702,24 @@ ran on Linux x86-64 with Zig 0.16.0.
   - So the plan's estimate does not hold: it took all the user time as connect-zig's. Half of
     connect-zig's instructions are 5% to 9% of the server's, which is about 1% to 3% of its CPU
     time a call.
+  - The probe, `probe/transcode-user-time` at 5758811, ran the benchmark alone with this step's
+    change in CI run 47989020299. x86-64 drew an Intel Xeon 6975P-C, and arm64 a Neoverse-N2.
+  - On the N2, connect-zig's CPU time a call was within 0.25 µs of step 63's, and the ratios moved
+    by 0.02 at most. The ratio is connect-zig's median peak over rest_over_grpc's, and each time
+    is in µs a call:
+
+    | Call | Ratio | connect-zig, user and system | rest_over_grpc, user and system |
+    | --- | ---: | --- | --- |
+    | get | 1.12 | 2.3 and 5.6 | 2.4 and 6.3 |
+    | list | 1.17 | 3.4 and 4.9 | 3.1 and 6.5 |
+    | create | 1.13 | 3.6 and 5.9 | 4.0 and 6.9 |
+
+  - The change removed about 1,000 of a list call's 21,800 instructions, which is about 0.15 µs.
+    Two VMs of one CPU model differ by more (step 63), so the run cannot show it.
+  - No earlier step drew the Xeon 6975P-C. On it, connect-zig took 1.3 to 2.3 µs of user time a
+    call and 3.7 to 3.8 µs of system time. Its ratios were 1.11, 1.18 and 1.12.
+  - The owner ruled on 2026-12-08 that colibri counts an h11 call through its engine and cuts
+    there (colibri's design §8 step 104).
   - The probe's branch was deleted after its run.
 
 ### Work not done yet
@@ -3713,8 +3731,9 @@ ran on Linux x86-64 with Zig 0.16.0.
   0.99 to 1.06 times rest_over_grpc's, and 1.08 to 1.18 times on the other runners. The two
   servers' user time a call differs by 0.4 µs at most.
 - The user time of a transcoded call. In the benchmark's server, colibri and Rotor run 68% to 80%
-  of each call's user-space instructions, and connect-zig 10% to 17% (step 65). A cut of the user
-  time a call is mostly colibri's work, which the owner has not ruled.
+  of each call's user-space instructions, and connect-zig 10% to 17% (step 65). The owner ruled
+  on 2026-12-08 that colibri cuts there, in its design §8 step 104. connect-zig takes the cuts
+  with a colibri release, and its benchmark then counts its server again.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; the body of a
   `google.api.HttpBody`; a system parameter such as `$alt` or `$fields`, which the query
   refuses as an unknown field; and a timeout. http.proto names no header for a timeout, and
