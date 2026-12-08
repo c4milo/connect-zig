@@ -10,7 +10,7 @@ compares each reply's status and JSON body.
 connect-zig ships, so a transcoded call sends and gets a cover's octets as the raw body, under the
 cover's content type.
 
-![A terminal session: zig build run checks each transcoded call, then curl reads a book, lists a shelf, lends a book with a verb, and reads a 404 as a google.rpc.Status](walkthrough.gif)
+![A terminal session: zig build run checks each transcoded call, then curl reads a book, lists a shelf, lends a book with a verb, reads a 404 as a google.rpc.Status, and puts a raw text cover on a book and reads it back](walkthrough.gif)
 
 ## Files
 

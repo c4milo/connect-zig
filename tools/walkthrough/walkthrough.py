@@ -206,6 +206,16 @@ EXAMPLES = {
             "curl --cacert " + CA + ' --json \'{"reader":"ana"}\' ' + URL + "/v1/shelves/4/books/solaris:lend",
         ),
         ("sh", "curl -i --cacert " + CA + " " + URL + "/v1/shelves/9/books/none"),
+        # A cover is a google.api.HttpBody: the raw body, under its own content type.
+        (
+            "sh",
+            "curl --cacert "
+            + CA
+            + " -X PUT -H 'content-type: text/plain' --data-binary 'a plain cover' "
+            + URL
+            + "/v1/shelves/1/books/dune/cover",
+        ),
+        ("sh", "curl -i --cacert " + CA + " " + URL + "/v1/shelves/1/books/dune/cover"),
     ],
     "socket_server": [
         ("serve", None),

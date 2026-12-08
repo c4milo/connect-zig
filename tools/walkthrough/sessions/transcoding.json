@@ -2,8 +2,8 @@
   {
     "command": "zig build run",
     "output": [
-      "transcoding: over h2, 10 transcoded calls and 1 Connect call answered as expected",
-      "transcoding: over h3, 10 transcoded calls and 1 Connect call answered as expected",
+      "transcoding: over h2, 13 transcoded calls and 1 Connect call answered as expected",
+      "transcoding: over h3, 13 transcoded calls and 1 Connect call answered as expected",
       "transcoding: every call answered as expected over h2 and h3"
     ]
   },
@@ -38,6 +38,21 @@
       "content-type: application/json",
       "content-length: 61",
       "{\"code\":5,\"message\":\"the library holds no book of this name\"}"
+    ]
+  },
+  {
+    "command": "curl --cacert ../harness/tls/ca.pem -X PUT -H 'content-type: text/plain' --data-binary 'a plain cover' https://127.0.0.1:8443/v1/shelves/1/books/dune/cover",
+    "output": [
+      "a plain cover"
+    ]
+  },
+  {
+    "command": "curl -i --cacert ../harness/tls/ca.pem https://127.0.0.1:8443/v1/shelves/1/books/dune/cover",
+    "output": [
+      "HTTP/2 200",
+      "content-type: text/plain",
+      "content-length: 13",
+      "a plain cover"
     ]
   }
 ]
