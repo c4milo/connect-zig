@@ -737,6 +737,27 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: the report's tests and their mutations, and a quick run of the
     benchmark on CI's runners, from a branch that is not merged.
 
+65. **The callgrind check counts a transcoded call, and connect-zig's user time a call falls**
+    (decision 58). Steps 63 and 64 found that connect-zig takes 1.1 to 3.6 µs of user time a
+    transcoded call, and 4.7 to 6.1 µs of system time. So half the user time gives about 10% to
+    20% more peak. No instrument counts the instructions of a transcoded call yet.
+    - The owner ruled on 2026-12-07: `bench-call` runs the transcoding benchmark's get, list and
+      create calls in memory. They go through the routes of `tools/transcoding_bench/zig/library.zig`,
+      the routes of the benchmark's server.
+    - Each call sends the load's request: its method, its path and query, and its JSON body. One
+      call of each checks the status and the body of its reply before the calls are timed or
+      counted. The table gives the reply's octets as a call's bytes, because a GET sends no body.
+    - `tools/perf_check.sh` counts each call, and `bench/instructions.txt` holds its baseline.
+    - A callgrind profile of each call then shows where its instructions go. Each change that cuts
+      them follows the admission rule of `docs/performance.md`. The commit names the counts before
+      and after.
+    - A change that needs a new public name, or that a decision rejected, stops for the owner's
+      ruling.
+    - A run of the transcoding benchmark on CI's runners, from a branch that is not merged, gives
+      connect-zig's user time a call after the changes.
+    No public name. Check: the checks of each reply and their mutations, `tools/perf_check.sh`
+    with the new baselines, and the run on CI's runners.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
