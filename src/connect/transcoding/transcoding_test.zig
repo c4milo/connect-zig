@@ -139,6 +139,18 @@ test "a rule with a body requires JSON's content type, and a rule with none requ
     try testing.expectEqual(protocol.http, server_head.accept_http(other.lookup(), &.{ .rule = &rule_get }, &unary).accepted.speaks);
 }
 
+test "a rule whose body is a raw HttpBody takes each content type, and none" {
+    // The route sets `raw_content_type` for such a rule (httpbody.proto; decision 57 as amended
+    // on 2026-12-08).
+    for ([_][]const u8{ "image/png", "text/plain", "application/proto" }) |content_type| {
+        const headers: Headers = .{ .entries = &.{.{ .name = "content-type", .value = content_type }} };
+        const accepted = server_head.accept_http(headers.lookup(), &.{ .rule = &rule_update, .raw_content_type = content_type }, &unary).accepted;
+        try testing.expectEqual(protocol.http, accepted.speaks);
+    }
+    const none: Headers = .{};
+    try testing.expectEqual(protocol.http, server_head.accept_http(none.lookup(), &.{ .rule = &rule_update, .raw_content_type = "" }, &unary).accepted.speaks);
+}
+
 test "a coding the server does not read is unimplemented, as a transcoded error with its status" {
     const unknown: Headers = .{ .entries = &.{.{ .name = "content-encoding", .value = "snappy" }} };
     const program_features: platform.CpuFeatures = .{ .ssse3 = true, .bmi2 = true };

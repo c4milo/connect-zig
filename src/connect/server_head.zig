@@ -40,6 +40,11 @@ pub const HttpRequest = struct {
     /// Each field the path and the query name, at most `protobuf`'s `limits.http_fields_max`.
     /// `connect.http.read_query` reads the query's.
     fields: []const proto.FieldText = &.{},
+    /// The request's Content-Type, or "" when it has none, when the rule's body is a
+    /// `google.api.HttpBody`. That body is raw, and its `content_type` takes the value
+    /// (httpbody.proto; decision 57 as amended on 2026-12-08). Null when the body is JSON, or
+    /// when the rule has none. The route sets it, since it knows the method's types.
+    raw_content_type: ?[]const u8 = null,
 };
 
 pub const Accepted = struct {
@@ -102,16 +107,18 @@ pub fn accept(http_method: []const u8, query: ?[]const u8, headers: Lookup, opti
 
 /// Reads the head of a transcoded request that a route matched to `transcoded.rule` (decision 57).
 /// The route chose the method, so the head names no protocol: the request is transcoded. Its body
-/// is JSON, in the coding `Content-Encoding` names, and `Accept-Encoding` names the codings of
-/// the response (RFC 9110 §8.4 and §12.5.3). A transcoded request names no timeout. The route then
-/// reads the message with `Messages.next_http`, and answers with the reply's `prepare_http`.
+/// is JSON, or raw when `transcoded.raw_content_type` is set, in the coding `Content-Encoding`
+/// names. `Accept-Encoding` names the codings of the response (RFC 9110 §8.4 and §12.5.3). A
+/// transcoded request names no timeout. The route then reads the message with
+/// `Messages.next_http`, and answers with the reply's `prepare_http`.
 pub fn accept_http(headers: Lookup, transcoded: *const HttpRequest, options: *const Options) Decision {
     // Decision 57: a transcoded call is unary.
     assert(options.stream_type == .unary);
     assert(transcoded.fields.len <= proto.constants.limits.http_fields_max);
     // http.proto, HttpRule.body: a rule with no body takes a request with none, so only a rule
-    // with one requires the body's type. "Rules for HTTP mapping": the body is JSON.
-    if (transcoded.rule.body.len != 0 and !names_json(headers.find("content-type"))) return refuse_status(status.unsupported_media_type, options);
+    // with one requires the body's type. "Rules for HTTP mapping": the body is JSON. httpbody.proto:
+    // a raw body takes each content type.
+    if (transcoded.rule.body.len != 0 and transcoded.raw_content_type == null and !names_json(headers.find("content-type"))) return refuse_status(status.unsupported_media_type, options);
     const request_coding = coding_of(headers.find("content-encoding")) orelse return refuse(protocol.http, .unimplemented, "unknown request compression", options);
     if (!options.decoders.accepts(request_coding)) return refuse(protocol.http, .unimplemented, "unsupported request compression", options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);

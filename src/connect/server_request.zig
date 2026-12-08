@@ -57,7 +57,7 @@ pub const Messages = struct {
     pub fn next_http(messages: *Messages, comptime T: type, transcoded: *const server_head.HttpRequest) Error!?T {
         assert(messages.accepted.speaks.protocol == .http);
         const octets = try messages.next_octets() orelse return null;
-        return try message_codec.decode_http(T, octets, transcoded.rule.body, transcoded.fields, messages.scratch, messages.accepted.cpu_features);
+        return try message_codec.decode_http(T, octets, transcoded.rule.body, transcoded.raw_content_type orelse "", transcoded.fields, messages.scratch, messages.accepted.cpu_features);
     }
 
     fn next_octets(messages: *Messages) Error!?[]const u8 {

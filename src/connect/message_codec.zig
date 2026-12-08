@@ -68,16 +68,17 @@ fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: [
 }
 
 /// Decodes a transcoded request's message: the JSON `octets` of its body, which is what `body`
-/// names, then each of `fields`, which the path and the query name (decision 57). The message's
-/// strings point into `scratch.work`, and its repeated fields into `scratch.storage` while it
-/// has room.
-pub fn decode_http(comptime T: type, octets: []const u8, body: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
+/// names, then each of `fields`, which the path and the query name (decision 57). A body that is
+/// a `google.api.HttpBody` is raw, and takes `content_type` (decision 57 as amended on
+/// 2026-12-08). The message's strings point into `scratch.work`, and its repeated fields into
+/// `scratch.storage` while it has room.
+pub fn decode_http(comptime T: type, octets: []const u8, body: []const u8, content_type: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     if (scratch.storage.len == 0) {
-        return decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+        return decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = content_type, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
     }
     var usage: proto.StorageUsage = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = "", .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
+    const message = try decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = content_type, .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
     count_short(usage, scratch);
     return message;
 }
