@@ -54,7 +54,9 @@ class ReadRequestsTest(unittest.TestCase):
             ],
         )
         # A body whose first word is not "raw" is no raw body, though it starts with those letters.
-        self.assertEqual(transcoding_compare.read_requests("POST /v1/a rawhide\n"), [Request("POST", "/v1/a", "rawhide", None)])
+        self.assertEqual(
+            transcoding_compare.read_requests("POST /v1/a rawhide\n"), [Request("POST", "/v1/a", "rawhide", None)]
+        )
         with self.assertRaisesRegex(ValueError, "line 2: the octets are no hex"):
             transcoding_compare.read_requests("GET /v1/a\nPUT /v1/a raw a/b zz\n")
 
@@ -100,13 +102,22 @@ class SameTest(unittest.TestCase):
         self.assertFalse(transcoding_compare.same(png, Answer(200, "?", "image/png", b"\x88")))
         self.assertFalse(transcoding_compare.same(png, Answer(200, "?", "image/gif", b"\x89")))
         # One raw body is enough: a JSON reply is not the same as a raw one.
-        self.assertFalse(transcoding_compare.same(Answer(200, "{}", "application/json", b"{}"), Answer(200, "{}", "text/plain", b"{}")))
+        self.assertFalse(
+            transcoding_compare.same(
+                Answer(200, "{}", "application/json", b"{}"), Answer(200, "{}", "text/plain", b"{}")
+            )
+        )
         # JSON's content type, with its parameters, is no raw body.
         self.assertTrue(
-            transcoding_compare.same(Answer(200, "{}", "application/json", b"{}"), Answer(200, "{ }", "Application/JSON; charset=utf-8", b"{ }"))
+            transcoding_compare.same(
+                Answer(200, "{}", "application/json", b"{}"),
+                Answer(200, "{ }", "Application/JSON; charset=utf-8", b"{ }"),
+            )
         )
         # An error is a google.rpc.Status, whatever its Content-Type.
-        self.assertTrue(transcoding_compare.same(Answer(400, '{"code":3}', "text/plain", b""), Answer(400, '{"code":3}', None, b"")))
+        self.assertTrue(
+            transcoding_compare.same(Answer(400, '{"code":3}', "text/plain", b""), Answer(400, '{"code":3}', None, b""))
+        )
 
     def test_a_body_that_is_no_json_compares_as_text(self):
         self.assertTrue(transcoding_compare.same(Answer(404, ""), Answer(404, "")))
@@ -144,7 +155,9 @@ class VerdictTest(unittest.TestCase):
         self.assertIn("405 'x'", line)
         # A raw body shows its Content-Type and its octets.
         raw = Answer(200, "?", "image/png", b"\x89")
-        line, _ = transcoding_compare.verdict(Request("GET", "/v1/a", "", None), raw, Answer(200, "?", "image/gif", b"\x89"))
+        line, _ = transcoding_compare.verdict(
+            Request("GET", "/v1/a", "", None), raw, Answer(200, "?", "image/gif", b"\x89")
+        )
         self.assertIn("200 image/png b'\\x89'", line)
 
 
@@ -216,7 +229,9 @@ class SendTest(unittest.TestCase):
             base = f"http://127.0.0.1:{server.server_port}"
             posted = transcoding_compare.send(base, None, Request("POST", "/v1/a?b=1", '{"title":"é"}', None))
             got = transcoding_compare.send(base, None, Request("GET", "/v1/a", "", None))
-            put = transcoding_compare.send(base, None, Request("PUT", "/v1/b", b"\x89\x00", None, False, True, "image/png"))
+            put = transcoding_compare.send(
+                base, None, Request("PUT", "/v1/b", b"\x89\x00", None, False, True, "image/png")
+            )
             bare = transcoding_compare.send(base, None, Request("PUT", "/v1/c", b"", None, False, True, None))
         finally:
             server.shutdown()
