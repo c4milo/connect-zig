@@ -8,18 +8,63 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.12.0 (2026-12-08)
 
-connect-zig moves to colibri v0.26.6. A program links one colibri. So if your `build.zig.zon`
-also names colibri, pin [colibri v0.26.6](https://github.com/c4milo/colibri/releases/tag/v0.26.6),
-the version connect-zig pins.
+connect-zig v0.12.0 serves a `google.api.HttpBody` as a raw body in HTTP transcoding, and moves
+to colibri v0.26.6. A program that decodes with `.format = .http` states one more option. Each
+other program builds with no change to its code.
 
-### Faster h11 calls
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.12.0
+```
 
+A program links one colibri. So if your `build.zig.zon` also names colibri, pin
+[colibri v0.26.6](https://github.com/c4milo/colibri/releases/tag/v0.26.6), the version
+connect-zig pins.
+
+### Added
+
+- **The raw body of a `google.api.HttpBody`**
+  ([httpbody.proto](docs/specs/google/api/httpbody.proto), design §8 step 66). A transcoded rule
+  whose body is an `HttpBody` takes the request's octets as its `data`, and the request's
+  Content-Type as its `content_type`. Such a rule takes each content type. A reply that is an
+  `HttpBody`, or whose `response_body` names one, goes out as its `data` under its
+  `content_type`.
+- Where httpbody.proto says nothing, connect-zig answers as vanguard-go v0.6.0 does, with two
+  exceptions. A reply's `content_type` with CR, LF or NUL fails `internal` (RFC 9110 §5.5). A
+  request Content-Type that is no UTF-8 gets `invalid_argument`.
+  [docs/transcoding.md](docs/transcoding.md#a-raw-body) gives each case with its test.
+- connect-zig ships the type as `connect_zig.google_api_httpbody`. The plugin names that module
+  for a file that imports httpbody.proto, so a program generates no googleapis code.
+- `connect.server.HttpRequest` gains `raw_content_type`, `null` by default. A route sets it for a
+  raw rule.
+- [examples/transcoding](examples/transcoding) keeps a cover for each book, and its walkthrough
+  puts a cover and reads it back.
+
+### Changed
+
+- **Breaking: a `.http` decode states `content_type`.** `protobuf.Decoder`'s `decode` with
+  `.format = .http` takes `.http = .{ .binary, .tokens, .body, .content_type, .fields }`. Pass
+  the request's Content-Type, or `""` for a JSON body. connect-zig's routes pass it, so a program
+  that serves through them changes nothing.
+
+### Faster transcoded calls
+
+- The transcoder reads each field path once a level (design §8 step 65). On x86-64 under
+  callgrind, a list call of the transcoding benchmark took 13.95% fewer instructions in memory, a
+  create 3.27% fewer, and a get 1.12% fewer.
+- A route of a message with no `HttpBody` keeps its JSON code. On x86-64, the counts of its calls
+  moved by -0.04% to +0.08% with the raw body.
 - **colibri v0.26.6 reads the head of an h11 request with fewer instructions.** It finds each
-  line end at its LF with std's search for one byte (colibri's design §8 step 104). In the
-  server of the transcoding benchmark, a call took 3.8% to 5.8% fewer user-space instructions
-  under callgrind on arm64 (design §8).
+  line end at its LF (colibri's design §8 step 104). In the server of the transcoding benchmark,
+  a call took 3.8% to 5.8% fewer user-space instructions under callgrind on arm64.
+
+### Benchmarks
+
+- `bench/call_main.zig` runs the transcoding benchmark's get, list and create calls in memory,
+  through the routes of its server, and `tools/perf_check.sh` counts each one.
+- The transcoding report gives each server's user and system CPU time a call
+  ([docs/benchmarks.md](docs/benchmarks.md#http-transcoding)).
 
 ## v0.11.1 (2026-12-07)
 
