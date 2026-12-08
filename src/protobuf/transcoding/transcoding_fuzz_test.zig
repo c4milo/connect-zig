@@ -284,7 +284,7 @@ const Buffers = struct {
 };
 
 fn decode(text: []const u8, body: []const u8, fields: []const FieldText, buffers: *Buffers) proto.JsonDecodeError!All {
-    return support.decoder.decode(All, text, .{ .format = .http, .http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    return support.decoder.decode(All, text, .{ .format = .http, .http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = body, .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
 }
 
 /// The JSON of a decoded message, or the name of its decode's error.

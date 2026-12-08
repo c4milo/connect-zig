@@ -62,7 +62,7 @@ pub const Buffers = struct {
 };
 
 pub fn decode(comptime T: type, text: []const u8, body: []const u8, fields: []const FieldText, buffers: *Buffers) proto.JsonDecodeError!T {
-    return support.decoder.decode(T, text, .{ .format = .http, .http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    return support.decoder.decode(T, text, .{ .format = .http, .http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = body, .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
 }
 
 /// The elements of a repeated field of strings, joined by ",".
@@ -173,7 +173,7 @@ test "the fields that go through one message field are written as one record of 
         .{ .path = "unpacked", .text = "3" },
         .{ .path = "inner.tags", .text = "y" },
     };
-    const bytes = try transcoding_decode.transcode(All, "", "", &fields, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
+    const bytes = try transcoding_decode.transcode(All, "", "", "", &fields, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
     const all = try support.decoder.decode(All, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(i32, 7), all.inner.?.a);
     try testing.expectEqualStrings("x,y", try joined(&all.inner.?.tags, &names));
@@ -362,11 +362,11 @@ test "a decode takes the most fields and the deepest path the limits allow, and 
     try testing.expectEqual(@as(i64, 5), (try sum(&all.unpacked)).total);
     // Each name but the last opens a message, and the root is one too.
     const deepest = "next." ** (constants.limits.json_depth_max - 1) ++ "value";
-    _ = try transcoding_decode.transcode(Node, "", "", &.{.{ .path = deepest, .text = "1" }}, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
+    _ = try transcoding_decode.transcode(Node, "", "", "", &.{.{ .path = deepest, .text = "1" }}, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
     try testing.expectError(error.DepthExceeded, decode(Node, "", "", &.{.{ .path = "next." ++ deepest, .text = "1" }}, &buffers));
     // A binary buffer with no room for the fields fails with no write past it.
     var small: [2]u8 = undefined;
-    try testing.expectError(error.NoSpaceLeft, transcoding_decode.transcode(All, "", "", fields[0..2], &small, &buffers.tokens, support.cpu_features, any.types));
+    try testing.expectError(error.NoSpaceLeft, transcoding_decode.transcode(All, "", "", "", fields[0..2], &small, &buffers.tokens, support.cpu_features, any.types));
 }
 
 test "an HTTP decode reads its repeated fields into storage, and reports what it took" {
@@ -374,7 +374,7 @@ test "an HTTP decode reads its repeated fields into storage, and reports what it
     var storage: [buffer_len]u8 align(@alignOf(u64)) = undefined;
     var usage: proto.StorageUsage = .{};
     const fields = [_]FieldText{ .{ .path = "numbers", .text = "1" }, .{ .path = "numbers", .text = "2" } };
-    const http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = "numbers", .fields = @as([]const FieldText, &fields) };
+    const http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = "numbers", .content_type = "", .fields = @as([]const FieldText, &fields) };
     const stored = try support.decoder.decode(All, "[7]", .{ .format = .http, .http = http, .storage = &storage, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqualSlices(i32, &.{ 7, 1, 2 }, stored.numbers.items);
     const reported = try support.decoder.decode(All, "[7]", .{ .format = .http, .http = http, .storage = &storage, .storage_usage = &usage, .any_types = &.{} });
@@ -392,7 +392,7 @@ test "a request the stored decode refuses below its top is decoded as with no st
     const twice = "{\"children\":[{\"next\":{\"value\":\"1\"},\"next\":{\"value\":\"2\"}}]}";
     var buffers: Buffers = .{};
     var storage: [buffer_len]u8 align(@alignOf(u64)) = undefined;
-    const http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = "*", .fields = @as([]const FieldText, &.{}) };
+    const http = .{ .binary = &buffers.binary, .tokens = &buffers.tokens, .body = "*", .content_type = "", .fields = @as([]const FieldText, &.{}) };
     _ = try decode(Tree, twice, "*", &.{}, &buffers);
     const stored = try support.decoder.decode(Tree, twice, .{ .format = .http, .http = http, .storage = &storage, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqual(@as(usize, 0), stored.children.items.len);
@@ -417,7 +417,7 @@ const requests = [_]Request{
 /// record of it, which may not merge (decision 6).
 fn check_transcoded(comptime T: type, request: Request) !void {
     var buffers: Buffers = .{};
-    const bytes = transcoding_decode.transcode(T, request.text, request.body, request.fields, &buffers.binary, &buffers.tokens, support.cpu_features, any.types) catch return;
+    const bytes = transcoding_decode.transcode(T, request.text, request.body, "", request.fields, &buffers.binary, &buffers.tokens, support.cpu_features, any.types) catch return;
     _ = support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_usage = null }) catch |failure| switch (failure) {
         error.MergeUnsupported => return,
         else => return failure,

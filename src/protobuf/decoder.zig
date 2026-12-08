@@ -47,7 +47,9 @@ pub const Decoder = struct {
     ///   transcoder writes the body and then the fields as one binary encoding into
     ///   `.http.binary`, which strings and bytes point into (decision 57). A field of the path
     ///   or the query wins over the body's. A field that is not repeated takes one of
-    ///   `.http.fields`, which holds at most `constants.limits.http_fields_max`.
+    ///   `.http.fields`, which holds at most `constants.limits.http_fields_max`. A body that is a
+    ///   `google.api.HttpBody` is raw: `input` is its `data`, and `.http.content_type`, the
+    ///   request's Content-Type, its `content_type` (decision 57 as amended on 2026-12-08).
     /// - `.storage`: the buffer the decode reads each repeated field's elements into while it has
     ///   room, so a later read of them parses nothing again, and a binary decode each `Lazy`
     ///   field's message too (decision 37). A program that reads every field passes one. A field
@@ -74,7 +76,7 @@ pub const Decoder = struct {
         }
         if (comptime plan.format == .http) {
             const registry = comptime registry_of(plan.any_types);
-            const bytes = try transcoding_decode.transcode(T, input, options.http.body, options.http.fields, options.http.binary, options.http.tokens, decoder.cpu_features, registry);
+            const bytes = try transcoding_decode.transcode(T, input, options.http.body, options.http.content_type, options.http.fields, options.http.binary, options.http.tokens, decoder.cpu_features, registry);
             if (comptime !plan.stores) return decode_transcoded(T, bytes);
             if (comptime !plan.reports) return transcoded_stored(decoder, T, bytes, options.storage);
             return transcoded_stored_usage(decoder, T, bytes, options.storage, options.storage_usage);

@@ -74,10 +74,10 @@ fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: [
 pub fn decode_http(comptime T: type, octets: []const u8, body: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     if (scratch.storage.len == 0) {
-        return decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+        return decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
     }
     var usage: proto.StorageUsage = .{};
-    const message = try decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
+    const message = try decoder.decode(T, octets, .{ .format = .http, .http = .{ .binary = scratch.work, .tokens = scratch.tokens, .body = body, .content_type = "", .fields = fields }, .storage = scratch.storage, .storage_usage = &usage, .any_types = &.{} });
     count_short(usage, scratch);
     return message;
 }

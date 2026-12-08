@@ -140,7 +140,7 @@ test "a transcoded response's body reads back as the field it came from" {
     const tags = [_][]const u8{ "x", "y" };
     const all: All = .{ .inner = .{ .a = 7, .tags = .of(&tags) } };
     const text = try encode(All, &all, "inner", &buffers);
-    const back = try support.decoder.decode(All, text, .{ .format = .http, .http = .{ .binary = &binary, .tokens = &tokens, .body = "inner", .fields = &.{} }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    const back = try support.decoder.decode(All, text, .{ .format = .http, .http = .{ .binary = &binary, .tokens = &tokens, .body = "inner", .content_type = "", .fields = &.{} }, .storage = null, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqual(@as(i32, 7), back.inner.?.a);
     try testing.expectEqual(@as(usize, 2), try back.inner.?.tags.count());
 }

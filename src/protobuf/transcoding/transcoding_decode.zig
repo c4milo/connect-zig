@@ -18,6 +18,7 @@ const repeated = @import("../repeated.zig");
 const json_decode = @import("../json_decode.zig");
 const wkt = @import("../wkt.zig");
 const constants = @import("../constants.zig");
+const transcoding_raw = @import("transcoding_raw.zig");
 const Field = descriptor.Field;
 const Kind = descriptor.Kind;
 const Transcoder = json_decode.Transcoder;
@@ -64,9 +65,13 @@ const unknown_index = std.math.maxInt(u32);
 /// that field's value, and "" for a request that has no body. `tokens` is the reader's storage
 /// for one token's octets.
 ///
+/// A body that is a `google.api.HttpBody` is no JSON: `text` is its `data`, raw, and
+/// `content_type` its `content_type` (`transcoding_raw.zig`). A field of `fields` under it is
+/// refused, since the body sets it.
+///
 /// A field that is not repeated takes one of `fields`, and a second one that names it is
 /// refused: a request states each value once.
-pub fn transcode(comptime T: type, text: []const u8, body: []const u8, fields: []const FieldText, binary: []u8, tokens: []u8, cpu_features: platform.CpuFeatures, comptime registry: []const type) Error![]const u8 {
+pub fn transcode(comptime T: type, text: []const u8, body: []const u8, content_type: []const u8, fields: []const FieldText, binary: []u8, tokens: []u8, cpu_features: platform.CpuFeatures, comptime registry: []const type) Error![]const u8 {
     comptime descriptor.check(T);
     assert(fields.len <= constants.limits.http_fields_max);
     var transcoder: Transcoder = .{
@@ -78,6 +83,12 @@ pub fn transcode(comptime T: type, text: []const u8, body: []const u8, fields: [
     if (body.len == 0) {
         // http.proto, HttpRule.body: omitted for not having any HTTP request body.
         if (text.len != 0) return error.UnexpectedToken;
+    } else if (transcoding_raw.raw_of(T, body)) |raw| {
+        try refuse_under(T, raw, fields);
+        // Language guide, "Scalar Value Types": a string must always contain UTF-8, and the
+        // content type is the HttpBody's string `content_type`.
+        if (!utf8.is_valid(content_type, cpu_features)) return error.InvalidUtf8;
+        try transcoding_raw.write_request(T, raw, content_type, text, &transcoder.writer);
     } else {
         if (!transcoder.reader.next_text()) return error.UnexpectedToken;
         left &= ~try write_body(T, &transcoder, body, fields, registry);
@@ -87,6 +98,21 @@ pub fn transcode(comptime T: type, text: []const u8, body: []const u8, fields: [
     }
     try write_level(T, &transcoder, fields, left, 0, constants.limits.json_depth_max, registry);
     return transcoder.writer.written();
+}
+
+/// Refuses a field of `fields` that the raw body `raw` sets: each field for a body that is the
+/// message, and each under the field that holds the body. vanguard-go v0.6.0 refuses them too
+/// (decision 57 as amended on 2026-12-08). A path that ends at the field that holds the body gives
+/// a message a text, which `write_text` refuses as for each message field.
+fn refuse_under(comptime T: type, raw: transcoding_raw.Raw, fields: []const FieldText) Error!void {
+    const index = switch (raw) {
+        .message => return if (fields.len == 0) {} else error.UnexpectedToken,
+        .field => |index| index,
+    };
+    const all = first(fields.len);
+    var names: Names = undefined;
+    read_names(T, fields, all, 0, &names);
+    if (naming(&names, all, index, false) != 0) return error.UnexpectedToken;
 }
 
 /// The set of the first `count` fields.

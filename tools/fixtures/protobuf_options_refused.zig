@@ -53,9 +53,9 @@ fn call() !void {
 fn call_http(decoder: *const proto.Decoder, encoder: *const proto.Encoder, message: *const Message, bytes: []u8, tokens: []u8) !void {
     const fields: []const proto.FieldText = &.{};
     if (comptime is("http_lacks_request")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .storage = null, .storage_usage = null, .any_types = &.{} });
-    if (comptime is("http_request_wrong")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
-    if (comptime is("http_request_extra")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields, .query = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
-    if (comptime is("json_option_on_http")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields }, .json = .{ .binary = bytes, .tokens = tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("http_request_wrong")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("http_request_extra")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .body = "*", .content_type = "", .fields = fields, .query = fields }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    if (comptime is("json_option_on_http")) _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = .{ .binary = bytes, .tokens = tokens, .body = "*", .content_type = "", .fields = fields }, .json = .{ .binary = bytes, .tokens = tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
     if (comptime is("encode_http_lacks_response")) _ = try encoder.encode(Message, message, bytes, .{ .format = .http, .any_types = &.{} });
     if (comptime is("encode_http_response_wrong")) _ = try encoder.encode(Message, message, bytes, .{ .format = .http, .http = .{ .body = "" }, .any_types = &.{} });
 }
@@ -73,7 +73,7 @@ fn accepted(decoder: *const proto.Decoder, encoder: *const proto.Encoder, messag
     // Eleven distinct sets of options in one function: `call_options` raises the limit of
     // compile-time branches, which Zig counts for the function that holds the calls.
     const fields: []const proto.FieldText = &.{.{ .path = "seconds", .text = "1" }};
-    const http = .{ .binary = bytes, .tokens = tokens, .body = "*", .fields = fields };
+    const http = .{ .binary = bytes, .tokens = tokens, .body = "*", .content_type = "", .fields = fields };
     _ = try decoder.decode(Message, bytes, .{ .format = .http, .http = http, .storage = null, .storage_usage = null, .any_types = &.{} });
     _ = try decoder.decode(Message, bytes, .{ .format = proto.Format.http, .http = http, .storage = storage, .storage_usage = usage, .any_types = &.{Message} });
     _ = try encoder.encode(Message, message, bytes, .{ .format = .http, .http = .{ .response_body = "" }, .any_types = &.{} });

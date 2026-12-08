@@ -32,6 +32,7 @@ const files = struct {
     pub const json_decode_wkt = @import("json_decode_wkt.zig");
     pub const transcoding_decode = @import("transcoding/transcoding_decode.zig");
     pub const transcoding_encode = @import("transcoding/transcoding_encode.zig");
+    pub const transcoding_raw = @import("transcoding/transcoding_raw.zig");
     pub const any = @import("any.zig");
     pub const time_text = @import("time_text.zig");
     pub const wkt = @import("wkt.zig");
@@ -150,5 +151,6 @@ test {
     _ = @import("transcoding/transcoding_decode_test.zig");
     _ = @import("transcoding/transcoding_encode_test.zig");
     _ = @import("transcoding/transcoding_forms_test.zig");
+    _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");
 }

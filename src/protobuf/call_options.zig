@@ -11,8 +11,10 @@
 //!   writes the text's binary encoding into `binary`, which the message's strings point into, and
 //!   reads one token at a time into `tokens` (decision 9).
 //! - `.http`, of an HTTP decode alone: `.{ .binary = buffer, .tokens = buffer, .body = name,
-//!   .fields = fields }`. The two buffers are a JSON decode's. `body` is the rule's
-//!   `HttpRule.body`, and `fields` the `FieldText` of the request's path and query (decision 57).
+//!   .content_type = value, .fields = fields }`. The two buffers are a JSON decode's. `body` is
+//!   the rule's `HttpRule.body`, and `fields` the `FieldText` of the request's path and query
+//!   (decision 57). `content_type` is the request's Content-Type, which a raw body of a
+//!   `google.api.HttpBody` takes (decision 57 as amended on 2026-12-08).
 //! - `.storage`: `null`, or the buffer each repeated field's elements are read into, and a binary
 //!   decode's `Lazy` messages too (decision 37). With `null`, they stay views of the input.
 //! - `.storage_usage`: `null`, or a `*StorageUsage` that the decode writes what it took of `.storage` into.
@@ -69,7 +71,7 @@ pub fn decode_plan(comptime O: type) DecodePlan {
     const format = format_of(O, decode_call);
     expect_options(O, decode_call, format, decode_options(format));
     if (format == .json) expect_fields(O, decode_call, "json", json_buffers, "`.json` is `.{ .binary = buffer, .tokens = buffer }`");
-    if (format == .http) expect_fields(O, decode_call, "http", http_request, "`.http` is `.{ .binary = buffer, .tokens = buffer, .body = name, .fields = fields }`");
+    if (format == .http) expect_fields(O, decode_call, "http", http_request, "`.http` is `.{ .binary = buffer, .tokens = buffer, .body = name, .content_type = value, .fields = fields }`");
     const stores = !is_null(O, "storage");
     const reports = !is_null(O, "storage_usage");
     if (reports and !stores) {
@@ -138,7 +140,7 @@ fn expect_options(comptime O: type, comptime call: []const u8, comptime format: 
 /// The transcoder's buffers, which a JSON decode's `.json` holds.
 const json_buffers: []const []const u8 = &.{ "binary", "tokens" };
 /// What an HTTP decode's `.http` holds: the transcoder's buffers, and the request's parts.
-const http_request: []const []const u8 = &.{ "binary", "tokens", "body", "fields" };
+const http_request: []const []const u8 = &.{ "binary", "tokens", "body", "content_type", "fields" };
 /// What an HTTP encode's `.http` holds.
 const http_response: []const []const u8 = &.{"response_body"};
 
@@ -209,7 +211,7 @@ test "each set of options gives its plan" {
     const named = comptime decode_plan(@TypeOf(.{ .format = Format.json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} }));
     try testing.expectEqual(@as(usize, 0), named.any_types.len);
     const fields: []const struct { path: []const u8, text: []const u8 } = &.{};
-    const http_plan = comptime decode_plan(@TypeOf(.{ .format = .http, .http = .{ .binary = &binary, .tokens = &tokens, .body = "*", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{A} }));
+    const http_plan = comptime decode_plan(@TypeOf(.{ .format = .http, .http = .{ .binary = &binary, .tokens = &tokens, .body = "*", .content_type = "", .fields = fields }, .storage = null, .storage_usage = null, .any_types = &.{A} }));
     try testing.expect(http_plan.format == .http and !http_plan.stores and http_plan.any_types[0] == A);
     const http_reply = comptime encode_plan(@TypeOf(.{ .format = .http, .http = .{ .response_body = "" }, .any_types = &.{A} }));
     try testing.expect(http_reply.format == .http and http_reply.any_types[0] == A);

@@ -9,6 +9,7 @@ const wire = @import("wire.zig");
 const encode_file = @import("encode.zig");
 const json_encode = @import("json_encode.zig");
 const transcoding_encode = @import("transcoding/transcoding_encode.zig");
+const transcoding_raw = @import("transcoding/transcoding_raw.zig");
 const json_scalar = @import("json_scalar.zig");
 const any = @import("any.zig");
 const call_options = @import("call_options.zig");
@@ -35,7 +36,8 @@ pub const Encoder = struct {
     /// - `.format = .http`: the body of a transcoded response, in JSON (decision 57).
     ///   `.http.response_body` says what the body is, as the rule's `HttpRule.response_body`
     ///   does: "" for the message, and a field's .proto name for that field's value, which is
-    ///   written when it holds its default too.
+    ///   written when it holds its default too. A body that is a `google.api.HttpBody` is its
+    ///   `data`, raw (decision 57 as amended on 2026-12-08).
     ///
     /// Each call compiles to the private function its options name.
     pub inline fn encode(encoder: *const Encoder, comptime T: type, message: *const T, output: []u8, options: anytype) EncodeFailure(@TypeOf(options))![]const u8 {
@@ -80,6 +82,13 @@ fn encode_json_registry(comptime T: type, message: *const T, buffer: []u8, cpu_f
 }
 
 fn encode_http(encoder: *const Encoder, comptime T: type, message: *const T, response_body: []const u8, buffer: []u8, comptime registry: []const type) transcoding_encode.Error![]const u8 {
+    // httpbody.proto: a reply that is a `google.api.HttpBody`, or whose body is one, is its
+    // `data`, raw (decision 57 as amended on 2026-12-08).
+    if (transcoding_raw.data_of(T, message, response_body)) |data| {
+        if (data.len > buffer.len) return error.NoSpaceLeft;
+        @memcpy(buffer[0..data.len], data);
+        return buffer[0..data.len];
+    }
     var text = json.TextWriter.init(buffer, .text, encoder.cpu_features);
     try transcoding_encode.write(T, message, response_body, &text, registry);
     return text.written();
