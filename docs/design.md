@@ -3830,6 +3830,34 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The fuzz check of `protobuf`, `connect` and `connect-colibri` passed 505,624, 454,159 and
     152,852 runs.
   - The walkthrough ran again, and `walkthrough.gif` shows a cover of text put and read back.
+- **colibri v0.26.6, at 6a0c11d9** (decision 34 as amended). Step 65 found that colibri and
+  Rotor ran 68% to 80% of a transcoded call's user instructions. So colibri's design §8 step 104
+  counted an h11 call through its engine. Its one cut finds each line end of a request head at
+  its LF. colibri's build, its request for chapulin, stdx and Rotor do not change, so the
+  examples keep their pins. No public name changes.
+  - The package hash comes from colibri's release.
+  - `zig build test` passed on macOS arm64 with Zig 0.16.0: 170 steps and 825 tests. `tools/doc_snippets.py`
+    passed, and `tools/fuzz_check.sh 50K` passed for `protobuf`, `connect` and `connect-colibri`.
+  - The benchmark's server was counted again as step 65 counted it: ReleaseSafe for aarch64
+    Linux and a Neoverse-N1, under callgrind 3.26 in an arm64 container. h2load sent each call
+    4,000 times over h11 on 64 connections, after 500 calls that warmed the server.
+  - Each build ran twice, each run in a container of its own. Instructions a call:
+
+    | Call | colibri v0.26.5 | colibri v0.26.6 | Change of the means |
+    | --- | ---: | ---: | ---: |
+    | get | 19,150 and 19,328 | 18,505 and 18,493 | -3.8% |
+    | list | 21,747 and 21,953 | 20,664 and 20,514 | -5.8% |
+    | create | 31,130 and 31,088 | 29,744 and 29,779 | -4.3% |
+
+  - colibri's part fell by 1,056, 1,477 and 1,683 instructions a call. std's `mem.findScalarPos`,
+    which the cut calls, took back 225 to 321. Under valgrind it reads one byte a pass (colibri's
+    step 104), so a build out of valgrind can save more.
+  - connect-zig's part did not change: 1,878, 3,408 and 5,404 instructions a call. colibri and
+    Rotor now run 65% to 77% of each call, and connect-zig 10% to 18%.
+  - Rotor's part differed by up to 169 instructions a call between two runs of one build.
+  - A first profile ran the six runs in one container. A server that got SIGINT had not exited
+    when the next one started, and the totals fell with each later run. So each run now has a
+    container of its own.
 
 ### Work not done yet
 
@@ -3839,10 +3867,11 @@ ran on Linux x86-64 with Zig 0.16.0.
   on the EPYC 9V74, is about none on the EPYC 9V45 (step 63). On the 9V45, connect-zig's peak is
   0.99 to 1.06 times rest_over_grpc's, and 1.08 to 1.18 times on the other runners. The two
   servers' user time a call differs by 0.4 µs at most.
-- The user time of a transcoded call. In the benchmark's server, colibri and Rotor run 68% to 80%
-  of each call's user-space instructions, and connect-zig 10% to 17% (step 65). The owner ruled
-  on 2026-12-08 that colibri cuts there, in its design §8 step 104. connect-zig takes the cuts
-  with a colibri release, and its benchmark then counts its server again.
+- The user time of a transcoded call. In the benchmark's server at colibri v0.26.6, colibri and
+  Rotor run 65% to 77% of each call's user-space instructions, and connect-zig 10% to 18%.
+  colibri's design §8 step 104 cut the read of an h11 head and closed. Its record names what
+  remains: the engine's many small calls, whose cut changes the engine's design. No colibri step
+  plans one yet.
 - For HTTP transcoding (decision 57): a client; a route for a stream method's rule; a system
   parameter such as `$alt` or `$fields`, which the query refuses as an unknown field; and a
   timeout. http.proto names no header for a timeout, and

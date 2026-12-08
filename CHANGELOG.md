@@ -8,6 +8,19 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+connect-zig moves to colibri v0.26.6. A program links one colibri. So if your `build.zig.zon`
+also names colibri, pin [colibri v0.26.6](https://github.com/c4milo/colibri/releases/tag/v0.26.6),
+the version connect-zig pins.
+
+### Faster h11 calls
+
+- **colibri v0.26.6 reads the head of an h11 request with fewer instructions.** It finds each
+  line end at its LF with std's search for one byte (colibri's design §8 step 104). In the
+  server of the transcoding benchmark, a call took 3.8% to 5.8% fewer user-space instructions
+  under callgrind on arm64 (design §8).
+
 ## v0.11.1 (2026-12-07)
 
 connect-zig v0.11.1 changes only the benchmarks and their charts. The library is the same as
