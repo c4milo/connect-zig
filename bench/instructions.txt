@@ -18,34 +18,34 @@ large binary decode+walk|1127805
 large binary decode|799826
 large binary encode|706570
 library transcoded create|9017
-library transcoded get|4601
-library transcoded list|6384
-medium Connect unary call|28140
+library transcoded get|4599
+library transcoded list|6389
+medium Connect unary call|28047
 medium JSON decode+walk|51437
 medium JSON decode|48102
 medium JSON encode|34230
 medium binary decode+walk|15416
 medium binary decode|16999
 medium binary encode|9194
-medium gRPC unary call|28584
+medium gRPC unary call|28491
 packed JSON decode+walk|69388
 packed JSON decode|68244
 packed JSON encode|57598
 packed binary decode+walk|7988
 packed binary decode|6819
 packed binary encode|8186
-small Connect unary call, 16 routes|4163
-small Connect unary call, 256 routes|4257
-small Connect unary call|4021
+small Connect unary call, 16 routes|4158
+small Connect unary call, 256 routes|4252
+small Connect unary call|4016
 small JSON decode+walk|2676
 small JSON decode|2685
 small JSON encode|1320
 small binary decode+walk|538
 small binary decode|533
 small binary encode|218
-small gRPC unary call, 16 routes|4637
-small gRPC unary call, 256 routes|4729
-small gRPC unary call|4495
+small gRPC unary call, 16 routes|4632
+small gRPC unary call, 256 routes|4724
+small gRPC unary call|4490
 strings JSON decode+walk|5817
 strings JSON decode|5848
 strings JSON encode|3432

@@ -786,8 +786,9 @@ Each step names the check that proves it. A step is done when its check passes i
         does not send the head.
       - An error stays a `google.rpc.Status` in JSON.
     - The build finds an `HttpBody` from each type's full name, as `wkt.form` finds a well-known
-      type. A route of another message keeps its JSON code, and its call costs no instruction
-      more.
+      type. A route of another message keeps its JSON code: each raw-body helper is inline, so
+      the build leaves out each raw branch. Its call pays only for `HttpRequest`'s new field, a
+      few instructions (amended on 2026-12-08; the step record gives the counts).
     - The silent cases. connect-zig gives vanguard-go v0.6.0's answer to each of these
       (decision 57 as amended):
       - a request with no `Content-Type`, and a request with an empty body;
@@ -3784,6 +3785,51 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The owner ruled on 2026-12-08 that colibri counts an h11 call through its engine and cuts
     there (colibri's design §8 step 104).
   - The probe's branch was deleted after its run.
+- **Step 66, a google.api.HttpBody is a raw body** (decision 57 as amended on 2026-12-08). The
+  checks ran on macOS arm64, in arm64 Linux containers with valgrind 3.26, and on CI's runners.
+  - `zig build test` passed 825 tests, with the lint, every module's tests, the examples and the
+    check of the generated code. `tools/generate_check.sh`, `tools/citations_check.sh` and
+    `tools/doc_snippets.py` passed. Each commit of the step passed its module's tests alone.
+  - Mutations, 22 in `src/`, each `CAUGHT`; the commits list them: `protobuf` 10, `connect` 2,
+    and `connect_colibri` 10. A check of a path that ends at the body field was never `CAUGHT`,
+    so it is gone: `write_text` refuses such a path.
+  - Mutations of `transcoding_compare.py`, 13, each `CAUGHT`.
+  - `tools/transcoding_differential_check.sh` sent 96 requests to the example's service on
+    connect-zig and on vanguard-go v0.6.0. 84 answers were the same, and 12 differ as
+    `requests.txt` lists. 26 of the requests send or get a cover.
+  - Two cases differ from vanguard-go on purpose, since a specification decides them. A
+    content_type with CR or LF fails internal (RFC 9110 §5.5). A request Content-Type that is
+    no UTF-8 gets invalid_argument.
+  - `zig build serve` in `examples/transcoding` answered curl over h2. A PUT and a GET of a
+    cover of 75 PNG octets each answered 200, `content-type: image/png`, and the same octets.
+    The Connect GetCover answered the same cover as JSON, with its data in base64.
+  - CI run 48082478508 failed two checks: `doc-snippets`, since the ELIZA README quoted the
+    socket server's route table without the covers, and `scripts`, since ruff had not formatted
+    `transcoding_compare_test.py`. 8451f92 and 8dccd50 fix them. Each other check passed.
+  - The plan said that a JSON route costs no instruction more. In that run, the perf check
+    counted get 4,628 (+0.59%), list 6,416 (+0.50%) and create 9,022 (+0.06%) on x86-64.
+  - A profile on arm64 found the cause. `transcode`'s raw branch is dead for a JSON message, but
+    it gave `read_names` and `naming` a second caller, so the compiler no longer inlined them.
+    2d05c36 makes each raw-body helper inline, so the build leaves out each raw branch.
+  - Instructions a call on arm64 (Neoverse-N1), under callgrind:
+
+    | Call | Before step 66 | Step 66 | 2d05c36 | Only `raw_content_type` |
+    | --- | ---: | ---: | ---: | ---: |
+    | get | 4,083 | 4,109 | 4,084 | 4,085 |
+    | list | 5,856 | 5,882 | 5,869 | 5,859 |
+    | create | 8,228 | 8,237 | 8,234 | 8,232 |
+
+  - The last column adds `HttpRequest.raw_content_type` alone to the tree before the step: the
+    field costs 2 to 4 instructions. The rest of list's 13 is 1 to 3 instructions in each of
+    seven functions, such as `accept_http`, with no new work. The owner chose to keep the field.
+  - On x86-64, CI run 48135098504 counted get 4,599 (-0.04%), list 6,389 (+0.08%) and create
+    9,017 (+0.00%). The routed Connect and gRPC calls fell by 0.11% to 0.33%.
+    `bench/instructions.txt` takes that run's counts.
+  - A `content_type` argument that is `void` for a JSON message changed no count: the compiler
+    had already dropped it. So the step keeps one `transcode`.
+  - The fuzz check of `protobuf`, `connect` and `connect-colibri` passed 505,624, 454,159 and
+    152,852 runs.
+  - The walkthrough ran again, and `walkthrough.gif` shows a cover of text put and read back.
 
 ### Work not done yet
 
