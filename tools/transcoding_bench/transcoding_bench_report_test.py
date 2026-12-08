@@ -15,11 +15,13 @@ import transcoding_bench_report
 ticks = 100
 
 
-def peak_line(round_number, server, call, rate, upstream=-1, cpu=1000, halves=None):
+def peak_line(round_number, server, call, rate, upstream=-1, cpu=1000, halves=None, split=None):
     """A peak of 10 s: p50 1 ms, p99 3 ms, `cpu` ticks of the server's CPU, 64 MiB, and as many
-    calls in each half of the round unless `halves` gives them."""
+    calls in each half of the round unless `halves` gives them. `split` gives the user and the
+    system ticks, which an older line does not hold."""
     first, second = halves or (rate * 5, rate * 5)
-    return f"peak {round_number} {server} {call} {rate} {rate * 10} 1000 3000 {cpu} {upstream} 65536 {first} {second}\n"
+    line = f"peak {round_number} {server} {call} {rate} {rate * 10} 1000 3000 {cpu} {upstream} 65536 {first} {second}"
+    return line + (f" {split[0]} {split[1]}" if split else "") + "\n"
 
 
 def report_of(path):
@@ -102,6 +104,20 @@ class ReportTest(unittest.TestCase):
             text,
         )
         self.assertIn("### Checks of the method\n\nNo result breaks a rule of the method.", text)
+
+    def test_cpu_a_call_gives_the_user_and_the_system_time(self):
+        # 2.5 s of user time and 7.5 s of system time over 30,000 calls (design §8 step 64).
+        self.write(peak_line(1, "connect-zig", "get", 3000, split=(250, 750)))
+        text = report_of(self.path)
+        self.assertIn("| connect-zig | 3,000 | 1.00 / 3.00 ms | 333.3 µs (83.3 user, 250.0 system) |", text)
+        self.assertIn("- CPU a call gives the server's CPU time over the calls of its peak, then its user", text)
+
+    def test_the_split_comes_before_the_upstream(self):
+        self.write(peak_line(1, "envoy", "get", 1000, upstream=300, split=(400, 600)))
+        self.assertIn(
+            "| envoy | 1,000 | 1.00 / 3.00 ms | 1000.0 µs (400.0 user, 600.0 system), and 300.0 µs on the upstream |",
+            report_of(self.path),
+        )
 
     def test_a_cell_gives_each_round_when_the_rounds_differ(self):
         self.write(

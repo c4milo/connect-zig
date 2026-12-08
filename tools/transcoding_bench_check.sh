@@ -241,11 +241,14 @@ peak_measure() {
     peak_load "$1" "$2" "${warm_seconds}" >"${work}/warm.txt"
     # h2load appends to its log, so each run starts with none.
     rm -f "${work}/calls.log"
-    before="$(cpu_ticks "${server_pid}")"
+    before="$(cpu_split "${server_pid}")"
     up_before="$([ -z "${upstream_pid}" ] || cpu_ticks "${upstream_pid}")"
     peak_load "$1" "$2" "${peak_seconds}" "${work}/calls.log" >"${work}/load.txt"
-    after="$(cpu_ticks "${server_pid}")"
+    after="$(cpu_split "${server_pid}")"
     up_after="$([ -z "${upstream_pid}" ] || cpu_ticks "${upstream_pid}")"
+    # The server's user and system ticks during the peak (design §8 step 64).
+    spent="$(printf '%s\n%s\n' "${before}" "${after}" |
+        awk 'NR == 1 { user = $1; kernel = $2 } NR == 2 { print $1 - user, $2 - kernel }')"
     # "requests: <total> total, <started> started, <done> done, <succeeded> succeeded,
     # <failed> failed, <errored> errored, <timeout> timeout", and the count of each class of
     # status.
@@ -279,7 +282,7 @@ peak_measure() {
             for (i = 1; i <= NR; i++) if (at[i] < middle) first++
             print first + 0, NR - first
         }')"
-    echo "peak $3 $1 $2 ${rate} ${answered} ${latency} $((after - before)) ${upstream_ticks} $(peak_kb "${server_pid}") ${halves}"
+    echo "peak $3 $1 $2 ${rate} ${answered} ${latency} $(echo "${spent}" | awk '{ print $1 + $2 }') ${upstream_ticks} $(peak_kb "${server_pid}") ${halves} ${spent}"
 }
 
 # Saturated load of each call that server $1 serves, in the order of round $2, after it starts and

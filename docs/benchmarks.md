@@ -197,6 +197,14 @@ same rules and the same five books:
   arm64, vanguard-go held 1.27 times its peak of get (design §8 step 57).
 - Each handler does almost no work. CreateBook answers the book that it names, and does not keep
   it. So a call costs the HTTP server, the router, and the transcoder.
+- The run's summary gives each server's CPU time a call at its peak, then its user time and its
+  system time. On CI's runners, the kernel holds most of each call of connect-zig and
+  rest_over_grpc: 5.4 to 6.7 µs of system time, against 1.1 to 3.8 µs of user time. connect-zig's
+  lead over rest_over_grpc is mostly system time (design §8 step 63).
+- GitHub chooses the CPU of an x86-64 runner, and the ratio of the two fastest servers depends on
+  it. connect-zig's peak was 1.09 to 1.12 times rest_over_grpc's on a Xeon 6975P-C, 1.08 to 1.17
+  times on an EPYC 9V74, and 0.99 to 1.06 times on an EPYC 9V45. The chart's line of the run
+  names the CPU.
 - Envoy runs on one core, and sends each call over gRPC to connect-go on cores of its own, with
   one P (`GOMAXPROCS=1`). With six, the upstream's goroutines woke each other on other CPUs, and
   Envoy's core waited for them. Its transcoder takes a `response_body` only for a field of type

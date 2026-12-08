@@ -3617,6 +3617,31 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The EPYCs' kernels report SRSO's Safe RET mitigation, which the N2 does not need. connect-zig's
     system time a call was close on each: 5.4 to 6.1 µs.
   - The probe's branch was deleted after its runs. CI keeps the runs' logs.
+- **Step 64, the report splits each server's CPU time a call into user and system time**
+  (decision 58 as amended on 2026-12-07). The checks ran on macOS arm64, and a quick run of the
+  benchmark on CI's runners.
+  - The tests of `transcoding_bench_report.py` passed: 18 tests. The 25 tests of
+    `tools/transcoding_chart.py` passed, each on rows that hold the split.
+  - Of the 309 tests of `tools/scripts_test.sh`, 306 passed, and it skipped 2. `fuzz_check_test.py`
+    fails on this Mac with no change, as in step 56. ruff 0.17.6 and ShellCheck passed.
+  - `zig build lint`, `tools/complexity_check.sh`, and `tools/doc_snippets.py` passed.
+  - The probe, `probe/cpu-split` at 095865e, ran `tools/transcoding_bench_check.sh quick` alone in
+    CI run 47969259847. x86-64 drew an EPYC 9V45, and arm64 a Neoverse-N2. Each report gave the
+    split of each server, and each chart read each peak and each rate held.
+  - In that run, connect-zig took 1.5 to 3.6 µs of user time a call and 4.7 to 6.0 µs of system
+    time, as step 63's probe found. vanguard-go and grpc-gateway spent 49% to 65% of their time in
+    user code, and ASP.NET Core and Envoy 65% to 84%.
+  - The x86-64 report flagged connect-zig's get: its calls changed by 12% between the halves of a
+    peak of 3 s. A quick run's peaks are too short for a steady state, so its times are no
+    measure.
+  - Mutations, 8, each `CAUGHT`: user and system swapped; no split; the split read from the wrong
+    fields; the split a second, not a call; the split after the upstream; no line on the split in
+    the report's header; the split in a column of its own, also by the chart's tests; and an
+    older line read as split, also by the chart's tests.
+  - The shell's part has no unit test. Its first version named an awk variable `system`, which is
+    a function of awk, so awk refused the program. The quick run gave each server's user and
+    system time in the order of step 63's probe.
+  - The probe's branch was deleted after its run.
 
 ### Work not done yet
 

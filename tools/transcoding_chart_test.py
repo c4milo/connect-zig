@@ -63,8 +63,13 @@ def round_peaks(round_number, share, idle):
             if rate is None:
                 continue
             cpu = 600 if (server, call) in idle else 1000
+            # A quarter of the CPU time in user code: the chart reads a row with the split as one
+            # without it (design §8 step 64).
+            split = (cpu // 4, cpu - cpu // 4)
             lines.append(
-                transcoding_bench_report_test.peak_line(round_number, server, call, round(rate * scale), cpu=cpu)
+                transcoding_bench_report_test.peak_line(
+                    round_number, server, call, round(rate * scale), cpu=cpu, split=split
+                )
             )
     return lines
 

@@ -145,6 +145,12 @@ cpu_ticks() {
     awk '{ print $14 + $15 }' "/proc/$1/stat"
 }
 
+# The user and the system ticks a process has run, its threads included: utime and stime
+# (proc(5)).
+cpu_split() {
+    awk '{ print $14, $15 }' "/proc/$1/stat"
+}
+
 # The peak resident memory of a process in KiB (proc(5), VmHWM).
 peak_kb() {
     awk '/^VmHWM:/ { print $2 }' "/proc/$1/status"

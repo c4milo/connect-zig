@@ -1326,6 +1326,10 @@ first. Cite an entry by number in code and commits ("decision 6").
       list call with `pageSize=1` on shelf 1, and requires Dune alone. No call of the load
       reaches the limit of `page_size`, since the list call's filter matches one book. The load
       does not send it.
+    - Amended on 2026-12-07, on the owner's choice (design §8 step 64): the report gives each
+      server's user and system time a call after its CPU time a call. A probe on CI's runners
+      found that the kernel holds most of each call, and that connect-zig's lead over
+      rest_over_grpc is mostly system time (step 63). The chart does not change.
 
 ## Validation
 

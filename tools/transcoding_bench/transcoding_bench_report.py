@@ -7,8 +7,9 @@
 
 The results hold a line for each peak: "peak", the round, the server, the call, the calls a
 second, the calls answered 2xx, p50 and p99 in microseconds, the server's CPU ticks, the
-upstream's CPU ticks or -1, the server's peak memory in KiB, and the calls that started in each
-half of the round. They hold a line for each step of a climb: "step", the round, the server, the call, the rate, then the fields of
+upstream's CPU ticks or -1, the server's peak memory in KiB, the calls that started in each
+half of the round, and the server's user and system ticks, which an older line does not hold. They
+hold a line for each step of a climb: "step", the round, the server, the call, the rate, then the fields of
 tools/transcoding_bench/transcoding_bench_step.py's `measure`, and the server's CPU ticks. A line "skip", the
 server, the call, and a reason names a call that the server does not serve.
 
@@ -54,6 +55,7 @@ def read(path):
                         "upstream": int(fields[9]),
                         "memory": int(fields[10]) / kib,
                         "halves": tuple(int(field) for field in fields[11:13]) if len(fields) > 12 else None,
+                        "split": tuple(int(field) for field in fields[13:15]) if len(fields) > 14 else None,
                     }
                 )
             elif fields[0] == "step":
@@ -149,6 +151,9 @@ def row(server, peaks, steps, ticks):
     rates = [each["rate"] for each in peaks]
     cpu = peak["ticks"] / ticks / max(peak["answered"], 1) * microseconds
     cpu_text = f"{cpu:.1f} µs"
+    if peak["split"] is not None:
+        user, kernel = (part / ticks / max(peak["answered"], 1) * microseconds for part in peak["split"])
+        cpu_text += f" ({user:.1f} user, {kernel:.1f} system)"
     if peak["upstream"] >= 0:
         upstream = peak["upstream"] / ticks / max(peak["answered"], 1) * microseconds
         cpu_text += f", and {upstream:.1f} µs on the upstream"
@@ -266,6 +271,10 @@ def report(path, ticks, arguments):
         (
             f"- Each cell gives the median of {rounds} round(s), then each round from the least when the "
             "rounds differ. A rate held marked ≥ is a floor: no step above it failed on the server."
+        ),
+        (
+            "- CPU a call gives the server's CPU time over the calls of its peak, then its user time and its "
+            "system time: the time in its own code and in the kernel."
         ),
         "",
         "connect-zig's peak over each other server's: the median of the ratios of the rounds, then their range.",
