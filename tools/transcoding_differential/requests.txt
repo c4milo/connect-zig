@@ -1,9 +1,11 @@
 # The requests that tools/transcoding_differential_check.sh sends to the library service of
 # examples/transcoding, on connect-zig and on vanguard-go (decision 57). A line holds an HTTP
-# method, a path with its query, and a JSON body when the request has one. The requests run in
-# order, since some change the books that later ones read. A line "differs: <reason>" comes before a
-# request whose two answers differ on purpose. A line "body differs: <reason>" comes before a
-# request whose two answers hold the same status, and bodies that differ on purpose.
+# method, a path with its query, and a JSON body when the request has one. A body "raw <content
+# type> <octets>" is no JSON: its Content-Type, or "-" for none, then its octets in hex. The
+# requests run in order, since some change the books that later ones read. A line "differs:
+# <reason>" comes before a request whose two answers differ on purpose. A line "body differs:
+# <reason>" comes before a request whose two answers hold the same status, and bodies that differ on
+# purpose.
 
 # A variable of several segments, the method's second rule, and a percent escape in a segment.
 GET /v1/shelves/1/books/dune
@@ -121,3 +123,36 @@ differs: vanguard-go's "**" takes an empty last segment
 GET /v1/books/
 differs: colibri's router matches no segment that encodes "/"
 GET /v1/shelves/1/books/a%2Fb
+
+# A book's cover is a google.api.HttpBody, so its octets are the raw body of the request and of
+# the reply, under its content type (decision 57 as amended on 2026-12-08).
+GET /v1/shelves/1/books/dune/cover
+GET /v1/shelves/9/books/none/cover
+PUT /v1/shelves/1/books/dune/cover raw image/png 89504e470d0a1a0a00ff
+GET /v1/shelves/1/books/dune/cover
+PUT /v1/shelves/9/books/none/cover raw image/png 00
+# A content type's parameters stay as they are, and JSON's content type is raw too.
+PUT /v1/shelves/1/books/dune/cover raw text/plain;charset=utf-8 6869
+PUT /v1/shelves/1/books/dune/cover raw application/json 7b7d
+# A request with no Content-Type and no body sets a cover with no content type, which a reply
+# sends as application/octet-stream.
+PUT /v1/shelves/1/books/dune/cover raw -
+GET /v1/shelves/1/books/dune/cover
+# A content type longer than the library keeps, 129 octets.
+PUT /v1/shelves/1/books/dune/cover raw a/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 00
+# The whole request is the cover, and the reply is JSON.
+POST /v1/covers:check raw image/png 89504e470d0a1a0a00ff
+POST /v1/covers:check raw -
+# A query that names a field under a raw body, which the body sets.
+POST /v1/covers:check?data=aGk raw text/plain 6869
+POST /v1/covers:check?contentType=a raw text/plain 6869
+POST /v1/covers:check?content_type=a raw text/plain 6869
+PUT /v1/shelves/1/books/dune/cover?cover.content_type=a raw text/plain 6869
+PUT /v1/shelves/1/books/dune/cover?cover.data=aGk raw text/plain 6869
+PUT /v1/shelves/1/books/dune/cover?cover=a raw text/plain 6869
+# A book that the library removes loses its cover, and a new book of its name has none.
+PUT /v1/shelves/2/books/emma/cover raw image/png 00
+GET /v1/shelves/2/books/emma/cover
+DELETE /v1/shelves/2/books/emma
+POST /v1/shelves/2/books?bookId=emma {"title":"Emma"}
+GET /v1/shelves/2/books/emma/cover

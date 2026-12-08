@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
 	"connectrpc.com/vanguard"
+	"google.golang.org/genproto/googleapis/api/httpbody"
 	"google.golang.org/protobuf/proto"
 
 	libraryv1 "github.com/c4milo/connect-zig/tools/transcoding_differential/reference/gen/library/v1"
@@ -26,23 +27,28 @@ import (
 )
 
 const (
-	// The books the library holds, at most, and the longest text of a book, in octets.
-	booksMax   = 8
-	textLenMax = 128
+	// The books the library holds, at most, the longest text of a book, and the longest cover,
+	// in octets.
+	booksMax      = 8
+	textLenMax    = 128
+	coverBytesMax = 2048
 	// What follows a shelf's name in the name of each of its books.
 	booksSegment = "/books/"
 )
 
 var (
-	errNoBook  = connect.NewError(connect.CodeNotFound, "the library holds no book of this name")
-	errTooLong = connect.NewError(connect.CodeInvalidArgument, "a text is longer than the library keeps")
+	errNoBook   = connect.NewError(connect.CodeNotFound, "the library holds no book of this name")
+	errTooLong  = connect.NewError(connect.CodeInvalidArgument, "a text is longer than the library keeps")
+	errNoCover  = connect.NewError(connect.CodeNotFound, "the book has no cover")
+	errBigCover = connect.NewError(connect.CodeInvalidArgument, "a cover is longer than the library keeps")
 )
 
 // library holds each book in a slot, as the Zig service does: a new book takes the first free
-// slot, and a list reads the slots in order.
+// slot, and a list reads the slots in order. A book's cover is in the slot of the same index.
 type library struct {
-	mutex sync.Mutex
-	slots [booksMax]*libraryv1.Book
+	mutex  sync.Mutex
+	slots  [booksMax]*libraryv1.Book
+	covers [booksMax]*httpbody.HttpBody
 }
 
 func newLibrary() *library {
@@ -154,6 +160,7 @@ func (l *library) CreateBook(_ context.Context, request *libraryv1.CreateBookReq
 		return nil, connect.NewError(connect.CodeResourceExhausted, "the library is full")
 	}
 	l.slots[index] = &libraryv1.Book{Name: name}
+	l.covers[index] = nil
 	describe(l.slots[index], book)
 	return copyOf(l.slots[index]), nil
 }
@@ -181,6 +188,7 @@ func (l *library) DeleteBook(_ context.Context, request *libraryv1.DeleteBookReq
 		return nil, errNoBook
 	}
 	l.slots[index] = nil
+	l.covers[index] = nil
 	return &libraryv1.DeleteBookResponse{}, nil
 }
 
@@ -204,9 +212,57 @@ func (l *library) LendBook(_ context.Context, request *libraryv1.LendBookRequest
 	return copyOf(l.slots[index]), nil
 }
 
+// coverFits says whether the library keeps cover: its octets and its content type.
+func coverFits(cover *httpbody.HttpBody) error {
+	if len(cover.GetData()) > coverBytesMax {
+		return errBigCover
+	}
+	if len(cover.GetContentType()) > textLenMax {
+		return errTooLong
+	}
+	return nil
+}
+
+func (l *library) GetCover(_ context.Context, request *libraryv1.GetCoverRequest) (*httpbody.HttpBody, error) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	index := l.find(request.GetName())
+	if index < 0 {
+		return nil, errNoBook
+	}
+	if l.covers[index] == nil {
+		return nil, errNoCover
+	}
+	return proto.Clone(l.covers[index]).(*httpbody.HttpBody), nil
+}
+
+func (l *library) UpdateCover(_ context.Context, request *libraryv1.UpdateCoverRequest) (*libraryv1.Cover, error) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	index := l.find(request.GetName())
+	if index < 0 {
+		return nil, errNoBook
+	}
+	cover := request.GetCover()
+	if err := coverFits(cover); err != nil {
+		return nil, err
+	}
+	l.covers[index] = &httpbody.HttpBody{ContentType: cover.GetContentType(), Data: cover.GetData()}
+	return &libraryv1.Cover{Name: request.GetName(), Cover: proto.Clone(l.covers[index]).(*httpbody.HttpBody)}, nil
+}
+
+func (l *library) CheckCover(_ context.Context, request *httpbody.HttpBody) (*libraryv1.CoverCheck, error) {
+	if err := coverFits(request); err != nil {
+		return nil, err
+	}
+	return &libraryv1.CoverCheck{ContentType: request.GetContentType(), Data: request.GetData()}, nil
+}
+
 func main() {
 	server := connect.NewServer()
-	libraryv1connect.RegisterLibraryServiceHandler(server, newLibrary())
+	held := newLibrary()
+	libraryv1connect.RegisterLibraryServiceHandler(server, held)
+	libraryv1connect.RegisterCoverServiceHandler(server, held)
 	mux := http.NewServeMux()
 	// vanguard-go writes each field of a message, its default value included, and drops a member
 	// of a JSON body that the message does not name. Proto3 JSON leaves a default value out and

@@ -173,7 +173,9 @@ if [ -z "${rust_server}" ]; then
     target="${cache}/transcoding-bench-rust-target-$(host_features)"
     mkdir -p "${target}"
     # The descriptors move only when the schema does, so Cargo builds the crate again only then.
-    "${buf}" build examples/transcoding/proto --as-file-descriptor-set -o "${target}/library.new.binpb"
+    # The benchmark serves library.proto alone, with its imports, and not covers.proto.
+    "${buf}" build examples/transcoding/proto --path examples/transcoding/proto/library/v1/library.proto \
+        --as-file-descriptor-set -o "${target}/library.new.binpb"
     cmp -s "${target}/library.new.binpb" "${target}/library.binpb" ||
         mv "${target}/library.new.binpb" "${target}/library.binpb"
     RUSTFLAGS="${rust_native}" LIBRARY_DESCRIPTORS="${target}/library.binpb" CARGO_TARGET_DIR="${target}" \
@@ -201,7 +203,7 @@ if [ "$(wc -l <"${schema}")" -ne "$(($(wc -l <"${work}/envoy-proto/library/v1/li
     echo "transcoding_bench: ${schema} holds no line response_body: \"books\" to remove for Envoy" >&2
     exit 1
 fi
-"${buf}" build "${work}/envoy-proto" -o "${work}/library.binpb"
+"${buf}" build "${work}/envoy-proto" --path "${work}/envoy-proto/library/v1/library.proto" -o "${work}/library.binpb"
 python3 tools/transcoding_bench/transcoding_bench_calls.py write "${work}"
 calls="$(python3 tools/transcoding_bench/transcoding_bench_calls.py names)"
 . tools/transcoding_bench/servers.sh

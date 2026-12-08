@@ -1,7 +1,8 @@
 # The Go code of the transcoding example's schema, which tools/transcoding_bench_check.sh generates
 # into gen/ before it builds, with the plugins it builds at the versions go.mod pins: the messages,
 # connect-go's handlers, grpc-go's interface, and grpc-gateway's HTTP handlers. Google's
-# annotations keep the Go package that genproto holds.
+# annotations keep the Go package that genproto holds. The benchmark serves library.proto alone,
+# and not covers.proto.
 version: v2
 managed:
   enabled: true
@@ -13,6 +14,8 @@ managed:
       value: github.com/c4milo/connect-zig/tools/transcoding_bench/go/gen
 inputs:
   - directory: ../../../examples/transcoding/proto
+    paths:
+      - ../../../examples/transcoding/proto/library/v1/library.proto
 plugins:
   - local: protoc-gen-go
     out: gen

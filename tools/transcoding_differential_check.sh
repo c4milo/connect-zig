@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sends the requests of tools/transcoding_differential/requests.txt to the transcoding example's
-# library service on connect-zig and on vanguard-go, connectrpc's transcoder, and compares each
-# status and each JSON body (decision 57, design §8 step 47).
+# library service and its covers on connect-zig and on vanguard-go, connectrpc's transcoder, and
+# compares each status and each body: JSON, or the octets of a raw body with its Content-Type
+# (decision 57, design §8 steps 47 and 66).
 #
 #   tools/transcoding_differential_check.sh
 #
