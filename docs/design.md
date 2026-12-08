@@ -709,6 +709,22 @@ Each step names the check that proves it. A step is done when its check passes i
     a list that passes `page_size`, and a quick run of the benchmark on CI's runners, from a
     branch that is not merged.
 
+63. **Why the EPYC 9V45 adds CPU time to each transcoded call** (decision 58). In v0.11.1's run,
+    x86-64 drew an AMD EPYC 9V45. There, each server but Envoy took 3.1 to 4.3 µs more CPU a call
+    than on step 59's Xeon 6975P-C. So connect-zig's peak fell from 1.09–1.12 times
+    rest_over_grpc's to 0.99–1.05 times (work not done yet).
+    - The owner ruled on 2026-12-07 a probe on CI's runners, on a branch that is not merged:
+      `probe/epyc-call-cost`. For each peak of h2load, it reuses step 57's counters: the server's
+      user and system time, the server CPU's irq, softirq and steal time, and the IPIs of the
+      server CPU and the load CPUs. It also counts the context switches of the server's threads.
+    - The probe runs the peaks of connect-zig, rest_over_grpc and vanguard-go alone, in three
+      rounds, with no climb. It prints the runner's hypervisor, its clock source, and the
+      kernel's mitigation of each CPU flaw.
+    - GitHub chooses the runner's CPU. The probe runs again until x86-64 draws an EPYC 9V45, four
+      times at most, and the record keeps each draw.
+    - Its result decides a change of the method or of connect-zig, which the owner rules.
+    No public name. Check: the probe's runs.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
