@@ -5,8 +5,9 @@
 //! writes the octets.
 //!
 //! The build finds the type by its full name, as `protobuf` does. So a method that names no
-//! `HttpBody` holds no code of this file. A field in a oneof, or a repeated field, holds no raw
-//! body, as in `protobuf`.
+//! `HttpBody` holds no code of this file: each function that a route calls is inline, and gives
+//! that method a null known at compile time. A field in a oneof, or a repeated field, holds no
+//! raw body, as in `protobuf`.
 const std = @import("std");
 const connect = @import("connect");
 
@@ -42,7 +43,7 @@ pub fn body_is_raw(comptime T: type, comptime body: []const u8) bool {
 
 /// The value of `rule`'s `raw_content_type` for a request of `T` (`connect.server.HttpRequest`):
 /// the request's Content-Type, or "" when it has none, for a raw body, and null otherwise.
-pub fn request_content_type(comptime T: type, comptime rule: *const connect.HttpRule, headers: anytype) ?[]const u8 {
+pub inline fn request_content_type(comptime T: type, comptime rule: *const connect.HttpRule, headers: anytype) ?[]const u8 {
     if (comptime !body_is_raw(T, rule.body)) return null;
     return headers.find("content-type") orelse "";
 }
@@ -50,7 +51,7 @@ pub fn request_content_type(comptime T: type, comptime rule: *const connect.Http
 /// The Content-Type of a reply `message` whose body `response_body` names
 /// (http.proto, HttpRule.response_body): the `content_type` of the `HttpBody` that the body is,
 /// or null when the body is JSON.
-pub fn reply_content_type(comptime T: type, message: *const T, response_body: []const u8) ?[]const u8 {
+pub inline fn reply_content_type(comptime T: type, message: *const T, response_body: []const u8) ?[]const u8 {
     if (comptime is_http_body(T)) return if (response_body.len == 0) or_default(message.content_type) else null;
     inline for (T.protobuf.fields) |field| {
         if (comptime holds_http_body(T, field)) {

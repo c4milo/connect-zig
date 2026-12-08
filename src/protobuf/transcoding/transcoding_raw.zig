@@ -36,7 +36,10 @@ fn holds_http_body(comptime T: type, comptime field: Field) bool {
 }
 
 /// What `body`, a rule's `HttpRule.body`, names raw in a `T`, or null when the body is JSON.
-pub fn raw_of(comptime T: type, body: []const u8) ?Raw {
+/// Inline: for a `T` that holds no `HttpBody`, the null is known at compile time. So the build
+/// leaves out the raw branch, and in a JSON transcode `read_names` and `naming` keep one caller,
+/// which the compiler inlines.
+pub inline fn raw_of(comptime T: type, body: []const u8) ?Raw {
     comptime descriptor.check(T);
     // httpbody.proto: an HttpBody can be the whole request, which the body "*" makes the
     // message (http.proto, HttpRule.body).
@@ -96,7 +99,8 @@ fn number_of(comptime H: type, comptime name: []const u8) u32 {
 
 /// The raw body of a reply (http.proto, HttpRule.response_body): the `data` of the `HttpBody`
 /// that `message` is, or of its field that `response_body` names. Null when the body is JSON.
-pub fn data_of(comptime T: type, message: *const T, response_body: []const u8) ?[]const u8 {
+/// Inline, as `raw_of` is: a `T` that holds no `HttpBody` gets a null known at compile time.
+pub inline fn data_of(comptime T: type, message: *const T, response_body: []const u8) ?[]const u8 {
     comptime descriptor.check(T);
     // httpbody.proto: an HttpBody can be the response, which an empty `response_body` makes the
     // body.

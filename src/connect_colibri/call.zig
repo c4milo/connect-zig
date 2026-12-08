@@ -222,8 +222,8 @@ fn apply_raw_head(call: *Call, head: *const connect.server.Head, content_type: [
 
 /// The error that a transcoded reply fails with before its head goes out, or null: a raw body
 /// whose content type is no field value (`transcoding_raw.zig`). `transcoded` is as in
-/// `write_message`.
-pub fn reply_refusal(comptime T: type, message: *const T, transcoded: anytype) ?connect.RpcError {
+/// `write_message`. Inline, so a reply with no `HttpBody` gets a null known at compile time.
+pub inline fn reply_refusal(comptime T: type, message: *const T, transcoded: anytype) ?connect.RpcError {
     if (comptime @TypeOf(transcoded) == void) return null;
     const content_type = transcoding_raw.reply_content_type(T, message, transcoded.rule.response_body) orelse return null;
     return transcoding_raw.refusal_of(content_type);

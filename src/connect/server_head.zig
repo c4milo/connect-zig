@@ -117,8 +117,9 @@ pub fn accept_http(headers: Lookup, transcoded: *const HttpRequest, options: *co
     assert(transcoded.fields.len <= proto.constants.limits.http_fields_max);
     // http.proto, HttpRule.body: a rule with no body takes a request with none, so only a rule
     // with one requires the body's type. "Rules for HTTP mapping": the body is JSON. httpbody.proto:
-    // a raw body takes each content type.
-    if (transcoded.rule.body.len != 0 and transcoded.raw_content_type == null and !names_json(headers.find("content-type"))) return refuse_status(status.unsupported_media_type, options);
+    // a raw body takes each content type. The JSON test goes first, so a JSON request never reads
+    // `raw_content_type`.
+    if (transcoded.rule.body.len != 0 and !names_json(headers.find("content-type")) and transcoded.raw_content_type == null) return refuse_status(status.unsupported_media_type, options);
     const request_coding = coding_of(headers.find("content-encoding")) orelse return refuse(protocol.http, .unimplemented, "unknown request compression", options);
     if (!options.decoders.accepts(request_coding)) return refuse(protocol.http, .unimplemented, "unsupported request compression", options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
