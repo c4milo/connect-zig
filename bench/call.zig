@@ -49,8 +49,9 @@ const protocol_count = std.enums.values(Protocol).len;
 
 /// The octets of an envelope's prefix: a flag, then the length (gRPC's "Length-Prefixed-Message").
 const prefix_len = connect.constants.protocol.envelope_prefix_len;
-const request_id: server.RequestId = @bitCast(@as(u128, 1));
-const h2_version: server.Version = .{ .major = constants.h2_major, .minor = 0 };
+/// The one request of each call, which bench/transcoded.zig's calls take too.
+pub const request_id: server.RequestId = @bitCast(@as(u128, 1));
+pub const h2_version: server.Version = .{ .major = constants.h2_major, .minor = 0 };
 
 /// What the route reads: the CPU features alone. A program's own state would live here too.
 const App = struct {
@@ -258,7 +259,7 @@ pub const Runner = struct {
 
 /// An engine that takes each response octet at once. It keeps the octets only while `reply_of`
 /// checks a reply.
-const Engine = struct {
+pub const Engine = struct {
     user_data: usize = 0,
     status: http.Status = .ok,
     ended: bool = false,

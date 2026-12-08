@@ -8,7 +8,9 @@ const rpc = @import("connect_colibri");
 const library = @import("library");
 const example = @import("transcoding_example");
 const constants = @import("constants.zig");
-const App = @import("app.zig").App;
+/// The state the routes read. bench/transcoded.zig makes the same calls in memory (design §8
+/// step 65).
+pub const App = @import("app.zig").App;
 
 /// What follows a shelf's name in the name of each of its books.
 const books_segment = "/books/";
@@ -30,6 +32,10 @@ const route_options: rpc.RouteOptions = .{ .message_bytes = constants.message_by
 
 /// The Connect route of each method, then the transcoded route of each rule.
 pub const routes = library.LibraryService.Routes(rpc, App, Handlers, route_options).routes;
+
+/// The router's table: the routes, then a refusal of each method that Connect does not serve,
+/// which answers 405 on every path.
+pub const table = routes ++ rpc.Refusals(App, library.LibraryService.get_book).routes;
 
 /// The handler of each method, under the name the generated `Routes` reads.
 const Handlers = struct {

@@ -1,5 +1,5 @@
-//! `zig build bench`: the protobuf runtime's benchmark in bench/, then the routed calls of
-//! bench/call_main.zig, each built ReleaseFast. `zig build bench-validate -- [--quick] <dir>`
+//! `zig build bench`: the protobuf runtime's benchmark in bench/, then the routed and the
+//! transcoded calls of bench/call_main.zig, each built ReleaseFast. `zig build bench-validate -- [--quick] <dir>`
 //! times connect-zig's protovalidate over bench/validate, a program of its own too, which
 //! tools/validate_compare_check.sh runs beside the other implementations. Arguments after `--` reach both programs: `zig
 //! build bench -- --quick` runs them as a smoke test. The routed calls are a program of their
@@ -23,10 +23,16 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
     const plain = codec_modules(b, &copies, b.dependency("stdx", .{ .target = target, .release = true }), public_names, target);
     // colibri's own request of stdx (colibri decision 174), so the routed calls link one stdx.
     const stdx = b.dependency("stdx", .{ .target = target, .release = true, .crypto = true });
-    const with_tls = codec_modules(b, &copies, stdx, public_names, target);
-    const protobuf = with_tls.protobuf;
-    const messages = with_tls.messages;
+    const protobuf = protobuf_module(b, release_fast(b, &copies, stdx.module("stdx")), public_names, target);
     const routed = routed_modules(b, &copies, stdx, protobuf, public_names, target);
+    // One `connect_zig` for the routed calls' generated code: a file belongs to one module of a
+    // compilation alone. The library's routes take `connect` from it (design §8 step 65).
+    const connect_zig = without_colibri(b, &.{
+        .{ .name = "protobuf", .module = protobuf },
+        .{ .name = "stdx", .module = routed.stdx },
+        .{ .name = "connect", .module = routed.connect },
+    }, target);
+    const messages = generated_module(b, "bench/gen/bench/v1/bench.pb.zig", connect_zig, target);
     const exe = b.addExecutable(.{
         .name = "bench",
         .root_module = b.createModule(.{
@@ -58,6 +64,7 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
                 .{ .name = "connect_colibri", .module = routed.connect_colibri },
                 .{ .name = "colibri", .module = routed.colibri },
                 .{ .name = "stdx", .module = routed.stdx },
+                .{ .name = "transcoding_library", .module = transcoding_library(b, routed, connect_zig, target) },
             },
         }),
     });
@@ -75,7 +82,7 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
     install.dependOn(&b.addInstallArtifact(call_exe, .{}).step);
     // stdx, whose `regex` runs the rules and whose `platform` holds the CPU features it takes.
     install.dependOn(add_validate(b, plain.protobuf, public_names, plain.stdx, target));
-    b.step("bench", "Benchmark the protobuf runtime and a routed call, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&call_run.step);
+    b.step("bench", "Benchmark the protobuf runtime, a routed call and a transcoded call, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&call_run.step);
     if (with_oidc) add_oidc(b, routed, public_names, target);
 
     // `zig build costs`: the costs table of docs/performance.md, timed on the machine that runs it.
@@ -198,7 +205,18 @@ const Codec = struct { stdx: *std.Build.Module, protobuf: *std.Build.Module, mes
 
 fn codec_modules(b: *std.Build, copies: *Copies, stdx: *std.Build.Dependency, public_names: *std.Build.Module, target: std.Build.ResolvedTarget) Codec {
     const stdx_module = release_fast(b, copies, stdx.module("stdx"));
-    const protobuf = b.createModule(.{
+    const protobuf = protobuf_module(b, stdx_module, public_names, target);
+    // `connect_zig` reads stdx whatever a program names (decision 34 as amended).
+    const connect_zig = without_colibri(b, &.{
+        .{ .name = "protobuf", .module = protobuf },
+        .{ .name = "stdx", .module = stdx_module },
+    }, target);
+    const messages = generated_module(b, "bench/gen/bench/v1/bench.pb.zig", connect_zig, target);
+    return .{ .stdx = stdx_module, .protobuf = protobuf, .messages = messages };
+}
+
+fn protobuf_module(b: *std.Build, stdx_module: *std.Build.Module, public_names: *std.Build.Module, target: std.Build.ResolvedTarget) *std.Build.Module {
+    return b.createModule(.{
         .root_source_file = b.path("src/protobuf/protobuf.zig"),
         .target = target,
         .optimize = optimize,
@@ -207,17 +225,40 @@ fn codec_modules(b: *std.Build, copies: *Copies, stdx: *std.Build.Dependency, pu
             .{ .name = "public_names", .module = public_names },
         },
     });
-    const messages = b.createModule(.{
-        .root_source_file = b.path("bench/gen/bench/v1/bench.pb.zig"),
+}
+
+/// The generated code at `path`, in ReleaseFast, which reads the runtime through `connect_zig`.
+fn generated_module(b: *std.Build, path: []const u8, connect_zig: *std.Build.Module, target: std.Build.ResolvedTarget) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path(path),
         .target = target,
         .optimize = optimize,
-        // `connect_zig` reads stdx whatever a program names (decision 34 as amended).
-        .imports = &.{.{ .name = "connect_zig", .module = without_colibri(b, &.{
-            .{ .name = "protobuf", .module = protobuf },
-            .{ .name = "stdx", .module = stdx_module },
-        }, target) }},
+        .imports = &.{.{ .name = "connect_zig", .module = connect_zig }},
     });
-    return .{ .stdx = stdx_module, .protobuf = protobuf, .messages = messages };
+}
+
+/// The routes of the transcoding benchmark's server, `tools/transcoding_bench/zig/library.zig`,
+/// over the routed calls' modules (design §8 step 65).
+fn transcoding_library(b: *std.Build, routed: Routed, connect_zig: *std.Build.Module, target: std.Build.ResolvedTarget) *std.Build.Module {
+    const library = generated_module(b, "examples/transcoding/gen/library/v1/library.pb.zig", connect_zig, target);
+    return b.createModule(.{
+        .root_source_file = b.path("tools/transcoding_bench/zig/library.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "stdx", .module = routed.stdx },
+            .{ .name = "connect", .module = routed.connect },
+            .{ .name = "connect_colibri", .module = routed.connect_colibri },
+            .{ .name = "library", .module = library },
+            // The example's books, which the server holds too.
+            .{ .name = "transcoding_example", .module = b.createModule(.{
+                .root_source_file = b.path("examples/transcoding/src/service/constants.zig"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "library", .module = library }},
+            }) },
+        },
+    });
 }
 
 /// The module `connect_zig` without colibri (decision 52), over the benchmark's ReleaseFast copies

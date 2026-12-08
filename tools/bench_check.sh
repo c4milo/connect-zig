@@ -148,6 +148,10 @@ expected_rows() {
         echo "| small | Connect unary call, ${routes} routes |"
         echo "| small | gRPC unary call, ${routes} routes |"
     done
+    # The transcoding benchmark's calls (bench/transcoded.zig).
+    for operation in get list create; do
+        echo "| library | transcoded ${operation} |"
+    done
 }
 missing="$(expected_rows | while IFS= read -r row; do
     grep -qF "${row}" "${scratch}/zig.md" || echo "${row}"

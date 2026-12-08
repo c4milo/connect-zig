@@ -6,8 +6,6 @@
 const std = @import("std");
 const server = @import("colibri").server;
 const colibri = @import("colibri");
-const rpc = @import("connect_colibri");
-const library = @import("library");
 const constants = @import("constants.zig");
 const service = @import("library.zig");
 const App = @import("app.zig").App;
@@ -16,10 +14,10 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
     response.status = .internal_server_error;
 }
 
-/// The router, with its pool. A method Connect does not serve gets 405, on every path.
+/// The router, with its pool.
 const Router = server.Router(App, .{
     .error_handler = on_error,
-    .routes = service.routes ++ rpc.Refusals(App, library.LibraryService.get_book).routes,
+    .routes = service.table,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 
 const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);

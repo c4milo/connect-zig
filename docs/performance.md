@@ -83,6 +83,13 @@ own, `bench-call` (`bench/call_main.zig`), which `zig build bench` runs after th
 `tools/perf_check.sh` counts beside it. The build makes `connect`, `connect_colibri`, and colibri's
 modules in ReleaseFast for it.
 
+Three more are transcoded calls (`bench/transcoded.zig`): the get, list and create calls of the
+transcoding benchmark, through the routes of its server, `tools/transcoding_bench/zig/library.zig`.
+Each sends the load's method, path, query and JSON body, and `bench-call` checks each reply's
+status and body before it runs them. A count holds the router, the transcoded route, the JSON
+codec, and the handler. Their rows name the message "library", and a call's bytes are its
+reply's, because a GET sends no body (design §8 step 65).
+
 A third program, `bench-validate` (`bench/validate_main.zig`), counts `protovalidate` on the
 six messages of `bench/validate/cases`: "validate <case>" validates a message decoded before, and
 "decode and validate <case>" decodes its octets with `.storage`, as `connect_colibri`'s route

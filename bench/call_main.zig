@@ -5,6 +5,10 @@
 //! request body's, and a call in a table of more than one route names the count after its own
 //! name, as "Connect unary call, 16 routes".
 //!
+//! Then the transcoding benchmark's get, list and create calls run through the routes of its
+//! server (bench/transcoded.zig, design §8 step 65). Their rows name the message "library", and
+//! a call's bytes are its reply's, because a GET sends no body.
+//!
 //! It is a program apart from bench/main.zig. The compiler lays out and inlines a program as a
 //! whole, and in one program with the routed calls the codec's own counts moved: small binary
 //! encode took 9% more instructions with no change to the library (docs/performance.md).
@@ -13,7 +17,8 @@
 //!
 //! - `--quick` takes 3 short batches a call instead of 11 long ones: a smoke test.
 //! - `--write <dir>` writes each call's reply to `<dir>/<message>.<protocol>.reply`, which
-//!   tools/bench_check.sh compares with Go's and Rust's.
+//!   tools/bench_check.sh compares with Go's and Rust's. It writes no transcoded call's reply:
+//!   bench/go and bench/rust make no such call.
 //! - `--instructions` times nothing. Under callgrind it collects `instruction_iterations` calls
 //!   and dumps the count under "<message> <call>", which tools/perf_check.sh reads.
 //!
@@ -22,6 +27,7 @@ const std = @import("std");
 const bench = @import("bench_v1");
 const inputs = @import("inputs.zig");
 const call = @import("call.zig");
+const transcoded = @import("transcoded.zig");
 const measure = @import("measure.zig");
 const constants = @import("constants.zig");
 
@@ -50,6 +56,7 @@ const State = struct {
     medium_calls: call.Calls(bench.Medium, "Medium", routes_one),
     small_calls_some: call.Calls(bench.Small, "Small", routes_some),
     small_calls_many: call.Calls(bench.Small, "Small", routes_many),
+    transcoded_calls: transcoded.Calls,
     output: [constants.output_len]u8 align(constants.buffer_align),
 };
 
@@ -79,6 +86,8 @@ pub fn main(init: std.process.Init) !void {
     try run_calls(context, "small", &state.small_calls_some.exchange, routes_some);
     try state.small_calls_many.prepare(&inputs.small);
     try run_calls(context, "small", &state.small_calls_many.exchange, routes_many);
+    try state.transcoded_calls.prepare();
+    try run_transcoded(context, &state.transcoded_calls);
     try writer.flush();
 }
 
@@ -123,8 +132,20 @@ noinline fn run_calls(context: Context, name: []const u8, exchange: *call.Exchan
     }
 }
 
-/// Times one routed call and writes its row.
-fn time_call(context: Context, name: []const u8, label: []const u8, bytes: usize, runner: call.Runner) !void {
+/// Times or counts each transcoded call, under the message's name "library".
+noinline fn run_transcoded(context: Context, calls: *transcoded.Calls) !void {
+    inline for (comptime std.enums.values(transcoded.Operation)) |operation| {
+        const runner = calls.runner(operation);
+        if (context.options.instructions) {
+            try count_instructions("library", operation.label(), runner);
+        } else {
+            try time_call(context, "library", operation.label(), transcoded.Calls.bytes(operation), runner);
+        }
+    }
+}
+
+/// Times one call, a routed or a transcoded one, and writes its row.
+fn time_call(context: Context, name: []const u8, label: []const u8, bytes: usize, runner: anytype) !void {
     const ns = try measure.median_ns(context.io, context.options.settings, runner);
     const megabytes_per_second = @as(f64, @floatFromInt(bytes)) / ns * std.time.ns_per_s / bytes_per_megabyte;
     try context.writer.print("| {s} | {s} | {d} | {d:.1} | {d:.1} |\n", .{ name, label, bytes, ns, megabytes_per_second });
@@ -139,7 +160,7 @@ fn label_of(comptime protocol: call.Protocol, comptime routes: usize) []const u8
 
 /// Collects the instructions of `instruction_iterations` calls, after one call that warms them,
 /// and dumps them under "<message> <call>".
-noinline fn count_instructions(name: []const u8, label: []const u8, runner: call.Runner) !void {
+noinline fn count_instructions(name: []const u8, label: []const u8, runner: anytype) !void {
     try runner.run(1);
     const callgrind = std.valgrind.callgrind;
     callgrind.toggleCollect();
