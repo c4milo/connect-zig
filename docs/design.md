@@ -758,6 +758,56 @@ Each step names the check that proves it. A step is done when its check passes i
     No public name. Check: the checks of each reply and their mutations, `tools/perf_check.sh`
     with the new baselines, and the run on CI's runners.
 
+66. **The raw body of a `google.api.HttpBody`** (decision 57 as amended on 2026-12-08). A
+    transcoded route reads an `HttpBody` as a message like any other, so its `data` is base64 in
+    a JSON body. httpbody.proto makes its `data` the raw body, and its `content_type` the
+    body's content type (`docs/specs/google/api/httpbody.proto`). The owner asked for it on
+    2026-12-08.
+    - The type. `src/protobuf/transcoding/gen/google/api/httpbody.pb.zig` is the plugin's code of
+      the copy in `docs/specs`, and `tools/generate_check.sh` writes it again. The package exports
+      it as `google_api_httpbody`, and the plugin's `library_files` maps httpbody.proto to that
+      module.
+    - The request. A rule's body is raw when it is an `HttpBody`: the body "*" of a method whose
+      request is `HttpBody`, or a body that names a top-level field of that type.
+      - `content_type` takes the request's `Content-Type`, and `data` takes the body's octets.
+      - Such a rule takes each content type, so its request gets no 415.
+      - The path and the query fill the other fields, as for each rule.
+      - `protobuf.Format.http`'s options gain `content_type`, the value that the decode writes.
+    - The reply. A reply is raw when the method returns `HttpBody`, or when `response_body` names
+      a field of that type.
+      - The reply's body is `data`, and its `Content-Type` is `content_type`.
+      - A `content_type` that is not a valid field value is the server's error, and the call
+        gets `internal` (RFC 9110 §5.5).
+      - An error stays a `google.rpc.Status` in JSON.
+    - The build finds an `HttpBody` from each type's full name, as `wkt.form` finds a well-known
+      type. A route of another message keeps its JSON code, and its call costs no instruction
+      more.
+    - The silent cases. connect-zig gives vanguard-go v0.6.0's answer to each of these
+      (decision 57 as amended):
+      - a request with no `Content-Type`, and a request with an empty body;
+      - a reply whose `content_type` is empty;
+      - a reply whose `extensions` hold an `Any`;
+      - a query parameter that names a field of the `HttpBody` that is the body "*".
+    - The example. `examples/transcoding` gains `CoverService`, in a file of its own,
+      `covers.proto`. Each book can keep a cover in storage the program owns, with its content
+      type:
+      - `GetCover` returns the cover as an `HttpBody`, with
+        `GET /v1/{name=shelves/*/books/*}/cover`.
+      - `UpdateCover` takes the cover from the body, a field of type `HttpBody`, with
+        `PUT /v1/{name=shelves/*/books/*}/cover`. Its `response_body` names the stored cover.
+      - `CheckCover` takes an `HttpBody` as its whole request, with `POST /v1/covers:check`. It
+        answers in JSON with the content type and the octets that it read.
+    - The benchmark's `buf build` and its Go generation name `library.proto` alone. So its six
+      servers stay the same.
+    - The differential check. A line of `requests.txt` can give a request's `Content-Type` and
+      a raw body. `transcoding_compare.py` compares a raw reply's status, its `Content-Type`, and
+      its octets. The reference serves `CoverService` too.
+    - `docs/transcoding.md` gives each form a row, with the test that covers it.
+    New public name: `connect_zig.google_api_httpbody`. Check: the tests of each form in
+    `protobuf`, `connect`, and `connect_colibri`, and their mutations; the example's check;
+    `tools/transcoding_differential_check.sh`; `tools/generate_check.sh`; and
+    `tools/citations_check.sh`.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

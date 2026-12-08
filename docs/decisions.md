@@ -1224,6 +1224,19 @@ first. Cite an entry by number in code and commits ("decision 6").
         `transcoded`, which names what happens to a call and not its format. Beaten, for the
         files: the API's word, as `http_bench_check.sh`, since each check of connect-zig
         measures HTTP.
+    - Amended by the owner on 2026-12-08: a transcoded route reads and writes the body of a
+      `google.api.HttpBody` raw, as `docs/specs/google/api/httpbody.proto` states it (design §8
+      step 66). Before: `HttpBody` was a message like any other, and its `data` was base64 in a
+      JSON body.
+      - Ruled, the type. connect-zig ships the generated code of httpbody.proto, as it ships
+        validate.proto's (decision 47), and the package exports it as `google_api_httpbody`.
+        The plugin names that module for a file that imports httpbody.proto, so a program
+        generates no googleapis code. Beaten: a program that generates httpbody.proto beside
+        its own files, which adds a module to each program's build.
+      - Ruled, the silent cases. httpbody.proto does not say what some requests and replies
+        give, such as a request with no `Content-Type`, or a reply whose `content_type` is
+        empty. connect-zig gives vanguard-go v0.6.0's answer, and the differential check
+        measures each case (ruling 4). Beaten: a ruling of the owner for each case.
 
     Beaten: a change to colibri's router first, for variables of several segments and for
     verbs, which makes the REST work wait on a colibri release; one wildcard route for each

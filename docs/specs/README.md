@@ -11,6 +11,7 @@ reads no file of this folder.
 | `cel/LICENSE` | The license of cel-spec, Apache 2.0. | The terms of the copy. |
 | `google/api/http.proto` | gRPC transcoding: `google/api/http.proto` of [googleapis](https://buf.build/googleapis/googleapis) at the Buf Schema Registry's commit `c17df5b2beca46928cc87d5656bd5343`. Its comments state the rules. | The REST routes (decision 57): the path template's grammar, the fields of the path, the query and the body, and `response_body`. |
 | `google/api/annotations.proto` | The option `google.api.http` of a method, of the same commit. | The number of the option the plugin reads, 72295728. |
+| `google/api/httpbody.proto` | `google.api.HttpBody`, of the same commit. Its comments state where a method can use it. | The raw body of a transcoded request and reply, and the code that `connect_zig.google_api_httpbody` holds (decision 57 as amended on 2026-12-08). |
 | `google/rpc/code.proto` | The codes of `google.rpc.Code`, of the same commit. Each code's comment names its HTTP status. | The HTTP status of a REST error. |
 | `google/rpc/status.proto` | `google.rpc.Status`, of the same commit. | The body of a REST error, and gRPC's `grpc-status-details-bin`. |
 | `google/LICENSE` | The license of googleapis, Apache 2.0. | The terms of the copy. |
