@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 496" width="840" height="496" role="img" aria-labelledby="t d">
+<title id="t">The spans a second one core holds over TLS, connect-zig against Collector, Vector, connect-go, connect-rust, as one gateway core for 33,000 servers</title>
+<desc id="d">One core holds 7.3 times connect-go's and 2.7 times connect-rust's spans a second, on arm64. connect-zig 752,072 spans a second at p99 99.43 ms, Collector 218,072 spans a second at p99 51.04 ms, Vector 81,208 spans a second at p99 14.19 ms, connect-go 102,328 spans a second at p99 36.55 ms, connect-rust 277,680 spans a second at p99 55.26 ms. p99 at each step: connect-zig: 9k 2.31 ms, 18k 2.3 ms, 27k 2.35 ms, 36k 2.26 ms, 53k 2.41 ms, 71k 2.38 ms, 107k 2.54 ms, 142k 2.59 ms, 214k 2.79 ms, 285k 3.06 ms, 356k 2.82 ms, 427k 3.41 ms, 570k 3.76 ms, 712k 72.62 ms, 748k 87.12 ms, 752k 99.43 ms, 756k 118.48 ms p99, 765k 131.02 ms p99, 783k 204.39 ms p99, 854k 1447.53 ms p99; Collector: 9k 3.54 ms, 18k 3.41 ms, 27k 3.42 ms, 36k 3.52 ms, 53k 4.7 ms, 71k 5.54 ms, 107k 10.87 ms, 142k 16.12 ms, 214k 41.66 ms, 218k 51.04 ms, 220k 110.03 ms p99, 222k 116.47 ms p99, 231k 162.09 ms p99, 249k 633.28 ms p99, 285k 3873.83 ms p99; Vector: 9k 6.02 ms, 18k 6.4 ms, 27k 6.42 ms, 36k 6.73 ms, 53k 7.33 ms, 71k 7.61 ms, 80k 8.18 ms, 81k 14.19 ms, 82k 2039.6 ms p99, 85k 1776.6 ms p99, 89k 2582.77 ms p99, 107k 4663.05 ms p99; connect-go: 9k 5.16 ms, 18k 5.86 ms, 27k 6.76 ms, 36k 7.37 ms, 53k 8.65 ms, 71k 11.94 ms, 89k 20.45 ms, 98k 22.64 ms, 102k 36.55 ms, 103k 797.66 ms p99, 105k 351.76 ms p99, 107k 957.57 ms p99; connect-rust: 9k 2.85 ms, 18k 2.89 ms, 27k 2.96 ms, 36k 2.91 ms, 53k 2.96 ms, 71k 2.99 ms, 107k 3.15 ms, 142k 3.33 ms, 214k 3.55 ms, 285k 3.84 ms, 287k 587.4 ms p99, 289k 675.85 ms p99, 294k 1055.85 ms p99, 303k 2061.13 ms p99, 320k 3295.18 ms p99, 356k 4491.56 ms p99.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --zigv:#8db8ea; --otel:#b07d00; --vector:#b8407f; --rotel:#722626; --go:#1a8a82; --gov:#8ccfc9; --rust:#b5562b; --rustv:#dfa283; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --zigv:#1f5596; --otel:#c99512; --vector:#d0599a; --rotel:#b84545; --go:#2fa59c; --gov:#1d625d; --rust:#d06d3f; --rustv:#8a4524; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 16px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 14px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="496" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">One core holds 7.3 times connect-go's and 2.7 times connect-rust's spans a second, on arm64</text>
+<text class="sub" x="24" y="56">connect-zig v0.12.0, commit 84f3316</text>
+<text class="sub" x="24" y="74">Each server holds 516 connections over TLS, as one core of a 64-core gateway for 33,000 servers, and</text>
+<text class="sub" x="24" y="92">takes gzip OTLP exports of 16, 128 and 512 spans. The rate climbs until p99 passes 100 ms or a call is refused.</text>
+<text class="sub" x="24" y="110">Each bar is the median of the rounds, and its whisker spans the rates they held.</text>
+<text class="sub" x="24" y="128">The right panel gives each server's first round, which climbs from the lowest rate.</text>
+<text class="sub" x="24" y="146">One CI job ran all, and checked every span: run 408, Neoverse-N2, 4 CPUs.</text>
+<rect x="24" y="156" width="12" height="12" rx="2" fill="var(--zig)"/>
+<text class="legend" x="42" y="166">connect-zig</text>
+<rect x="143" y="156" width="12" height="12" rx="2" fill="var(--otel)"/>
+<text class="legend" x="161" y="166">OpenTelemetry Collector</text>
+<rect x="346" y="156" width="12" height="12" rx="2" fill="var(--vector)"/>
+<text class="legend" x="364" y="166">Vector</text>
+<rect x="430" y="156" width="12" height="12" rx="2" fill="var(--go)"/>
+<text class="legend" x="448" y="166">connect-go</text>
+<rect x="542" y="156" width="12" height="12" rx="2" fill="var(--rust)"/>
+<text class="legend" x="560" y="166">connect-rust</text>
+<text class="panel" x="24" y="208">Spans a second one core holds</text>
+<text class="row" x="118" y="248.0" text-anchor="end">connect-zig</text>
+<path d="M128,234 h206.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-206.0 z" fill="var(--zig)"/>
+<line x1="332.7" y1="244.0" x2="338.0" y2="244.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="332.7" y1="240.0" x2="332.7" y2="248.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="338.0" y1="240.0" x2="338.0" y2="248.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line class="was" x1="335.5" y1="232.0" x2="335.5" y2="256.0"/>
+<text class="val" x="132.0" y="267">752,072 spans/s, p99 99.43 ms</text>
+<text class="row" x="118" y="290.0" text-anchor="end">Collector</text>
+<path d="M128,276 h56.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-56.9 z" fill="var(--otel)"/>
+<line x1="188.9" y1="286.0" x2="188.9" y2="286.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="188.9" y1="282.0" x2="188.9" y2="290.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="188.9" y1="282.0" x2="188.9" y2="290.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="309">218,072 spans/s, p99 51.04 ms, connect-zig 3.4×</text>
+<text class="row" x="118" y="332.0" text-anchor="end">Vector</text>
+<path d="M128,318 h18.7 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-18.7 z" fill="var(--vector)"/>
+<line x1="150.1" y1="328.0" x2="151.2" y2="328.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="150.1" y1="324.0" x2="150.1" y2="332.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="151.2" y1="324.0" x2="151.2" y2="332.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="351">81,208 spans/s, p99 14.19 ms, connect-zig 9.3×</text>
+<text class="row" x="118" y="374.0" text-anchor="end">connect-go</text>
+<path d="M128,360 h24.6 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-24.6 z" fill="var(--go)"/>
+<line x1="155.9" y1="370.0" x2="157.3" y2="370.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="155.9" y1="366.0" x2="155.9" y2="374.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="157.3" y1="366.0" x2="157.3" y2="374.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="393">102,328 spans/s, p99 36.55 ms, connect-zig 7.3×</text>
+<text class="row" x="118" y="416.0" text-anchor="end">connect-rust</text>
+<path d="M128,402 h73.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-73.5 z" fill="var(--rust)"/>
+<line x1="203.5" y1="412.0" x2="207.5" y2="412.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="203.5" y1="408.0" x2="203.5" y2="416.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="207.5" y1="408.0" x2="207.5" y2="416.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="435">277,680 spans/s, p99 55.26 ms, connect-zig 2.7×</text>
+<text class="panel" x="408" y="208">p99 as the rate climbs</text>
+<line x1="448" y1="339.3" x2="800" y2="339.3" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="442" y="343.3" text-anchor="end">1 ms</text>
+<line x1="448" y1="303.8" x2="800" y2="303.8" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="442" y="307.8" text-anchor="end">10 ms</text>
+<line x1="448" y1="268.2" x2="800" y2="268.2" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="4 3"/>
+<text class="tick" x="442" y="272.2" text-anchor="end">limit 100 ms</text>
+<line x1="448" y1="232.7" x2="800" y2="232.7" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="442" y="236.7" text-anchor="end">1,000 ms</text>
+<text class="tick" x="448.0" y="366" text-anchor="middle">0k</text>
+<text class="tick" x="530.4" y="366" text-anchor="middle">200k</text>
+<text class="tick" x="612.8" y="366" text-anchor="middle">400k</text>
+<text class="tick" x="695.2" y="366" text-anchor="middle">600k</text>
+<text class="tick" x="777.6" y="366" text-anchor="middle">800k</text>
+<text class="tick" x="800" y="382" text-anchor="end">spans a second sent</text>
+<polyline points="451.7,326.4 455.3,326.4 459.0,326.1 462.7,326.7 470.0,325.7 477.3,325.9 492.0,324.9 506.7,324.6 536.0,323.5 565.3,322.0 594.7,323.3 624.0,320.4 682.7,318.9 741.3,273.2 756.0,270.4 757.8,268.3 759.7,265.6 763.3,264.1 770.7,257.2 800.0,227.0" fill="none" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="451.7" cy="326.4" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="455.3" cy="326.4" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="459.0" cy="326.1" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="462.7" cy="326.7" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="470.0" cy="325.7" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="477.3" cy="325.9" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="492.0" cy="324.9" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="506.7" cy="324.6" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="536.0" cy="323.5" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="565.3" cy="322.0" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="594.7" cy="323.3" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="624.0" cy="320.4" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="682.7" cy="318.9" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="741.3" cy="273.2" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="756.0" cy="270.4" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="757.8" cy="268.3" r="4" fill="var(--zig)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="759.7" cy="265.6" r="4" fill="var(--surface)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="763.3" cy="264.1" r="4" fill="var(--surface)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="770.7" cy="257.2" r="4" fill="var(--surface)" stroke="var(--zig)" stroke-width="2"/>
+<circle cx="800.0" cy="227.0" r="4" fill="var(--surface)" stroke="var(--zig)" stroke-width="2"/>
+<polyline points="451.7,319.8 455.3,320.4 459.0,320.3 462.7,319.9 470.0,315.4 477.3,312.9 492.0,302.5 506.7,296.4 536.0,281.7 537.8,278.6 538.8,266.8 539.7,265.9 543.3,260.8 550.7,239.7 565.3,222.0" fill="none" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="451.7" cy="319.8" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="455.3" cy="320.4" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="459.0" cy="320.3" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="462.7" cy="319.9" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="470.0" cy="315.4" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="477.3" cy="312.9" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="492.0" cy="302.5" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="506.7" cy="296.4" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="536.0" cy="281.7" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="537.8" cy="278.6" r="4" fill="var(--otel)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="538.8" cy="266.8" r="4" fill="var(--surface)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="539.7" cy="265.9" r="4" fill="var(--surface)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="543.3" cy="260.8" r="4" fill="var(--surface)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="550.7" cy="239.7" r="4" fill="var(--surface)" stroke="var(--otel)" stroke-width="2"/>
+<circle cx="565.3" cy="222.0" r="4" fill="var(--surface)" stroke="var(--otel)" stroke-width="2"/>
+<polyline points="451.7,311.6 455.3,310.7 459.0,310.6 462.7,309.9 470.0,308.6 477.3,308.0 481.0,306.9 481.5,298.4 481.9,222.0 482.8,223.8 484.7,222.0 492.0,222.0" fill="none" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="451.7" cy="311.6" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="455.3" cy="310.7" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="459.0" cy="310.6" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="462.7" cy="309.9" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="470.0" cy="308.6" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="477.3" cy="308.0" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="481.0" cy="306.9" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="481.5" cy="298.4" r="4" fill="var(--vector)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="481.9" cy="222.0" r="4" fill="var(--surface)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="482.8" cy="223.8" r="4" fill="var(--surface)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="484.7" cy="222.0" r="4" fill="var(--surface)" stroke="var(--vector)" stroke-width="2"/>
+<circle cx="492.0" cy="222.0" r="4" fill="var(--surface)" stroke="var(--vector)" stroke-width="2"/>
+<polyline points="451.7,314.0 455.3,312.0 459.0,309.8 462.7,308.5 470.0,306.0 477.3,301.0 484.7,292.7 488.3,291.2 490.2,283.8 490.6,236.2 491.1,248.8 492.0,233.4" fill="none" stroke="var(--go)" stroke-width="2"/>
+<circle cx="451.7" cy="314.0" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="455.3" cy="312.0" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="459.0" cy="309.8" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="462.7" cy="308.5" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="470.0" cy="306.0" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="477.3" cy="301.0" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="484.7" cy="292.7" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="488.3" cy="291.2" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="490.2" cy="283.8" r="4" fill="var(--go)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="490.6" cy="236.2" r="4" fill="var(--surface)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="491.1" cy="248.8" r="4" fill="var(--surface)" stroke="var(--go)" stroke-width="2"/>
+<circle cx="492.0" cy="233.4" r="4" fill="var(--surface)" stroke="var(--go)" stroke-width="2"/>
+<polyline points="451.7,323.1 455.3,322.9 459.0,322.6 462.7,322.8 470.0,322.6 477.3,322.4 492.0,321.6 506.7,320.7 536.0,319.8 565.3,318.5 566.2,240.9 567.2,238.7 569.0,231.9 572.7,222.0 580.0,222.0 594.7,222.0" fill="none" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="451.7" cy="323.1" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="455.3" cy="322.9" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="459.0" cy="322.6" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="462.7" cy="322.8" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="470.0" cy="322.6" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="477.3" cy="322.4" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="492.0" cy="321.6" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="506.7" cy="320.7" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="536.0" cy="319.8" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="565.3" cy="318.5" r="4" fill="var(--rust)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="566.2" cy="240.9" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="567.2" cy="238.7" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="569.0" cy="231.9" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="572.7" cy="222.0" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="580.0" cy="222.0" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<circle cx="594.7" cy="222.0" r="4" fill="var(--surface)" stroke="var(--rust)" stroke-width="2"/>
+<text class="val" x="500.0" y="230.0">p99 4,663 ms</text>
+<text class="val" x="573.3" y="243.0">p99 3,874 ms</text>
+<text class="val" x="602.7" y="230.0">p99 4,492 ms</text>
+<text class="val" x="717.6" y="230.0">p99 1,448 ms</text>
+<text class="val" x="500.0" y="243.0">p99 958 ms</text>
+<text class="sub" x="24" y="462">▲ marks a value 5% or more better than v0.11.1's, ▼ one that much worse, and a dashed line v0.11.1's value.</text>
+<text class="sub" x="24" y="484">A mark counts a change against connect-rust's in the same run, so a slower runner moves neither.</text>
+</svg>

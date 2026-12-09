@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "chart": "validate-vs-go",
+ "machine": "AMD EPYC 9V45 96-Core Processor, x86_64",
+ "run": "408",
+ "commit": "84f3316",
+ "tag": "v0.12.0",
+ "values": {
+  "small valid": {
+   "label": "small valid, speed in multiples of protovalidate-go's",
+   "value": 17.342741935483872,
+   "higher_is_better": true
+  },
+  "small invalid": {
+   "label": "small invalid, speed in multiples of protovalidate-go's",
+   "value": 46.840361445783124,
+   "higher_is_better": true
+  },
+  "medium valid": {
+   "label": "medium valid, speed in multiples of protovalidate-go's",
+   "value": 15.182154882154883,
+   "higher_is_better": true
+  },
+  "medium invalid": {
+   "label": "medium invalid, speed in multiples of protovalidate-go's",
+   "value": 29.437543859649125,
+   "higher_is_better": true
+  },
+  "rules valid": {
+   "label": "rules valid, speed in multiples of protovalidate-go's",
+   "value": 54.09816513761468,
+   "higher_is_better": true
+  },
+  "rules invalid": {
+   "label": "rules invalid, speed in multiples of protovalidate-go's",
+   "value": 62.21107927411652,
+   "higher_is_better": true
+  }
+ }
+}

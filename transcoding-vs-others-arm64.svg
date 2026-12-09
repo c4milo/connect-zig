@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 628" width="840" height="628" role="img" aria-labelledby="t d">
+<title id="t">The peak of six HTTP transcoders, each on one core, in calls a second</title>
+<desc id="d">connect-zig serves 1.15 to 1.22 times the transcoded calls of the next fastest transcoder, on arm64. Each bar is a peak in calls a second, and its tick the highest rate held with p99 at 100 ms or less. get: connect-zig 1.15× rest_over_grpc (1.14 to 1.20), connect-zig 131,886, held 137,946, vanguard-go v0.6.0 36,132, held 46,063, grpc-gateway v2.34.0 34,103, held 39,956, ASP.NET Core 11.0.0 36,600, held 40,070, Envoy 1.40.2 9,080, held 9,272, rest_over_grpc 0.3.2 112,649, held 140,448; list: connect-zig 1.22× rest_over_grpc (1.17 to 1.24), connect-zig 125,298, held 131,411, vanguard-go v0.6.0 27,588, held 27,520, grpc-gateway v2.34.0 29,221, held 30,107, ASP.NET Core 11.0.0 33,463, held 36,291, rest_over_grpc 0.3.2 102,113, held 126,332; create: connect-zig 1.18× rest_over_grpc (1.15 to 1.18), connect-zig 109,231, held 112,394, vanguard-go v0.6.0 28,574, held 27,774, grpc-gateway v2.34.0 22,117, held 21,543, ASP.NET Core 11.0.0 32,167, held 35,269, Envoy 1.40.2 7,189, held 7,307, rest_over_grpc 0.3.2 92,906, held 112,595.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --vanguard:#eb6834; --gateway:#e2af27; --aspnet:#3a9b6c; --envoy:#8a63d2; --rust:#e24d8b; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --vanguard:#d95926; --gateway:#c1980e; --aspnet:#4caf7d; --envoy:#9b7be0; --rust:#e24d8b; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.none { font-size: 11px; fill: var(--muted); }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.held { stroke: var(--ink); stroke-width: 2; }
+.floor { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.round { fill: var(--ink); stroke: var(--surface); stroke-width: 1; }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="628" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">connect-zig serves 1.15 to 1.22 times the transcoded calls of the next fastest transcoder, on arm64</text>
+<text class="sub" x="24" y="56">connect-zig v0.12.0, commit 84f3316</text>
+<text class="sub" x="24" y="74">The peak of each server on one core, over HTTP/1.1 in cleartext: h2load on 64 connections, the median of 3 rounds, with a dot for each.</text>
+<text class="sub" x="24" y="92">A ratio is the median of the ratios of the rounds, each over the fastest other server of its round, then their range.</text>
+<text class="sub" x="24" y="110">Each server answered each call with the same JSON. Envoy's core alone counts: its gRPC upstream ran on other cores.</text>
+<text class="sub" x="24" y="128">Envoy serves no list call: its transcoder takes response_body only for a field of type google.api.HttpBody.</text>
+<text class="sub" x="24" y="146">One CI job ran all six: run 408, Neoverse-N2, 4 CPUs.</text>
+<rect x="24" y="156" width="12" height="12" rx="2" fill="var(--zig)"/>
+<text class="legend" x="42" y="166">connect-zig</text>
+<rect x="139" y="156" width="12" height="12" rx="2" fill="var(--vanguard)"/>
+<text class="legend" x="157" y="166">vanguard-go v0.6.0</text>
+<rect x="303" y="156" width="12" height="12" rx="2" fill="var(--gateway)"/>
+<text class="legend" x="321" y="166">grpc-gateway v2.34.0</text>
+<rect x="481" y="156" width="12" height="12" rx="2" fill="var(--aspnet)"/>
+<text class="legend" x="499" y="166">ASP.NET Core 11.0.0</text>
+<rect x="652" y="156" width="12" height="12" rx="2" fill="var(--envoy)"/>
+<text class="legend" x="670" y="166">Envoy 1.40.2</text>
+<rect x="24" y="176" width="12" height="12" rx="2" fill="var(--rust)"/>
+<text class="legend" x="42" y="186">rest_over_grpc 0.3.2</text>
+<line class="held" x1="30" y1="195" x2="30" y2="209"/>
+<text class="legend" x="42" y="206">The highest rate held with p99 at 100 ms or less, as oha climbed at shares of the peak; an arrow marks a floor</text>
+<circle class="round" cx="30" cy="222" r="2.5"/>
+<text class="legend" x="42" y="226">The peak of one round</text>
+<line x1="94.0" y1="254" x2="94.0" y2="540" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="94.0" y="554" text-anchor="middle">0k</text>
+<line x1="249.3" y1="254" x2="249.3" y2="540" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="249.3" y="554" text-anchor="middle">50k</text>
+<line x1="404.7" y1="254" x2="404.7" y2="540" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="404.7" y="554" text-anchor="middle">100k</text>
+<line x1="560.0" y1="254" x2="560.0" y2="540" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="560.0" y="554" text-anchor="middle">150k</text>
+<text class="tick" x="560.0" y="570" text-anchor="end">calls a second</text>
+<text class="row" x="84" y="303.0" text-anchor="end">get</text>
+<path d="M94.0,258.0 h405.7 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-405.7 z" fill="var(--zig)"/>
+<circle class="round" cx="495.4" cy="264.0" r="2.5"/>
+<circle class="round" cx="503.7" cy="264.0" r="2.5"/>
+<circle class="round" cx="507.5" cy="264.0" r="2.5"/>
+<line class="held" x1="522.6" y1="256" x2="522.6" y2="272"/>
+<path class="floor" d="M524.6,261.0 l3,3 l-3,3"/>
+<line class="was" x1="483.7" y1="256.0" x2="483.7" y2="272.0"/>
+<text class="val" x="533.6" y="268">131,886, 1.15× rest_over_grpc (1.14 to 1.20) <tspan class="better">▲12%</tspan></text>
+<path d="M94.0,272.0 h108.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-108.3 z" fill="var(--vanguard)"/>
+<circle class="round" cx="202.2" cy="278.0" r="2.5"/>
+<circle class="round" cx="206.3" cy="278.0" r="2.5"/>
+<circle class="round" cx="206.8" cy="278.0" r="2.5"/>
+<line class="held" x1="237.1" y1="270" x2="237.1" y2="286"/>
+<text class="val" x="243.1" y="282">36,132</text>
+<path d="M94.0,286.0 h101.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-101.9 z" fill="var(--gateway)"/>
+<circle class="round" cx="197.0" cy="292.0" r="2.5"/>
+<circle class="round" cx="199.9" cy="292.0" r="2.5"/>
+<circle class="round" cx="201.0" cy="292.0" r="2.5"/>
+<line class="held" x1="218.1" y1="284" x2="218.1" y2="300"/>
+<text class="val" x="224.1" y="296">34,103</text>
+<path d="M94.0,300.0 h109.7 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-109.7 z" fill="var(--aspnet)"/>
+<circle class="round" cx="205.1" cy="306.0" r="2.5"/>
+<circle class="round" cx="207.7" cy="306.0" r="2.5"/>
+<circle class="round" cx="209.8" cy="306.0" r="2.5"/>
+<line class="held" x1="218.5" y1="298" x2="218.5" y2="314"/>
+<text class="val" x="224.5" y="310">36,600</text>
+<path d="M94.0,314.0 h24.2 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-24.2 z" fill="var(--envoy)"/>
+<circle class="round" cx="122.0" cy="320.0" r="2.5"/>
+<circle class="round" cx="122.2" cy="320.0" r="2.5"/>
+<circle class="round" cx="122.7" cy="320.0" r="2.5"/>
+<line class="held" x1="122.8" y1="312" x2="122.8" y2="328"/>
+<text class="val" x="130.2" y="324">9,080</text>
+<path d="M94.0,328.0 h346.0 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-346.0 z" fill="var(--rust)"/>
+<circle class="round" cx="435.2" cy="334.0" r="2.5"/>
+<circle class="round" cx="444.0" cy="334.0" r="2.5"/>
+<circle class="round" cx="457.4" cy="334.0" r="2.5"/>
+<line class="held" x1="530.3" y1="326" x2="530.3" y2="342"/>
+<path class="floor" d="M532.3,331.0 l3,3 l-3,3"/>
+<text class="val" x="541.3" y="338">112,649</text>
+<text class="row" x="84" y="401.0" text-anchor="end">list</text>
+<path d="M94.0,356.0 h385.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-385.3 z" fill="var(--zig)"/>
+<circle class="round" cx="482.0" cy="362.0" r="2.5"/>
+<circle class="round" cx="483.3" cy="362.0" r="2.5"/>
+<circle class="round" cx="487.2" cy="362.0" r="2.5"/>
+<line class="held" x1="502.3" y1="354" x2="502.3" y2="370"/>
+<line class="was" x1="466.8" y1="354.0" x2="466.8" y2="370.0"/>
+<text class="val" x="508.3" y="366">125,298, 1.22× rest_over_grpc (1.17 to 1.24) <tspan class="better">▲6%</tspan></text>
+<path d="M94.0,370.0 h81.7 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-81.7 z" fill="var(--vanguard)"/>
+<circle class="round" cx="173.8" cy="376.0" r="2.5"/>
+<circle class="round" cx="179.7" cy="376.0" r="2.5"/>
+<circle class="round" cx="182.5" cy="376.0" r="2.5"/>
+<line class="held" x1="179.5" y1="368" x2="179.5" y2="384"/>
+<text class="val" x="190.0" y="380">27,588</text>
+<path d="M94.0,384.0 h86.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-86.8 z" fill="var(--gateway)"/>
+<circle class="round" cx="184.1" cy="390.0" r="2.5"/>
+<circle class="round" cx="184.8" cy="390.0" r="2.5"/>
+<circle class="round" cx="189.2" cy="390.0" r="2.5"/>
+<line class="held" x1="187.5" y1="382" x2="187.5" y2="398"/>
+<text class="val" x="196.7" y="394">29,221</text>
+<path d="M94.0,398.0 h100.0 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-100.0 z" fill="var(--aspnet)"/>
+<circle class="round" cx="193.0" cy="404.0" r="2.5"/>
+<circle class="round" cx="198.0" cy="404.0" r="2.5"/>
+<circle class="round" cx="200.5" cy="404.0" r="2.5"/>
+<line class="held" x1="206.7" y1="396" x2="206.7" y2="412"/>
+<text class="val" x="212.7" y="408">33,463</text>
+<text class="none" x="98" y="422">not served</text>
+<path d="M94.0,426.0 h313.2 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-313.2 z" fill="var(--rust)"/>
+<circle class="round" cx="407.8" cy="432.0" r="2.5"/>
+<circle class="round" cx="411.2" cy="432.0" r="2.5"/>
+<circle class="round" cx="429.9" cy="432.0" r="2.5"/>
+<line class="held" x1="486.5" y1="424" x2="486.5" y2="440"/>
+<path class="floor" d="M488.5,429.0 l3,3 l-3,3"/>
+<text class="val" x="497.5" y="436">102,113</text>
+<text class="row" x="84" y="499.0" text-anchor="end">create</text>
+<path d="M94.0,454.0 h335.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-335.3 z" fill="var(--zig)"/>
+<circle class="round" cx="431.8" cy="460.0" r="2.5"/>
+<circle class="round" cx="433.3" cy="460.0" r="2.5"/>
+<circle class="round" cx="434.2" cy="460.0" r="2.5"/>
+<line class="held" x1="443.2" y1="452" x2="443.2" y2="468"/>
+<line class="was" x1="417.6" y1="452.0" x2="417.6" y2="468.0"/>
+<text class="val" x="449.2" y="464">109,231, 1.18× rest_over_grpc (1.15 to 1.18)</text>
+<path d="M94.0,468.0 h84.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-84.8 z" fill="var(--vanguard)"/>
+<circle class="round" cx="178.3" cy="474.0" r="2.5"/>
+<circle class="round" cx="182.8" cy="474.0" r="2.5"/>
+<circle class="round" cx="183.3" cy="474.0" r="2.5"/>
+<line class="held" x1="180.3" y1="466" x2="180.3" y2="482"/>
+<text class="val" x="190.8" y="478">28,574</text>
+<path d="M94.0,482.0 h64.7 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-64.7 z" fill="var(--gateway)"/>
+<circle class="round" cx="160.6" cy="488.0" r="2.5"/>
+<circle class="round" cx="162.7" cy="488.0" r="2.5"/>
+<circle class="round" cx="164.9" cy="488.0" r="2.5"/>
+<line class="held" x1="160.9" y1="480" x2="160.9" y2="496"/>
+<text class="val" x="172.4" y="492">22,117</text>
+<path d="M94.0,496.0 h95.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-95.9 z" fill="var(--aspnet)"/>
+<circle class="round" cx="191.8" cy="502.0" r="2.5"/>
+<circle class="round" cx="193.9" cy="502.0" r="2.5"/>
+<circle class="round" cx="196.6" cy="502.0" r="2.5"/>
+<line class="held" x1="203.6" y1="494" x2="203.6" y2="510"/>
+<text class="val" x="209.6" y="506">32,167</text>
+<path d="M94.0,510.0 h18.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-18.3 z" fill="var(--envoy)"/>
+<circle class="round" cx="116.3" cy="516.0" r="2.5"/>
+<circle class="round" cx="116.3" cy="516.0" r="2.5"/>
+<circle class="round" cx="116.7" cy="516.0" r="2.5"/>
+<line class="held" x1="116.7" y1="508" x2="116.7" y2="524"/>
+<text class="val" x="124.2" y="520">7,189</text>
+<path d="M94.0,524.0 h284.6 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-284.6 z" fill="var(--rust)"/>
+<circle class="round" cx="382.4" cy="530.0" r="2.5"/>
+<circle class="round" cx="382.6" cy="530.0" r="2.5"/>
+<circle class="round" cx="387.0" cy="530.0" r="2.5"/>
+<line class="held" x1="443.8" y1="522" x2="443.8" y2="538"/>
+<path class="floor" d="M445.8,527.0 l3,3 l-3,3"/>
+<text class="val" x="454.8" y="534">92,906</text>
+<text class="sub" x="24" y="594">▲ marks a value 5% or more better than v0.11.1's, ▼ one that much worse, and a dashed line v0.11.1's value.</text>
+<text class="sub" x="24" y="616">A mark counts a change against vanguard-go's in the same run, so a slower runner moves neither.</text>
+</svg>

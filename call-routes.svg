@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 338" width="840" height="338" role="img" aria-labelledby="t d">
+<title id="t">The time of a routed call as its route table grows, for connect-zig, connect-rust and connect-go</title>
+<desc id="d">1 to 256 routes, a call's time at most: connect-zig +4%, connect-rust +2%, connect-go +0%, on x86-64. Each line is one implementation's time a call over its time with one route. Connect, connect-zig: 1 routes 218.6 ns, 16 routes 212.8 ns, 256 routes 226.6 ns; Connect, connect-rust: 1 routes 1032.3 ns, 16 routes 1024.2 ns, 256 routes 1035.7 ns; Connect, connect-go: 1 routes 2062.9 ns, 16 routes 2055.7 ns, 256 routes 2055.7 ns; gRPC, connect-zig: 1 routes 254.0 ns, 16 routes 252.6 ns, 256 routes 261.4 ns; gRPC, connect-rust: 1 routes 1150.2 ns, 16 routes 1150.1 ns, 256 routes 1168.4 ns; gRPC, connect-go: 1 routes 2430.0 ns, 16 routes 2431.5 ns, 256 routes 2418.0 ns.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --rust:#eb6834; --go:#6f6e69; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --rust:#d95926; --go:#a8a79f; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 16px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 14px; font-weight: 600; }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+</style>
+<rect width="840" height="338" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">1 to 256 routes, a call's time at most: connect-zig +4%, connect-rust +2%, connect-go +0%, on x86-64</text>
+<text class="sub" x="24" y="56">connect-zig v0.12.0, commit 84f3316</text>
+<text class="sub" x="24" y="74">The small message's routed call in memory, its route among more methods and services. Each line is one</text>
+<text class="sub" x="24" y="92">implementation's time a call over its own time with one route: a flat line costs the same at any size.</text>
+<text class="sub" x="24" y="110">One CI job ran all three: run 408, x86_64, AMD EPYC 9V45 96-Core Processor.</text>
+<line x1="24" y1="124" x2="40" y2="124" stroke="var(--zig)" stroke-width="2.5"/>
+<text class="legend" x="46" y="128">connect-zig</text>
+<line x1="147" y1="124" x2="163" y2="124" stroke="var(--rust)" stroke-width="2.5"/>
+<text class="legend" x="169" y="128">connect-rust</text>
+<line x1="277" y1="124" x2="293" y2="124" stroke="var(--go)" stroke-width="2.5"/>
+<text class="legend" x="299" y="128">connect-go</text>
+<text class="panel" x="24" y="166">Connect</text>
+<line x1="76" y1="300.0" x2="312" y2="300.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="304.0" text-anchor="end">0.90×</text>
+<line x1="76" y1="276.0" x2="312" y2="276.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="280.0" text-anchor="end">0.95×</text>
+<line x1="76" y1="252.0" x2="312" y2="252.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="256.0" text-anchor="end">1.00×</text>
+<line x1="76" y1="228.0" x2="312" y2="228.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="232.0" text-anchor="end">1.05×</text>
+<line x1="76" y1="204.0" x2="312" y2="204.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="208.0" text-anchor="end">1.10×</text>
+<line x1="76" y1="180.0" x2="312" y2="180.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="70" y="184.0" text-anchor="end">1.15×</text>
+<text class="tick" x="76.0" y="318" text-anchor="middle">1 route</text>
+<text class="tick" x="194.0" y="318" text-anchor="middle">16 routes</text>
+<text class="tick" x="312.0" y="318" text-anchor="middle">256 routes</text>
+<polyline points="76.0,252.0 194.0,264.7 312.0,234.4" fill="none" stroke="var(--zig)" stroke-width="2.5"/>
+<circle cx="76.0" cy="252.0" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="194.0" cy="264.7" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="312.0" cy="234.4" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<polyline points="76.0,252.0 194.0,255.8 312.0,250.4" fill="none" stroke="var(--rust)" stroke-width="2.5"/>
+<circle cx="76.0" cy="252.0" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="194.0" cy="255.8" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="312.0" cy="250.4" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<polyline points="76.0,252.0 194.0,253.7 312.0,253.7" fill="none" stroke="var(--go)" stroke-width="2.5"/>
+<circle cx="76.0" cy="252.0" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="194.0" cy="253.7" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="312.0" cy="253.7" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<text class="val" x="321.0" y="238.4">connect-zig +4%</text>
+<text class="val" x="321.0" y="254.4">connect-rust +0%</text>
+<text class="val" x="321.0" y="267.4">connect-go +0%</text>
+<text class="panel" x="432" y="166">gRPC</text>
+<line x1="484" y1="300.0" x2="720" y2="300.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="304.0" text-anchor="end">0.90×</text>
+<line x1="484" y1="276.0" x2="720" y2="276.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="280.0" text-anchor="end">0.95×</text>
+<line x1="484" y1="252.0" x2="720" y2="252.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="256.0" text-anchor="end">1.00×</text>
+<line x1="484" y1="228.0" x2="720" y2="228.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="232.0" text-anchor="end">1.05×</text>
+<line x1="484" y1="204.0" x2="720" y2="204.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="208.0" text-anchor="end">1.10×</text>
+<line x1="484" y1="180.0" x2="720" y2="180.0" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="478" y="184.0" text-anchor="end">1.15×</text>
+<text class="tick" x="484.0" y="318" text-anchor="middle">1 route</text>
+<text class="tick" x="602.0" y="318" text-anchor="middle">16 routes</text>
+<text class="tick" x="720.0" y="318" text-anchor="middle">256 routes</text>
+<polyline points="484.0,252.0 602.0,254.6 720.0,238.0" fill="none" stroke="var(--zig)" stroke-width="2.5"/>
+<circle cx="484.0" cy="252.0" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="602.0" cy="254.6" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="720.0" cy="238.0" r="4" fill="var(--zig)" stroke="var(--surface)" stroke-width="2"/>
+<polyline points="484.0,252.0 602.0,252.0 720.0,244.4" fill="none" stroke="var(--rust)" stroke-width="2.5"/>
+<circle cx="484.0" cy="252.0" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="602.0" cy="252.0" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="720.0" cy="244.4" r="4" fill="var(--rust)" stroke="var(--surface)" stroke-width="2"/>
+<polyline points="484.0,252.0 602.0,251.7 720.0,254.4" fill="none" stroke="var(--go)" stroke-width="2.5"/>
+<circle cx="484.0" cy="252.0" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="602.0" cy="251.7" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<circle cx="720.0" cy="254.4" r="4" fill="var(--go)" stroke="var(--surface)" stroke-width="2"/>
+<text class="val" x="729.0" y="242.0">connect-zig +3%</text>
+<text class="val" x="729.0" y="255.0">connect-rust +2%</text>
+<text class="val" x="729.0" y="268.0">connect-go +0%</text>
+</svg>

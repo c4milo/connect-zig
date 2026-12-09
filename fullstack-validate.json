@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "chart": "fullstack-validate",
+ "machine": "AMD EPYC 9V45 96-Core Processor, 4 CPUs",
+ "run": "408",
+ "commit": "84f3316",
+ "tag": "v0.12.0",
+ "values": {
+  "connect-zig": {
+   "label": "connect-zig, spans a second over TLS",
+   "value": 1041307.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust",
+    "value": 461027.0
+   }
+  },
+  "connect-zig + protovalidate": {
+   "label": "connect-zig + protovalidate, spans a second over TLS",
+   "value": 828688.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust + protovalidate-buffa",
+    "value": 410072.0
+   }
+  }
+ }
+}
