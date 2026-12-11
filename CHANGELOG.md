@@ -8,6 +8,19 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+connect-zig moves to colibri v0.27.0. A program links one colibri. So if your `build.zig.zon`
+also names colibri, pin [colibri v0.27.0](https://github.com/c4milo/colibri/releases/tag/v0.27.0),
+the version connect-zig pins. connect-zig's code and its public API do not change.
+
+### Fixed
+
+- **A peer no longer halts a server or a client of connect-zig through colibri.** colibri v0.27.0
+  ends eight halts that a peer's bytes reached in its h2, h3, QUIC, server and client modules,
+  and the halts that an order of calls reached. Assertions stay on in production, so each one
+  stopped the process. colibri's release notes list each fix.
+
 ## v0.12.0 (2026-12-08)
 
 connect-zig v0.12.0 serves a `google.api.HttpBody` as a raw body in HTTP transcoding, and moves
