@@ -168,7 +168,7 @@ same rules and the same five books:
 | connect-zig's routes | Zig | Routes that the plugin writes from each rule, on `colibri.Server` |
 | [vanguard-go](https://github.com/connectrpc/vanguard-go) v0.6.0 | Go | A handler in front of connect-go, which reads the rules from the descriptors |
 | [grpc-gateway](https://github.com/grpc-ecosystem/grpc-gateway) v2.34.0 | Go | Go code that its plugin writes from each rule, which calls the handlers in the same process |
-| [ASP.NET Core](https://learn.microsoft.com/aspnet/core/grpc/json-transcoding)'s gRPC JSON transcoding 11.0.0 | C# | Kestrel's endpoints, made from the rules when the program starts |
+| [ASP.NET Core](https://learn.microsoft.com/aspnet/core/grpc/json-transcoding)'s gRPC JSON transcoding 11.0.1 | C# | Kestrel's endpoints, made from the rules when the program starts |
 | [Envoy](https://www.envoyproxy.io)'s `grpc_json_transcoder` v1.40.2 | C++ | A proxy's filter that reads a descriptor set, in front of a gRPC server |
 | [rest_over_grpc](https://github.com/microsoft/oxidizer/tree/main/crates/rest_over_grpc) 0.3.2 | Rust | Routes that its build script writes from each rule, which call a tonic service in the same process, on hyper |
 

@@ -15,9 +15,9 @@
       },
       "Microsoft.AspNetCore.Grpc.JsonTranscoding": {
         "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "m2gtPxOrz4giSR+382IihjGCsY7j3O2g1sHLQu+Wn/wI95BNgvJlFLPWj4rMVL0Syi4pa9LDwm1MsplPdKb2qg==",
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "IKYQOd/BgBhtoOuQTViMCHQdc1ZRIClI+VZBX8c8Mh55gLjuaAxUwyab7nNVuLa0Fgv9UW4JAKR/hG2WWbqe5g==",
         "dependencies": {
           "Google.Api.CommonProtos": "2.15.0",
           "Google.Protobuf": "3.27.0",

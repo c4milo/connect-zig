@@ -1256,7 +1256,7 @@ first. Cite an entry by number in code and commits ("decision 6").
     REST routes against the transcoders of other languages (design §8 steps 52 and 53).
     - The servers: connect-zig's routes on `colibri.Server`; vanguard-go v0.6.0 on connect-go,
       the reference of `tools/transcoding_differential_check.sh`; grpc-gateway v2.34.0, with its
-      handlers in the same process; ASP.NET Core's gRPC JSON transcoding 11.0.0 on Kestrel; and
+      handlers in the same process; ASP.NET Core's gRPC JSON transcoding 11.0.1 on Kestrel; and
       Envoy v1.40.2's `grpc_json_transcoder` filter.
     - Each serves the schema of `examples/transcoding`, with its rules, and the same five books,
       which no call changes. CreateBook answers the book that it names and does not keep it, so each
