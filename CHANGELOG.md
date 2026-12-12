@@ -10,8 +10,8 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to colibri's commit `d4001de2`, which holds
-[colibri v0.27.0](https://github.com/c4milo/colibri/releases/tag/v0.27.0) and pins stdx `84d13a99`.
+connect-zig moves to colibri's commit `ac2017f5`, which holds
+[colibri v0.27.0](https://github.com/c4milo/colibri/releases/tag/v0.27.0) and pins stdx `9a3ccf5f`.
 That stdx pins [chapulin v0.14.0](https://github.com/c4milo/chapulin/releases/tag/v0.14.0). A
 program links one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin
 the commits connect-zig pins. connect-zig's code and its public API do not change.
