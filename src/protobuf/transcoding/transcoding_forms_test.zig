@@ -40,8 +40,9 @@ test "a body that names a well-known type is that type's JSON" {
 
 test "a query that names two members of one oneof keeps the last, as a JSON object does" {
     var buffers: Buffers = .{};
-    // Protobuf's conformance suite, "OneofFieldDuplicate": an object that holds two members of
-    // one oneof keeps the last. The texts of a query are written in their order, so the last wins.
+    // Protobuf's conformance suite, "OneofFieldDuplicate", accepts the last member or a parse
+    // failure for an object that holds two members of one oneof. connect-zig's JSON reader keeps
+    // the last. The texts of a query are written in their order, so the last wins here too.
     const number = try decode(All, "", "", &.{ .{ .path = "name", .text = "a" }, .{ .path = "number", .text = "1" } }, &buffers);
     try testing.expectEqual(@as(i32, 1), number.choice.?.number);
     const name = try decode(All, "", "", &.{ .{ .path = "number", .text = "1" }, .{ .path = "name", .text = "a" } }, &buffers);

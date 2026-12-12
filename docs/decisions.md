@@ -1122,9 +1122,9 @@ first. Cite an entry by number in code and commits ("decision 6").
         mapping", gives such a rule no query parameter. A route takes one anyway, and its
         value replaces the body's value of the field, as above. vanguard-go v0.6.0 does the
         same, and grpc-gateway drops the query.
-      - Two members of one oneof in a query keep the last. Protobuf's conformance suite,
-        "OneofFieldDuplicate", requires the same of a JSON object, and connect-zig's JSON
-        reader does it.
+      - Two members of one oneof in a query keep the last, as connect-zig's JSON reader does
+        for a JSON object. Protobuf's conformance suite, "OneofFieldDuplicate", accepts the
+        last member or a parse failure for such an object.
       - A REST error holds its details when each type is a well-known type or a type of the
         program's `protobuf_any_types` (decision 21). Before: a well-known type alone.
       - Ruled, the content type. A request for a rule with a body states JSON's content type,
