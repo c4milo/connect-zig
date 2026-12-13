@@ -10,10 +10,10 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to [colibri v0.28.0](https://github.com/c4milo/colibri/releases/tag/v0.28.0),
+connect-zig moves to [colibri v0.28.1](https://github.com/c4milo/colibri/releases/tag/v0.28.1),
 which pins [stdx v0.10.0](https://github.com/c4milo/stdx/releases/tag/v0.10.0) and through it
 [chapulin v0.14.0](https://github.com/c4milo/chapulin/releases/tag/v0.14.0). A program links one
-colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.0
+colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.1
 and stdx v0.10.0. connect-zig's code and its public API do not change.
 
 ### Changed
@@ -23,7 +23,7 @@ and stdx v0.10.0. connect-zig's code and its public API do not change.
 - **A client with trust anchors offers no raw public key.** So it no longer connects to a server
   that presents a raw public key alone.
 - **Each TLS session takes more memory.** chapulin v0.14.0 holds the state of a client's
-  certificate, so a TLS client over TCP grows by 9,376 bytes. colibri's `docs/performance.md` gives
+  certificate, so a TLS client over TCP grows by 9,120 bytes. colibri's `docs/performance.md` gives
   the size of each object.
 
 ### Fixed
