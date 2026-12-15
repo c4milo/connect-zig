@@ -10,11 +10,11 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to [colibri v0.28.2](https://github.com/c4milo/colibri/releases/tag/v0.28.2),
+connect-zig moves to [colibri v0.28.3](https://github.com/c4milo/colibri/releases/tag/v0.28.3),
 which pins stdx at commit `0d5e7102`, two commits after
 [stdx v0.10.0](https://github.com/c4milo/stdx/releases/tag/v0.10.0), and through it
 [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links one
-colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.2
+colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.3
 and stdx at `0d5e7102298126442a70b49a0f489e1e9e8acf16`, which no stdx tag names. connect-zig's
 code and its public API do not change.
 
@@ -30,6 +30,9 @@ code and its public API do not change.
 - **On x86-64, a TLS session runs chapulin's AVX-512, IFMA, and ADX kernels.** chapulin v0.15.0
   runs each one where the program's `CpuFeatures` hold its feature. A program that does not want
   a kernel clears the feature in the value it passes to `stdx.crypto.init`.
+- **A server that opens a bidirectional stream to an h3 client reads STREAM_LIMIT_ERROR, 0x04.**
+  The client advertises no bidirectional stream, and colibri v0.28.3 admits none under a count of
+  zero. Before it, such a server read H3_STREAM_CREATION_ERROR, 0x0103.
 
 ### Fixed
 
