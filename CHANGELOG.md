@@ -10,11 +10,13 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to [colibri v0.28.1](https://github.com/c4milo/colibri/releases/tag/v0.28.1),
-which pins [stdx v0.10.0](https://github.com/c4milo/stdx/releases/tag/v0.10.0) and through it
-[chapulin v0.14.0](https://github.com/c4milo/chapulin/releases/tag/v0.14.0). A program links one
-colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.1
-and stdx v0.10.0. connect-zig's code and its public API do not change.
+connect-zig moves to [colibri v0.28.2](https://github.com/c4milo/colibri/releases/tag/v0.28.2),
+which pins stdx at commit `0d5e7102`, two commits after
+[stdx v0.10.0](https://github.com/c4milo/stdx/releases/tag/v0.10.0), and through it
+[chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links one
+colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.2
+and stdx at `0d5e7102298126442a70b49a0f489e1e9e8acf16`, which no stdx tag names. connect-zig's
+code and its public API do not change.
 
 ### Changed
 
@@ -25,6 +27,9 @@ and stdx v0.10.0. connect-zig's code and its public API do not change.
 - **Each TLS session takes more memory.** chapulin v0.14.0 holds the state of a client's
   certificate, so a TLS client over TCP grows by 9,120 bytes. colibri's `docs/performance.md` gives
   the size of each object.
+- **On x86-64, a TLS session runs chapulin's AVX-512, IFMA, and ADX kernels.** chapulin v0.15.0
+  runs each one where the program's `CpuFeatures` hold its feature. A program that does not want
+  a kernel clears the feature in the value it passes to `stdx.crypto.init`.
 
 ### Fixed
 
@@ -32,6 +37,10 @@ and stdx v0.10.0. connect-zig's code and its public API do not change.
   ends eight halts that a peer's bytes reached in its h2, h3, QUIC, server and client modules,
   and the halts that an order of calls reached. Assertions stay on in production, so each one
   stopped the process. colibri's release notes list each fix.
+- **A QUIC client no longer halts an h3 server through a long header's Length field.** colibri
+  v0.28.2 sizes the field from the largest packet of its room. Before it, the lengths of a
+  client's datagrams set a room in which the server halted at an assertion. A program that serves
+  h3 should take this change.
 
 ## v0.12.0 (2026-12-08)
 
