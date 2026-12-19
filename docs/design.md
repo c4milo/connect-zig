@@ -9,7 +9,9 @@ formats, and the numbered build plan. Decisions are numbered in [decisions.md](d
 
 Each rule in the code cites the document that states it:
 
-- The Connect protocol: <https://connectrpc.com/docs/protocol/>.
+- The Connect protocol: <https://connectrpc.com/docs/protocol/>. Its part "WebSocket Streaming
+  RPCs" was read from `src/content/docs/docs/protocol.md` of
+  <https://github.com/connectrpc/connectrpc.com> at commit `008b3913`, of 2026-12-17.
 - gRPC over HTTP/2: <https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md>.
 - gRPC-Web: <https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md>.
 - The protobuf encoding: <https://protobuf.dev/programming-guides/encoding/>.
@@ -112,6 +114,11 @@ Empty, FieldMask, Struct, Value, ListValue, and Any. An Any names its type from 
   template parsed at compile time into its segments, its variables, and its verb, and a query
   read into the fields it names. A transcoded request is a unary call in JSON whose message comes
   from the body, the query, and the path, and whose error is a `google.rpc.Status` as JSON.
+- `websocket`: Connect over WebSocket (decision 59). The handshake's subprotocol token, its
+  check of the Origin, and the deadline in its query. The marker of each message, the order of
+  the messages of one call, and the count of a response's messages. The Metadata-JSON of an `M`
+  message, with the names a peer may not send and a server's allow list. The close codes. The
+  caller's HTTP library holds the upgrade and the frames, and passes whole messages.
 
 ## 7. connect_colibri
 
@@ -821,6 +828,30 @@ Each step names the check that proves it. A step is done when its check passes i
     `protobuf`, `connect`, and `connect_colibri`, and their mutations; the example's check;
     `tools/transcoding_differential_check.sh`; `tools/generate_check.sh`; and
     `tools/citations_check.sh`.
+
+67. **Connect over WebSocket, the protocol core** (decision 59). The owner asked for Connect's
+    WebSocket streaming on 2026-12-19. This step builds its rules in `connect`, with no HTTP
+    library. A later step joins them to colibri's WebSocket connection in `connect_colibri`,
+    with the conformance suites and the example.
+    - `websocket.zig` reads one whole WebSocket message: its marker, the frame type that its
+      codec takes, and its payload. `ServerState` and `ClientState` hold the order of the
+      messages of one call. A message after this side's `S` is discarded, since it was on its
+      way. `check_response_body` and `check_response_end` hold the count of a response's
+      messages to the method's stream type.
+    - `websocket_handshake.zig` decides a handshake: 403 for an origin that the deployment does
+      not permit, 400 with no token the server serves, and else the upgrade. An error of the
+      call itself goes in the `S` message after the upgrade: a method that WebSocket does not
+      carry, and a `connect-timeout-ms` that is invalid or 0.
+    - `websocket_metadata.zig` writes and reads the Metadata-JSON of an `M` message. A writer
+      joins the values of one key, trims each value, and leaves the padding out of a `-bin`
+      value. A reader refuses a key in upper case, a key in two entries, a value outside ASCII,
+      and text after the array. `websocket_metadata_keys.zig` holds the reserved names, the
+      names that the handshake itself uses, and a server's allow list.
+    - The close codes: 1002 from a server and 3102 from a client for a protocol error, and the
+      code of a call that ends with no `S`.
+    New public name: `connect.websocket`, a namespace of the names above, with `metadata` inside
+    it. Check: the tests of each rule, each named for its section of the protocol, and their
+    mutations against `zig build test-connect`.
 
 ### Step records
 
@@ -3858,9 +3889,26 @@ ran on Linux x86-64 with Zig 0.16.0.
   - A first profile ran the six runs in one container. A server that got SIGINT had not exited
     when the next one started, and the totals fell with each later run. So each run now has a
     container of its own.
+- **Step 67, Connect over WebSocket, the protocol core** (decision 59). The checks ran on Linux
+  x86-64 with Zig 0.16.0, on 2026-12-19.
+  - `zig build test-connect` passed 161 tests, and `zig build test` passed with the lint, every
+    module's tests, the examples and the check of the generated code.
+  - `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed.
+  - Each name that the code cites is a heading or a rule of the protocol's text at the commit
+    that §1 names.
+  - Mutations, 92 in the four new files, each `CAUGHT` against `zig build test-connect`:
+    `websocket.zig` 28, `websocket_handshake.zig` 23, `websocket_metadata.zig` 23, and
+    `websocket_metadata_keys.zig` 18. Eight of them fail a test through a halt and not through
+    an expectation: a null or a union field that the test reads, or an assertion.
+  - Not run: `tools/ci.sh`, the conformance runner, and the interop checks. No connection
+    carries these rules yet.
 
 ### Work not done yet
 
+- For Connect over WebSocket (decision 59): the routes and the client of `connect_colibri`, the
+  WebSocket suites of the conformance runner v1.0.8, the interop with connect-go and
+  connect-es, and the example. They wait for the upgrade calls of colibri's `server` and
+  `client` (colibri's decision 191).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

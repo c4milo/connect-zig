@@ -1344,6 +1344,39 @@ first. Cite an entry by number in code and commits ("decision 6").
       found that the kernel holds most of each call, and that connect-zig's lead over
       rest_over_grpc is mostly system time (step 63). The chart does not change.
 
+59. **Connect over WebSocket: `connect` holds its rules, and colibri holds the upgrade and the
+    frames.** Asked for by the owner on 2026-12-19. A browser's `fetch` writes no request stream,
+    so a client-streaming or a bidirectional call from a browser needs another carrier. Connect's
+    protocol names one: a WebSocket connection (RFC 6455) for each call, which an HTTP/1.1 GET
+    opens ("WebSocket Streaming RPCs"). connect-es v2.4.0, connect-go v2.2.0, connect-rust
+    v0.10.0, and connect-py v0.14.0 speak it.
+    - `connect.websocket` is the protocol core (design §8 step 67). It holds each rule as a
+      function over values, as `connect` holds the other three protocols:
+      - the handshake: the subprotocol token that names the codec, the check of the Origin, and
+        the deadline in the query;
+      - the marker of each message, `M`, `B`, `C`, or `S`, with the frame type its codec takes;
+      - the order of the messages of one call, for each peer, and the count of a response's
+        messages;
+      - the Metadata-JSON of an `M` message, the names a peer may not send, and a server's allow
+        list of request keys;
+      - the close codes, and the error a call ends with when no `S` arrived.
+    - `connect` imports no HTTP library (decision 2). So the caller's WebSocket layer reads the
+      upgrade, joins the frames of a message, decompresses it, and checks that a text message is
+      UTF-8. It passes `connect.websocket` whole messages. colibri gains that layer for this
+      feature (colibri's decision 191), and `connect_colibri` joins the two in a later step.
+    - A server's allow list is empty by default, as the protocol requires, so a call's `M`
+      carries no key until the program names one.
+    - A server permits its own origin and a handshake with no Origin. A program names each other
+      origin.
+    - A handshake for a unary or a server-streaming method completes, and the server reports
+      `unimplemented` in its `S` message, as "Handshake Failures and In-Band Rejections" states.
+      Those calls stay on HTTP.
+    - Beaten: a WebSocket library inside `connect`, which would read frames for one protocol of
+      four and break decision 2. Beaten: the rules inside `connect_colibri`, where no program on
+      another HTTP library could use them, and where a test would need a connection.
+    - What it costs: the core cannot check what the WebSocket layer must do first. The UTF-8
+      check of a text message and the limit of a message's size are that layer's.
+
 ## Validation
 
 47. **protovalidate's rules are checked in a module of their own, `protovalidate`, from tables

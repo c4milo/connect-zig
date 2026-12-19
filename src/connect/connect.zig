@@ -28,6 +28,10 @@ const files = struct {
     pub const client = @import("client.zig");
     pub const client_call = @import("client_call.zig");
     pub const client_response = @import("client_response.zig");
+    pub const websocket = @import("websocket.zig");
+    pub const websocket_handshake = @import("websocket_handshake.zig");
+    pub const websocket_metadata = @import("websocket_metadata.zig");
+    pub const websocket_metadata_keys = @import("websocket_metadata_keys.zig");
 };
 
 pub const Code = files.code.Code;
@@ -194,6 +198,65 @@ pub const status = struct {
     pub const decode = files.rpc_error.decode_status;
 };
 
+/// Connect over WebSocket (Connect protocol, "WebSocket Streaming RPCs"): the rules of the
+/// handshake, and the messages of one client-streaming or bidirectional call on one WebSocket
+/// connection. The caller's HTTP library holds the upgrade and the frames (decision 59).
+pub const websocket = struct {
+    pub const Marker = files.websocket.Marker;
+    pub const FrameType = files.websocket.FrameType;
+    pub const Peer = files.websocket.Peer;
+    pub const Message = files.websocket.Message;
+    pub const ReadError = files.websocket.ReadError;
+    /// Reads one whole WebSocket message.
+    pub const read = files.websocket.read;
+    pub const describe = files.websocket.describe;
+    pub const frame_type = files.websocket.frame_type;
+    pub const Order = files.websocket.Order;
+    pub const ServerState = files.websocket.ServerState;
+    pub const ClientState = files.websocket.ClientState;
+    pub const CloseCode = files.websocket.CloseCode;
+    pub const close_of_protocol_error = files.websocket.close_of_protocol_error;
+    pub const code_without_end = files.websocket.code_without_end;
+    pub const carries = files.websocket.carries;
+    pub const CardinalityError = files.websocket.CardinalityError;
+    pub const check_response_body = files.websocket.check_response_body;
+    pub const check_response_end = files.websocket.check_response_end;
+    pub const client_end_message = files.websocket.client_end_message;
+    pub const write_metadata = files.websocket.write_metadata;
+    pub const write_end = files.websocket.write_end;
+
+    /// The handshake: the subprotocol, the Origin, and the deadline in the query.
+    pub const Codecs = files.websocket_handshake.Codecs;
+    pub const token = files.websocket_handshake.token;
+    pub const select = files.websocket_handshake.select;
+    pub const offer = files.websocket_handshake.offer;
+    pub const selected = files.websocket_handshake.selected;
+    pub const origin_permitted = files.websocket_handshake.origin_permitted;
+    pub const Deadline = files.websocket_handshake.Deadline;
+    pub const deadline_of_query = files.websocket_handshake.deadline_of_query;
+    pub const Request = files.websocket_handshake.Request;
+    pub const Options = files.websocket_handshake.Options;
+    pub const Accepted = files.websocket_handshake.Accepted;
+    pub const Decision = files.websocket_handshake.Decision;
+    pub const accept = files.websocket_handshake.accept;
+
+    /// The Metadata-JSON of an M message, and the rules of its keys.
+    pub const metadata = struct {
+        pub const encode = files.websocket_metadata.encode;
+        pub const decode = files.websocket_metadata.decode;
+        pub const Storage = files.websocket_metadata.Storage;
+        pub const EncodeError = files.websocket_metadata.EncodeError;
+        pub const DecodeError = files.websocket_metadata.DecodeError;
+        pub const valid_key = files.websocket_metadata_keys.valid_key;
+        pub const is_binary = files.websocket_metadata_keys.is_binary;
+        pub const reserved = files.websocket_metadata_keys.reserved;
+        pub const is_protocol_key = files.websocket_metadata_keys.is_protocol_key;
+        pub const handshake_header_kept = files.websocket_metadata_keys.handshake_header_kept;
+        pub const Refusal = files.websocket_metadata_keys.Refusal;
+        pub const check_request = files.websocket_metadata_keys.check_request;
+    };
+};
+
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
         "constants",   "Code",        "Protocol",      "Codec",       "Speaks",        "Method",
@@ -202,7 +265,7 @@ test "the root exports the names a program calls" {
         "GzipDecoder", "ZstdDecoder", "BrotliDecoder", "Envelope",    "EnvelopeFlags", "EnvelopeReader",
         "EndStream",   "envelope",    "protocol",      "timeout",     "compression",   "error_json",
         "end_stream",  "trailers",    "get",           "status",      "Scratch",       "Lookup",
-        "server",      "client",      "Client",        "HttpRule",    "http",
+        "server",      "client",      "Client",        "HttpRule",    "http",          "websocket",
     });
 }
 

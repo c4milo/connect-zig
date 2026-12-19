@@ -56,6 +56,24 @@ pub const protocol = struct {
     /// "Responses").
     pub const printable_first: u8 = 0x20;
     pub const printable_last: u8 = 0x7e;
+    /// What Connect over WebSocket fixes (Connect protocol, "WebSocket Streaming RPCs").
+    pub const websocket = struct {
+        /// The marker that starts each WebSocket message is one byte (Connect protocol,
+        /// "WebSocket-Message").
+        pub const marker_len = 1;
+        /// The prefix of each subprotocol token, before the codec's name (Connect protocol,
+        /// "WebSocket-Request"). It implies protocol version 1.
+        pub const subprotocol_prefix = "connectrpc.1+";
+        /// The query parameter that holds the deadline in milliseconds (Connect protocol,
+        /// "WebSocket-Request", Timeout-Query).
+        pub const timeout_query = "connect-timeout-ms";
+        /// The end of a key whose values are base64 (Connect protocol, "WebSocket-Metadata").
+        pub const binary_suffix = "-bin";
+        /// The base64 padding that a sender leaves out (Connect protocol, "WebSocket-Metadata").
+        pub const base64_padding: u8 = '=';
+        /// What follows the scheme in an Origin (RFC 6454 §7).
+        pub const origin_scheme_end = "://";
+    };
     /// A qvalue: "0" or "1", ".", and at most three digits (RFC 9110 §12.4.2).
     pub const qvalue_len_max = 5;
     /// A whole weight, 1, in the thousandths a qvalue counts (RFC 9110 §12.4.2).

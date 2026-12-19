@@ -18,6 +18,17 @@ colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin
 and stdx at `0d5e7102298126442a70b49a0f489e1e9e8acf16`, which no stdx tag names. connect-zig's
 code and its public API do not change.
 
+### Added
+
+- **The rules of Connect over WebSocket, as `connect.websocket`.** Connect carries a
+  client-streaming or a bidirectional call from a browser over one WebSocket connection
+  ([the protocol's "WebSocket Streaming RPCs"](https://connectrpc.com/docs/protocol/)). The
+  namespace holds the handshake's subprotocol, Origin check and deadline, the marker and the
+  order of each message, the metadata of an `M` message with a server's allow list, and the
+  close codes. It reads whole WebSocket messages and names no HTTP library. No server or client
+  of connect-zig speaks it yet: `connect_colibri` gains it once colibri's server and client take
+  the WebSocket upgrade.
+
 ### Changed
 
 - **A server refuses a server name longer than 253 bytes.** chapulin v0.14.0 ends such a handshake
