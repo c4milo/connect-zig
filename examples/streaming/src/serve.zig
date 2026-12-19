@@ -10,6 +10,12 @@
 //! buf curl --schema proto --cacert ../harness/tls/ca.pem --data '{"from":3}' \
 //!   https://127.0.0.1:8443/streaming.v1.StreamingService/Countdown
 //! ```
+//!
+//! A second word names the origin of a page that may call Chat and Sum over WebSocket, as a
+//! browser writes it: `zig build serve -- 8443 http://127.0.0.1:8080`. A browser sends its
+//! page's origin with each WebSocket handshake, and the routes answer an origin that is neither
+//! the server's own nor a permitted one with 403 (Connect protocol, "Origin Validation").
+//! `tools/browser_demo` serves such a page.
 const std = @import("std");
 const harness = @import("harness");
 const app_file = @import("app.zig");
@@ -18,6 +24,8 @@ const app_file = @import("app.zig");
 const State = struct {
     app: app_file.App,
     served: harness.Served(app_file.App, app_file.Router),
+    /// The origin the command line names, which `app.websocket.origins` then holds.
+    origins: [1][]const u8,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -28,5 +36,19 @@ pub fn main(init: std.process.Init) !void {
     const state: *State = @ptrCast(@alignCast(state_memory));
     // The program detects the CPU's features once, as it starts.
     state.app = .{ .cpu_features = .detect() };
+    if (try page_origin(init)) |origin| {
+        state.origins = .{origin};
+        state.app.websocket.origins = &state.origins;
+    }
     try state.served.run(init, &state.app);
+}
+
+/// The second word of the command line: the origin of a page that may call over WebSocket, or
+/// null with none. The arena holds the word for as long as the program runs.
+fn page_origin(init: std.process.Init) !?[]const u8 {
+    var args = try init.minimal.args.iterateAllocator(init.arena.allocator());
+    _ = args.skip();
+    // The first word is the port, which the harness reads.
+    _ = args.next() orelse return null;
+    return args.next();
 }
