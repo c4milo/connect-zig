@@ -247,7 +247,8 @@ pub const Response = struct {
 /// "Responses", and PROTOCOL-WEB.md name the Content-Type of each. Another media type is no
 /// response of the protocol, so the code comes from the HTTP status, which for 200 is `unknown`
 /// (gRPC's http-grpc-status-mapping.md; Connect protocol, "HTTP to Error Code"). The right
-/// protocol in another codec is a response the client cannot read: `internal`.
+/// protocol in another codec, or in JSON of another charset than UTF-8, is a response the client
+/// cannot read: `internal`.
 fn head_failure(speaks: protocol.Speaks, incoming: *const Incoming) ?RpcError {
     const content_type = incoming.headers.find("content-type") orelse return null;
     // The status is 200 here, which maps to no code of its own: `unknown`.
@@ -256,6 +257,12 @@ fn head_failure(speaks: protocol.Speaks, incoming: *const Incoming) ?RpcError {
     const answered = protocol.of_content_type(content_type) catch return unexpected;
     if (answered.protocol != speaks.protocol or answered.enveloped != speaks.enveloped) return unexpected;
     if (answered.codec != speaks.codec) return .{ .code = .internal, .message = "unexpected codec" };
+    // Connect protocol, "Unary-Request" and "Streaming-Request": with the JSON codec, a charset
+    // parameter names utf-8. A response in another charset is one the client cannot read, as
+    // one in another codec: `internal`. The parameter is ignored for each other codec.
+    if (speaks.protocol == .connect and speaks.codec == .json and !protocol.charsets_are_utf8(content_type)) {
+        return .{ .code = .internal, .message = "unexpected charset" };
+    }
     return null;
 }
 

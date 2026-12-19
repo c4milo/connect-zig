@@ -102,6 +102,11 @@ pub fn accept(http_method: []const u8, query: ?[]const u8, headers: Lookup, opti
     if (speaks.protocol == .connect and speaks.enveloped != options.stream_type.enveloped()) {
         return refuse_status(status.unsupported_media_type, options);
     }
+    // Connect protocol, "Unary-Request" and "Streaming-Request": with the JSON codec, a charset
+    // parameter other than utf-8 gets 415. The parameter is ignored for each other codec.
+    if (speaks.protocol == .connect and speaks.codec == .json and !protocol.charsets_are_utf8(content_type)) {
+        return refuse_status(status.unsupported_media_type, options);
+    }
     return accept_post(speaks, headers, options);
 }
 
@@ -162,6 +167,7 @@ fn accept_post(speaks: Speaks, headers: Lookup, options: *const Options) Decisio
     const request_coding = coding_of(headers.find(names.encoding)) orelse return refuse(speaks, .unimplemented, "unknown request compression", options);
     if (!options.decoders.accepts(request_coding)) return refuse(speaks, .unimplemented, "unsupported request compression", options);
     const timeout_ns = read_timeout(speaks, headers.find(names.timeout)) catch return refuse(speaks, .invalid_argument, "malformed timeout", options);
+    if (speaks.protocol == .connect and timeout_ns == 0) return refuse_expired(speaks, options);
     const response_coding = compression.choose(headers.find(names.accept) orelse "", &options.encoders);
     return .{ .accepted = .{ .speaks = speaks, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .cpu_features = options.cpu_features } };
 }
@@ -173,6 +179,7 @@ fn accept_get(query: []const u8, headers: Lookup, options: *const Options) Decis
     const speaks: Speaks = .{ .protocol = .connect, .codec = read.codec, .enveloped = false };
     if (!options.decoders.accepts(read.coding)) return refuse(speaks, .unimplemented, "unsupported request compression", options);
     const timeout_ns = read_timeout(speaks, headers.find("connect-timeout-ms")) catch return refuse(speaks, .invalid_argument, "malformed timeout", options);
+    if (timeout_ns == 0) return refuse_expired(speaks, options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
     return .{ .accepted = .{ .speaks = speaks, .request_coding = read.coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .query = read, .cpu_features = options.cpu_features } };
 }
@@ -189,6 +196,12 @@ fn read_timeout(speaks: Speaks, value: ?[]const u8) timeout.Error!?u64 {
         // `accept_http` reads a transcoded head, which names no timeout (decision 57).
         .http => unreachable,
     };
+}
+
+/// Connect protocol, "Unary-Request", "Unary-Get-Request" and "Streaming-Request": with a
+/// timeout of zero the handler is not run, and the server returns `deadline_exceeded`.
+fn refuse_expired(speaks: Speaks, options: *const Options) Decision {
+    return refuse(speaks, .deadline_exceeded, "the timeout is zero", options);
 }
 
 /// A refusal with no body, in no protocol.
@@ -282,4 +295,45 @@ test "a GET of a method with no side effects is accepted with its query" {
     const accepted = accept("GET", "encoding=json&message=e30", accepting.lookup(), &options).accepted;
     try testing.expectEqual(Coding.gzip, accepted.response_coding);
     try testing.expectEqual(program_features, accepted.cpu_features);
+}
+
+test "Connect protocol, \"Unary-Request\": a timeout of zero is deadline_exceeded, on a POST, a stream and a GET" {
+    const code_file = @import("code.zig");
+    const unary: TestHeaders = .{ .entries = &.{ .{ .name = "content-type", .value = "application/proto" }, .{ .name = "connect-timeout-ms", .value = "0" } } };
+    const refused = accept("POST", null, unary.lookup(), &.{ .stream_type = .unary, .cpu_features = test_cpu_features }).refused;
+    try testing.expectEqual(code_file.Code.deadline_exceeded, refused.failure.?.code);
+    // google/rpc/code.proto: DEADLINE_EXCEEDED is 504 Gateway Timeout.
+    try testing.expectEqual(@as(u16, 504), refused.http_status);
+    const stream: TestHeaders = .{ .entries = &.{ .{ .name = "content-type", .value = "application/connect+proto" }, .{ .name = "connect-timeout-ms", .value = "0" } } };
+    try testing.expectEqual(code_file.Code.deadline_exceeded, accept("POST", null, stream.lookup(), &.{ .stream_type = .server_stream, .cpu_features = test_cpu_features }).refused.failure.?.code);
+    const get_headers: TestHeaders = .{ .entries = &.{.{ .name = "connect-timeout-ms", .value = "0" }} };
+    const get_options: Options = .{ .stream_type = .unary, .idempotency = .no_side_effects, .cpu_features = test_cpu_features };
+    try testing.expectEqual(code_file.Code.deadline_exceeded, accept("GET", "encoding=json&message=e30", get_headers.lookup(), &get_options).refused.failure.?.code);
+    // The least timeout above zero is accepted, and so is a request that names none.
+    const one: TestHeaders = .{ .entries = &.{ .{ .name = "content-type", .value = "application/proto" }, .{ .name = "connect-timeout-ms", .value = "1" } } };
+    try testing.expectEqual(@as(?u64, 1_000_000), accept("POST", null, one.lookup(), &.{ .stream_type = .unary, .cpu_features = test_cpu_features }).accepted.timeout_ns);
+    const none: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/proto" }} };
+    try testing.expectEqual(@as(?u64, null), accept("POST", null, none.lookup(), &.{ .stream_type = .unary, .cpu_features = test_cpu_features }).accepted.timeout_ns);
+}
+
+test "gRPC names no rule for a timeout of zero, so the request is accepted with it" {
+    const headers: TestHeaders = .{ .entries = &.{ .{ .name = "content-type", .value = "application/grpc" }, .{ .name = "grpc-timeout", .value = "0S" } } };
+    try testing.expectEqual(@as(?u64, 0), accept("POST", null, headers.lookup(), &.{ .stream_type = .unary, .cpu_features = test_cpu_features }).accepted.timeout_ns);
+}
+
+test "Connect protocol, \"Unary-Request\": a JSON request whose charset is not utf-8 gets 415, and another codec ignores it" {
+    const options: Options = .{ .stream_type = .unary, .cpu_features = test_cpu_features };
+    const latin: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/json; foo=bar; charset=iso-8859-1" }} };
+    const refused = accept("POST", null, latin.lookup(), &options).refused;
+    try testing.expectEqual(@as(u16, 415), refused.http_status);
+    try testing.expectEqual(@as(?RpcError, null), refused.failure);
+    const utf8: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/json; charset=\"UTF-8\"" }} };
+    try testing.expectEqual(protocol.Codec.json, accept("POST", null, utf8.lookup(), &options).accepted.speaks.codec);
+    const binary: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/proto; charset=iso-8859-1" }} };
+    try testing.expectEqual(protocol.Codec.proto, accept("POST", null, binary.lookup(), &options).accepted.speaks.codec);
+    const stream: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/connect+json; charset=iso-8859-1" }} };
+    try testing.expectEqual(@as(u16, 415), accept("POST", null, stream.lookup(), &.{ .stream_type = .server_stream, .cpu_features = test_cpu_features }).refused.http_status);
+    // The rule is Connect's: gRPC's JSON content type keeps its parameters unread.
+    const grpc: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/grpc+json; charset=iso-8859-1" }} };
+    try testing.expectEqual(protocol.Protocol.grpc, accept("POST", null, grpc.lookup(), &options).accepted.speaks.protocol);
 }

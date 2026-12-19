@@ -31,6 +31,11 @@ code and its public API do not change.
 
 ### Changed
 
+- **A `connect-timeout-ms` of 0 fails the call with `deadline_exceeded`.** The server ran such
+  a call with no deadline before. connectrpc's conformance suite v1.0.8 checks it.
+- **A Connect request in JSON whose charset is not UTF-8 gets 415.** A `content-type` such as
+  `application/json; charset=iso-8859-1` passed before. A client fails such a response with
+  `internal`, where it read the message before. The suite checks both.
 - **A server refuses a server name longer than 253 bytes.** chapulin v0.14.0 ends such a handshake
   with an `unrecognized_name` alert. A DNS host name is at most 253 bytes long.
 - **A client with trust anchors offers no raw public key.** So it no longer connects to a server

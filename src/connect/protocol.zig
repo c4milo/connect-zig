@@ -82,6 +82,50 @@ fn suffixed(subtype: []const u8, prefix: []const u8) ?Codec {
     return Codec.from_name(subtype[prefix.len..]);
 }
 
+/// Whether each `charset` parameter of the Content-Type `value` names UTF-8, which a value with
+/// no such parameter does too. RFC 9110 §8.3.1: a parameter's name compares without case, and
+/// its value is a token or a quoted string. §8.3.2: a charset's name compares without case. A
+/// quoted value with a backslash in it names no charset this reads.
+pub fn charsets_are_utf8(value: []const u8) bool {
+    var rest = value[std.mem.indexOfScalar(u8, value, ';') orelse return true ..];
+    // Bounded: each pass takes one parameter, with the ";" before it.
+    for (0..value.len) |_| {
+        if (rest.len == 0) return true;
+        const parameter = take_parameter(&rest);
+        const equals = std.mem.indexOfScalar(u8, parameter, '=') orelse continue;
+        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, parameter[0..equals], " \t"), "charset")) continue;
+        const named = std.mem.trim(u8, parameter[equals + 1 ..], " \t");
+        const quoted = named.len > 1 and named[0] == '"' and named[named.len - 1] == '"';
+        if (!std.ascii.eqlIgnoreCase(if (quoted) named[1 .. named.len - 1] else named, "utf-8")) return false;
+    }
+    return true;
+}
+
+/// Takes the parameter that follows the ";" at the start of `rest`: the octets before the next
+/// ";" that is outside a quoted string (RFC 9110 §5.6.4).
+fn take_parameter(rest: *[]const u8) []const u8 {
+    const text = rest.*;
+    assert(text[0] == ';');
+    var quoted = false;
+    var escaped = false;
+    var end = text.len;
+    for (text[1..], 1..) |octet, index| {
+        if (escaped) {
+            escaped = false;
+        } else if (quoted and octet == '\\') {
+            // RFC 9110 §5.6.4: a backslash in a quoted string quotes the octet after it.
+            escaped = true;
+        } else if (octet == '"') {
+            quoted = !quoted;
+        } else if (octet == ';' and !quoted) {
+            end = index;
+            break;
+        }
+    }
+    rest.* = text[end..];
+    return text[1..end];
+}
+
 /// The Content-Type a protocol writes for a codec. A switch, not a table: the scan of a table of
 /// nine entries cost a small routed gRPC call 34 instructions more (design §8 step 49).
 pub fn content_type(speaks: Speaks) []const u8 {
@@ -143,4 +187,41 @@ test "http writes JSON's content type, which reads as Connect's unary JSON" {
     // No Content-Type names HTTP transcoding: the route of a rule knows that its request is
     // transcoded.
     try testing.expectEqual(Protocol.connect, (try of_content_type(content_type(http))).protocol);
+}
+
+test "RFC 9110 §8.3.1: each charset parameter is read by its name in any case, as a token or a quoted string" {
+    const utf8 = [_][]const u8{
+        "application/json",
+        "application/json;",
+        "application/json; charset=utf-8",
+        "application/json;CHARSET=UTF-8",
+        "application/json; charset=\"utf-8\"",
+        "application/json; charset = utf-8 ; foo=bar",
+        "application/json; foo=bar; charset=utf-8",
+        "application/json; foo; charset=utf-8",
+        // A ";" and a quote inside a quoted string end no parameter.
+        "application/json; foo=\"a; charset=latin1\"",
+        "application/json; foo=\"a\\\"; charset=latin1\"; charset=utf-8",
+        // The name is the whole name.
+        "application/json; xcharset=latin1",
+    };
+    for (utf8) |value| try testing.expect(charsets_are_utf8(value));
+    const others = [_][]const u8{
+        "application/json; charset=iso-8859-1",
+        "application/json; foo=bar; charset=iso-8859-1",
+        "application/json; charset=utf-8; charset=latin1",
+        "application/json; charset=",
+        "application/json; charset=utf-80",
+        "application/json; charset=\"utf-8",
+        "application/json; charset=\"",
+        "application/json; foo=\"a\"; charset=latin1",
+        "application/json; CHARSET=latin1",
+        "application/json; foo; charset=latin1",
+        // A quote at one end alone opens no quoted string.
+        "application/json; charset=\"utf-8x",
+        "application/json; charset=xutf-8\"",
+        // A backslash outside a quoted string quotes nothing.
+        "application/json; foo=a\\; charset=latin1",
+    };
+    for (others) |value| try testing.expect(!charsets_are_utf8(value));
 }

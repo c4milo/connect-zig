@@ -99,6 +99,9 @@ const connect_stream: protocol.Speaks = .{ .protocol = .connect, .codec = .proto
 const connect_unary: protocol.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
 const grpc_web: protocol.Speaks = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
 const grpc: protocol.Speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
+const connect_unary_json: protocol.Speaks = .{ .protocol = .connect, .codec = .json, .enveloped = false };
+const connect_stream_json: protocol.Speaks = .{ .protocol = .connect, .codec = .json, .enveloped = true };
+const web_json: protocol.Speaks = .{ .protocol = .grpc_web, .codec = .json, .enveloped = true };
 const ok = constants.protocol.status.ok;
 
 test "a compressed end-stream message and a compressed trailers frame are read inflated" {
@@ -172,6 +175,24 @@ test "a 200 response of another media type fails unknown, and of another codec i
     try testing.expectEqual(Code.internal, read(connect_unary, ok, &json, "", &room).failure.?.code);
     const right: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/proto; charset=utf-8" }} };
     try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &right, "", &room).failure);
+}
+
+test "Connect protocol, \"Unary-Request\": a JSON response whose charset is not utf-8 fails internal, and another codec ignores it" {
+    var room: Room = .{};
+    const latin: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json; foo=bar; charset=iso-8859-1" }} };
+    const failure = read(connect_unary_json, ok, &latin, "{}", &room).failure.?;
+    try testing.expectEqual(Code.internal, failure.code);
+    try testing.expectEqualStrings("unexpected charset", failure.message);
+    const utf8: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json; charset=\"UTF-8\"; foo=bar" }} };
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary_json, ok, &utf8, "{}", &room).failure);
+    // A stream's content type follows the same rule.
+    const stream: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/connect+json; charset=iso-8859-1" }} };
+    try testing.expectEqual(Code.internal, read(connect_stream_json, ok, &stream, "", &room).failure.?.code);
+    // The binary codec ignores the parameter, and so does gRPC-Web in JSON.
+    const binary: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/proto; charset=iso-8859-1" }} };
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &binary, "", &room).failure);
+    const web: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web+json; charset=iso-8859-1" }, .{ .name = "grpc-status", .value = "0" } } };
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(web_json, ok, &web, "", &room).failure);
 }
 
 /// A gRPC response whose head names `head_status`, with `body` and the trailers `tail`.
