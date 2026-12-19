@@ -10,13 +10,14 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to colibri at commit `060ae51b`, after
+connect-zig moves to colibri at commit `d6356367`, after
 [colibri v0.28.3](https://github.com/c4milo/colibri/releases/tag/v0.28.3). No colibri release
-holds that commit yet. It adds the WebSocket upgrade over HTTP/1.1, the `websocket` module, and
-one timer for each request. It pins stdx at commit `7afb4cd0`, which numbers stdx 0.12.0, and
-through it [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A
-program links one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
-pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
+holds that commit yet. It adds the WebSocket upgrade over HTTP/1.1 for a server and for a
+client, the `websocket` module, and one timer for each request. It pins stdx at commit
+`7afb4cd0`, which numbers stdx 0.12.0, and through it
+[chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links
+one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri at
+`d63563673efe999d57d93defd4a937ad5040119b` and stdx at
 `7afb4cd0e6554fe61a5882c7056d222935b922b8`.
 
 ### Added
@@ -39,10 +40,26 @@ pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
     seconds; and the wait for a client's Close frame, 5 seconds.
   - A connection opens over h11 and carries one call. The router's response memory holds the
     header lines of the 101 and 4,096 bytes at least.
-  - Not yet: a handler with `next` over WebSocket, an idle timeout, routes that the plugin
-    generates, and a client that calls over WebSocket.
-  - [examples/streaming](examples/streaming) serves Chat and Sum that way, and calls Chat as a
-    browser does.
+  - Not yet: a handler with `next` over WebSocket, an idle timeout, and routes that the plugin
+    generates.
+  - [examples/streaming](examples/streaming) serves Chat and Sum that way.
+- **A client calls a client stream or a bidirectional stream over WebSocket.**
+  `connect_colibri.ClientWebSocketCall(method, options)` is the call, on a pool whose protocols
+  are h11 alone. So a program whose network carries HTTP/1.1 alone gets a full-duplex stream.
+  You drive it as a streamed `ClientCall`: pass colibri's `headers`, `body` and `body_taken`
+  events on, write each message with its `Sender` from the `headers` event on, and read each
+  answer with `reader.next`. [docs/guide.md](docs/guide.md#calling-over-websocket) shows a call.
+  - `init` takes a `connect_colibri.ClientWebSocketRandom`, your cryptographically secure
+    random source, for the handshake's nonce and each frame's masking key. It takes the call's
+    memory as a `connect_colibri.ClientWebSocketBuffers`.
+  - `cancel` ends a call that runs, with the error you name: `canceled`, or `deadline_exceeded`
+    for a deadline that your own timer keeps, since the call reads no clock.
+  - `connect.client.Response` has a new field, `end_failure`: what a body that ends with no end
+    of its stream fails with. A transport that knows why the body ended sets it.
+  - Not yet: permessage-deflate, a Ping of the client's, and an idle timeout. The response
+    buffer holds each message that you have not read, and a message past it fails the call
+    with `resource_exhausted`.
+  - [examples/streaming](examples/streaming) calls Chat that way.
 
 ### Changed
 
@@ -52,7 +69,8 @@ pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
   `application/json; charset=iso-8859-1` passed before. A client fails such a response with
   `internal`, where it read the message before. The suite checks both.
 - **CI runs connectrpc's conformance suite v1.0.8**, where it ran v1.0.7. Its new suites hold
-  the WebSocket cases. The server passes its 3989 cases, and the client its 11065.
+  the WebSocket cases. The server passes its 3989 cases, and the client its 11329, with the 132
+  WebSocket cases among them.
 - **colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server` sees no
   change. A program that drives colibri's engine itself, and switches over each event that the
   router did not take, names `.timer` beside `.writable`. The router takes each timer event.

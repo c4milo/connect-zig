@@ -31,22 +31,27 @@ const past_deadline: connect.RpcError = .{ .code = .deadline_exceeded, .message 
 const given_up: connect.RpcError = .{ .code = .unknown, .message = "the client gave up waiting for the call" };
 
 /// What stops a call before it starts.
-pub const StartError = connect.client.RequestError || client.RequestError || error{WrongMessageCount};
+pub const StartError = connect.client.RequestError || connect.websocket.metadata.EncodeError || client.RequestError || error{WrongMessageCount};
+
+/// What carries a call: an HTTP exchange, or one WebSocket connection (decision 61).
+pub const Carrier = enum { http, websocket };
 
 /// No wait ends early.
 const forever = std.math.maxInt(u64);
 
-/// The call of `method` a case runs.
-pub fn Invocation(comptime method: connect.Method) type {
+/// The call of `method` a case runs, over `carrier`.
+pub fn Invocation(comptime method: connect.Method, comptime carrier: Carrier) type {
+    const call_options: rpc.ClientCallOptions = .{ .pool = client_transport.Pool };
     return struct {
         const Self = @This();
         pub const rpc_method = method;
+        pub const websocket = carrier == .websocket;
         pub const streamed = method.stream_type == .client_stream or method.stream_type == .bidi_stream;
         /// docs/testing_clients.md, "Interacting with the test runner": a unary or client-stream
         /// call that fails has no payload, so its response is read once it ended.
         pub const single_response = method.stream_type == .unary or method.stream_type == .client_stream;
 
-        call: rpc.ClientCall(method, .{ .pool = client_transport.Pool }),
+        call: if (websocket) rpc.ClientWebSocketCall(method, call_options) else rpc.ClientCall(method, call_options),
         transport: *Transport,
         /// The memory of the call's request and response, and of the reading of it.
         buffers: *Buffers,
@@ -81,7 +86,7 @@ pub fn Invocation(comptime method: connect.Method) type {
                 .deadline_ns = if (plan.timeout_ns) |timeout_ns| now + timeout_ns else null,
                 .give_up_ns = now + (plan.timeout_ns orelse 0) + constants.client_call_ns_max,
             };
-            if (streamed) try run_stream(self) else try run_whole(self);
+            if (websocket) try run_websocket(self) else if (streamed) try run_stream(self) else try run_whole(self);
             reading.record_metadata(self);
         }
 
@@ -120,19 +125,38 @@ pub fn ended(self: anytype) bool {
 }
 
 /// Cancels the exchange, and the call ends with `failure`. The pool reports nothing more of it.
+/// A call over WebSocket sends its Close frame first, which `wait_closed` waits for (Connect
+/// protocol, "Connection Closure": a client that cancels, or whose deadline expires, closes
+/// with 1000).
 pub fn stop(self: anytype, failure: connect.RpcError) void {
+    const Self = @TypeOf(self.*);
     assert(!ended(self));
-    self.transport.pool_of().cancel(self.call.id, self.transport.now_ns());
+    if (Self.websocket) self.call.cancel(failure) else self.transport.pool_of().cancel(self.call.id, self.transport.now_ns());
     self.stopped = true;
     self.result.failure = failure;
 }
 
+/// Turns the transport until colibri closed the connection of a stopped call over WebSocket,
+/// whose Close frame ends its request body. Past the close wait, the client cancels the
+/// exchange.
+fn wait_closed(self: anytype) void {
+    assert(self.stopped);
+    const until_ns = self.transport.now_ns() + constants.client_close_wait_ns;
+    for (0..constants.client_turns_max) |_| {
+        if (self.finished) return;
+        if (self.transport.now_ns() >= until_ns) break;
+        self.transport.turn(until_ns);
+    }
+    self.transport.pool_of().cancel(self.call.id, self.transport.now_ns());
+}
+
 /// What a wait waits for.
-const Until = enum { end, piece_taken, payloads };
+const Until = enum { end, headers, piece_taken, payloads };
 
 fn done(self: anytype, until: Until) bool {
     return switch (until) {
         .end => false,
+        .headers => self.headers_seen,
         .piece_taken => !self.call.outgoing.holding,
         // The answer waited for arrived, or none more will.
         .payloads => self.result.payloads >= self.payloads_wanted or (self.headers_seen and self.call.reader.done),
@@ -210,6 +234,29 @@ fn run_stream(self: anytype) StartError!void {
     if (!self.stopped) read_end(self, self.transport.now_ns());
 }
 
+/// The steps of a client or bidirectional stream over one WebSocket connection (decision 61):
+/// the steps of `run_stream`, once the handshake's response arrived.
+fn run_websocket(self: anytype) StartError!void {
+    const random: rpc.ClientWebSocketRandom = .{ .context = self.transport, .fill_fn = fill_random };
+    try self.call.init(&self.plan.client, {}, &self.plan.options, random, &self.buffers.websocket_call());
+    try self.call.start(self.transport.pool_of());
+    listen(self);
+    // Colibri decision 191: the tunnel takes no message before the handshake's response.
+    wait(self, forever, .headers);
+    send_all(self);
+    if (!ended(self)) close_or_cancel(self);
+    wait(self, forever, .end);
+    if (self.stopped) return wait_closed(self);
+    read_end(self, self.transport.now_ns());
+}
+
+/// The source of a WebSocket call's nonce and masking keys: the transport's generator, which
+/// the system seeded (RFC 6455 §10.3).
+fn fill_random(context: *anyopaque, octets: []u8) void {
+    const transport: *Transport = @ptrCast(@alignCast(context));
+    transport.csprng.random().bytes(octets);
+}
+
 /// Cancels in place of closing the send side, or closes it, as the plan says.
 fn close_or_cancel(self: anytype) void {
     if (self.plan.cancel == .before_close_send) return stop(self, canceled);
@@ -271,6 +318,7 @@ test "a call the server canceled past the client's deadline is deadline_exceeded
 const Finished = struct {
     pub const rpc_method = @import("connectrpc_conformance_v1_service").ConformanceService.unary;
     pub const single_response = true;
+    pub const websocket = false;
 
     call: struct {
         response: connect.client.Response,

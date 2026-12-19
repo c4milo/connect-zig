@@ -8,6 +8,7 @@
 //! - Sum is a client stream, whose type handler adds each number as it arrives and answers once
 //!   the client ends.
 //! - Countdown is a server stream, which also fails when asked to count from too far.
+//! - Chat once more over one WebSocket connection, in `websocket.zig`: full-duplex over h11.
 //!
 //! Both sides run in one process over the in-memory links of the harness. Anything other than
 //! the expected answers exits with an error, which is how `zig build test` and CI know the
@@ -63,8 +64,8 @@ const State = struct {
     countdown: CountdownCall,
     countdown_far: CountdownCall,
     streamed: duplex.Streamed,
-    /// The client of the WebSocket round, which writes its frames by hand.
-    websocket_client: websocket.Client,
+    /// The Chat call of the WebSocket round.
+    websocket_chat: websocket.Chat,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -82,9 +83,16 @@ pub fn main(init: std.process.Init) !void {
     try round(state, .{ .h11 = false, .h3 = false }, .h2);
     try round(state, .{ .h2 = false, .h3 = false }, .h11);
     try round(state, .{ .h11 = false, .h2 = false }, .h3);
-    // Chat once more, as a browser calls it: over a WebSocket connection, which h11 opens.
-    try websocket.round(&state.rounds, &state.websocket_client, state.app.cpu_features);
-    std.debug.print("streaming: Chat over WebSocket answered\n", .{});
+    // Chat once more, as a browser calls it: over one WebSocket connection, which h11 opens.
+    // The call's random octets come from a generator that the system seeds once.
+    var seed: [std.Random.DefaultCsprng.secret_seed_length]u8 = @splat(0);
+    init.io.random(&seed);
+    state.websocket_chat.csprng = .init(seed);
+    try state.rounds.begin(.{ .h2 = false, .h3 = false });
+    try state.websocket_chat.begin(&state.client, &state.rounds);
+    try state.rounds.finish(.h11);
+    try state.websocket_chat.check();
+    std.debug.print("streaming: Chat over WebSocket answered, full-duplex over h11\n", .{});
     std.debug.print("streaming: every stream answered as expected over h2, h11 and h3\n", .{});
 }
 

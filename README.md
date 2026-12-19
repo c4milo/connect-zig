@@ -68,7 +68,7 @@ Each protocol supports the same features:
 | gzip, zstd, and brotli both ways | ✅ | ✅ | ✅ |
 | Unary GET for `NO_SIDE_EFFECTS` | ✅ | n/a[^get] | n/a[^get] |
 | Full-duplex bidirectional streams, server and client, over h2 and h3[^duplex] | ✅ | ✅ | ✅ |
-| Client and bidirectional streams from a browser, over WebSocket, server[^websocket] | ✅ | n/a | n/a |
+| Client and bidirectional streams over WebSocket, server and client[^websocket] | ✅ | n/a | n/a |
 | Interceptors, server and client | ✅ | ✅ | ✅ |
 | Error details | ✅ | ✅ | ✅ |
 
@@ -76,8 +76,9 @@ Each protocol supports the same features:
     gRPC-Web keeps that request shape.
 [^duplex]: Over h11 a stream is half-duplex: the whole request goes before the response is read.
 [^websocket]: A browser's `fetch` sends no request stream, so the Connect protocol carries such a
-    call over one WebSocket connection. [docs/guide.md](docs/guide.md#from-a-browser-over-websocket)
-    shows the route.
+    call over one WebSocket connection, which opens over h11.
+    [docs/guide.md](docs/guide.md#from-a-browser-over-websocket) shows the route, and the
+    client's call.
 
 A method with a `google.api.http` rule also answers plain HTTP paths with JSON, through HTTP
 transcoding, from the same handler and behind the same interceptors.

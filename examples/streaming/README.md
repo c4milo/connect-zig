@@ -9,7 +9,8 @@ Every kind of stream, in `streaming.v1.StreamingService`:
   `next` (decision 33).
 
 `Chat` and `Sum` also answer a browser, whose `fetch` sends no request stream: each call runs over
-one WebSocket connection, with the same handler (decision 60).
+one WebSocket connection, with the same handler (decision 60). The example calls `Chat` that way
+with `rpc.ClientWebSocketCall`, which is full-duplex over h11 (decision 61).
 
 ![A terminal session: zig build run checks every stream type, then buf curl calls Countdown and Chat on zig build serve](walkthrough.gif)
 
@@ -22,7 +23,7 @@ one WebSocket connection, with the same handler (decision 60).
 | [src/app.zig](src/app.zig) | This example's `App` and route table, over HTTP and over WebSocket |
 | [src/main.zig](src/main.zig) | The check: each stream, a stream that fails, and a refused one, over h2, h11, and h3, and Chat over WebSocket |
 | [src/duplex.zig](src/duplex.zig) | The full-duplex rounds, where the client sends each message with its `Sender` |
-| [src/websocket.zig](src/websocket.zig) | Chat over a WebSocket connection, as a browser calls it: the handshake, and each message with its marker |
+| [src/websocket.zig](src/websocket.zig) | Chat over one WebSocket connection, with `rpc.ClientWebSocketCall`: each line waits for the answer to the one before |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket, to play with |
 
 ## Run it

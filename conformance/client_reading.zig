@@ -63,7 +63,9 @@ pub fn record_metadata(self: anytype) void {
     const Self = @TypeOf(self.*);
     const arrived = if (Self.streamed) self.headers_seen else self.call.response.result == .response;
     if (!arrived) return;
-    const headers = lines_of(&self.call.response.headers, &self.buffers.header_lines);
+    // Connect protocol, "Response Metadata": over WebSocket the response's headers are the
+    // entries of the server's M message.
+    const headers = if (Self.websocket) self.call.metadata else lines_of(&self.call.response.headers, &self.buffers.header_lines);
     self.result.add_metadata(.headers, headers) catch {};
     if (self.stopped) return;
     const http_trailers = lines_of(&self.call.response.trailers, &self.buffers.trailer_lines);

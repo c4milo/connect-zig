@@ -1450,6 +1450,69 @@ first. Cite an entry by number in code and commits ("decision 6").
       slowly makes the other calls of its loop send uncompressed. A route cannot see a clock,
       so a callback that takes long makes the deadline late by that time.
 
+61. **A client call over WebSocket: a call type of its own, driven as a streamed `ClientCall`
+    is.** colibri's pool asks the upgrade for a request that sets `websocket`, while its
+    protocols are h11 alone, and gives the octets after the 101 as the request's body and the
+    response's body (colibri's decision 191, design §8 step 124 there). Design §8 step 69
+    builds the client of decision 59's rules over it.
+    - `connect_colibri.ClientWebSocketCall(method, options)` is one call of a client-streaming
+      or a bidirectional method. A unary or a server-streaming method does not compile, since
+      the protocol keeps those on HTTP. The program drives it as it drives a streamed
+      `ClientCall`: `init`, `start`, then colibri's `headers`, `body` and `body_taken` events to
+      `on_headers`, `on_body` and `on_body_taken`, the `Sender` for each message, `reader.next`
+      for each answer, and `read` after the `finished` event. The interceptors of a
+      `ClientCall` run, `on_request` on the handshake's target and the headers of the `M`
+      message, and `on_response` once, at the server's `M` message.
+    - The handshake carries the version, the key and one subprotocol, and no application
+      header. The request's headers, with those the interceptors add, leave in the `M` message
+      at the 101. `send` and `close_send` before the `headers` event return `TunnelNotOpen`,
+      as colibri refuses a piece before the 101.
+    - `ClientWebSocketRandom` is the program's random source. The call takes the nonce of its
+      handshake and the masking key of each frame from it (RFC 6455 §4.1 and §5.3), since
+      `src/` reads no random source (non-negotiable 4). The program gives a cryptographically
+      secure one (RFC 6455 §10.3).
+    - `ClientWebSocketBuffers` names the call's memory. The request buffer holds the frames
+      that wait for the pool, and a message longer than it leaves as fragments. The response
+      buffer holds each `B` message and the `S` message as an envelope, so the reader of a
+      streamed `ClientCall` reads them, with the `S` message as Connect's end-stream message.
+      The call copies each piece of the tunnel and gives it back to the pool at once.
+    - One limit bounds the `M`, `B` and `S` messages that the call reads: the length of the
+      reader's message scratch. The marker does not count. A longer message fails the call
+      with `resource_exhausted`, and the client closes with 1009.
+    - A `B` message is decoded as it arrives, and once more when the program reads it. So a
+      message that does not decode closes with 3102 at once, as the protocol asks, and the
+      reader gives the messages before it first.
+    - The client closes with 1000 at the server's `S` message, and reads nothing after it. The
+      protocol lets a client send only a Close frame after `S`, and its conformance suite waits
+      for that frame. A message of the client's that waits is dropped.
+    - A Close frame of the client's ends the request body, and colibri then closes the
+      connection. The client does not wait for the server's Close frame (RFC 6455 §7.1.1 says
+      it SHOULD). The call's outcome is decided before each Close frame that it sends.
+    - A failure is the call's outcome, and `read` gives it after each message that arrived
+      whole. `connect.client.Response` gains the field `end_failure` for it: what a body that
+      ends with no end of its stream fails with.
+    - `cancel(failure)` ends a call that runs: the Close frame with 1000 leaves, and `failure`
+      is the outcome, `canceled` or `deadline_exceeded`. The call reads no clock, so the
+      program's timer keeps the deadline. The handshake's query still carries
+      `connect-timeout-ms` for the server.
+    - The call offers no permessage-deflate. A 101 that accepts an extension fails the call
+      with `internal` and a Close frame with 3102, whose reason names it.
+    - Not built: a Ping of the client's and an idle timeout, which need a clock; compression;
+      and a wait for room in the response buffer, so a program that does not read fills it,
+      and the call then fails with `resource_exhausted`.
+    - Beaten: a mode of `ClientCall`, which would add a tunnel's state and a branch for it to
+      each call over HTTP. Beaten: a random source inside the call, which non-negotiable 4
+      refuses. Beaten: the `M` message with the handshake, which colibri refuses before the
+      101. Beaten: a second reader for WebSocket messages, where the envelope reader holds
+      each rule of a response's messages already. Beaten: reading on after `S` until the
+      server's Close frame, which was built first and which the conformance suite's cases
+      failed.
+    - What it costs: each call holds 4,096 octets of the tunnel's input, beside its buffers.
+      Each octet of a message is copied twice, from the pool's piece to the input and from
+      there to the response buffer, and each `B` message is decoded twice. The pool of a
+      WebSocket call speaks h11 alone, so a program that also calls over h2 or h3 keeps a
+      second pool. A connection carries one call, and no pool keeps it for the next.
+
 ## Validation
 
 47. **protovalidate's rules are checked in a module of their own, `protovalidate`, from tables

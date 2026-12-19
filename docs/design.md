@@ -884,6 +884,33 @@ Each step names the check that proves it. A step is done when its check passes i
     decision 60's times. Check: the tests of each file, each named for its section of the
     protocol or of RFC 6455, their mutations against `zig build test-connect-colibri`, and the
     conformance runner in server mode.
+69. **Connect over WebSocket, the client on colibri** (decision 61). The client of step 67's
+    rules, in `connect_colibri`, over the upgrade of colibri's `client.ConnectionPool`
+    (colibri's decision 191, its design §8 step 124).
+    - `client_websocket.zig` holds the call: the handshake that `init` builds, the events of
+      the exchange that the program passes on, `cancel`, and `read` for the outcome.
+    - `client_websocket_send.zig` writes the client's half of the tunnel: the `M` message at
+      the 101, each `B` message, the `C` message, the Pong of each Ping, and the Close frame.
+      A message that the request buffer does not hold whole leaves as fragments.
+    - `client_websocket_receive.zig` reads the server's half: the handshake's response, the
+      frames, and each message by its marker and its order. It keeps each `B` message and the
+      `S` message as an envelope for the reader of a streamed `ClientCall`. It fails the call
+      and closes the connection with the code that the protocol names for each violation.
+    - `connect.client.Response` gains the field `end_failure`: what a body that ends with no
+      end of its stream fails with. The call sets it, so the reader gives each message that
+      arrived and then the tunnel's failure.
+    - The conformance client calls a client stream and a bidirectional stream over WebSocket,
+      and `conformance/client_config.yaml` declares it.
+    - The streaming example's `Chat` over WebSocket runs on the client, in place of frames
+      that the example wrote by hand.
+    New public names: `connect_colibri.ClientWebSocketCall`, which a program that calls a
+    client stream or a bidirectional stream over HTTP/1.1 alone needs;
+    `connect_colibri.ClientWebSocketBuffers`, the call's memory;
+    `connect_colibri.ClientWebSocketRandom`, the program's random source for the handshake's
+    nonce and each frame's masking key; and the field `connect.client.Response.end_failure`.
+    Check: the tests of the three files, each named for its section of the protocol or of RFC
+    6455, their mutations against `zig build test-connect-colibri`, the example's check, and
+    the conformance runner in client mode.
 
 ### Step records
 
@@ -3984,14 +4011,54 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/package_check.sh`,
     which fetches packages that the machine could not fetch.
 
+- **Step 69, Connect over WebSocket, the client on colibri** (decision 61). The checks ran on
+  Linux x86-64 with Zig 0.16.0, on 2026-12-19, at colibri commit `d6356367`, on a machine of 4
+  cores.
+  - `zig build test` passed with the lint, every module's tests, the examples and the check of
+    the generated code. `zig build test-connect-colibri` passed 245 tests, and
+    `zig build test-connect` 167.
+  - `zig build example-streaming` printed "streaming: Chat over WebSocket answered, full-duplex
+    over h11". Its client is `ClientWebSocketCall`, which reads the answer to each line before
+    it sends the next one.
+  - Runner v1.0.8 in client mode runs 11329 cases, and each one passed, in two full runs. 132
+    of them are the three WebSocket client suites, in cleartext and over TLS, which passed
+    alone too. Their first run failed each case whose reference server waits for the client's
+    Close frame after its `S` message: the client waited for the server's. So the client now
+    closes with 1000 at `S`, as decision 61 records.
+  - Runner v1.0.8 in server mode, with 16 calls at once, passed its 3989 cases at the new
+    colibri commit.
+  - `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed.
+  - Mutations, 99, each `CAUGHT`. 98 ran against `zig build test-connect-colibri`:
+    `client_websocket_receive.zig` 46, `client_websocket.zig` 27, and
+    `client_websocket_send.zig` 25. One ran against `zig build test-connect`, in
+    `client_response.zig`. Some fail a test through an assertion and not through an
+    expectation.
+  - What the first mutation run did not catch, 35 of 107, and what each one changed. Nine more
+    did not compile, and each was written again.
+    - Tests were missing, and `client_websocket_room_test.zig` holds most of them: envelopes
+      that leave less than a prefix's room, a read between two pieces of a message, a frame
+      whose header a piece cuts, a refusal's body past the buffer, and a piece longer than
+      the call's input. The others are a message while `C` waits, a target past its room, a
+      tunnel that ends before `M`, a cancel before a refusal, a lookup in another case, a Pong
+      with no later frame, a piece after `S`, and a message after the server's Close frame.
+    - Code that changed no behaviour went: a flag `decided` beside the reader's own end, a
+      phase `ended` beside `closing`, the drop of a message that waits where no frame follows
+      a Close frame, a second reset of a message's length, a check of the buffer's room before
+      the octet that needs it, and a reader of a refusal with no envelopes.
+    - A guard of a state that no call reaches became an assertion: a close of a tunnel that
+      closed, a message's end after a close, a reader that is done while the tunnel runs, and
+      a data frame that colibri's connection refuses after a Close frame.
+  - Not mutated: the bounds of the two loops over a piece's events and a callback's frames,
+    which no piece reaches.
+  - Not run: `tools/ci.sh`, `tools/perf_check.sh`, the interop checks, the fuzzer, and
+    `tools/package_check.sh`.
+
 ### Work not done yet
 
-- For Connect over WebSocket (decisions 59 and 60): the client of `connect_colibri`, the
-  WebSocket suites of the conformance runner in client mode, and the interop with connect-go
-  and connect-es. They wait for the upgrade call of colibri's `client` (colibri's decision
-  191). The streaming example's WebSocket client writes its frames by hand until then. Also
-  not built: the routes that the plugin generates, an idle timeout, and a handler with `next`
-  (decision 60).
+- For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go and
+  connect-es. Not built for a server: the routes that the plugin generates, an idle timeout,
+  and a handler with `next` (decision 60). Not built for a client: permessage-deflate, a Ping,
+  an idle timeout, and a wait for room in the response buffer (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

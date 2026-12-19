@@ -44,6 +44,8 @@ pub const Plan = struct {
     full_duplex: bool,
     /// The largest response message the client reads, or 0 for no limit of the case's own.
     receive_limit: u32,
+    /// The call runs over one WebSocket connection (decision 61).
+    websocket: bool,
     /// How the client judges the server over TLS, or null for cleartext.
     tls: ?tls.Client,
 };
@@ -72,7 +74,7 @@ pub const Memory = struct {
 /// Reads the plan of `request`. The plan points into `memory`.
 pub fn plan_of(request: *const Request, shared: *const connect.Client, memory: *Memory, crypto: stdx.crypto.Context) (Refusal || proto.Error)!Plan {
     // docs/testing_clients.md: raw_request is for the reference client alone.
-    if (request.raw_request != null) return error.RawRequestUnsupported;
+    if (request.raw_request != null or request.raw_websocket_request != null) return error.RawRequestUnsupported;
     // client_compat.proto: client_tls_creds asks for a client certificate, which the client
     // does not present (client_config.yaml).
     if (request.client_tls_creds != null) return error.ClientCertificatesUnsupported;
@@ -95,6 +97,7 @@ pub fn plan_of(request: *const Request, shared: *const connect.Client, memory: *
         .delay_ns = @as(u64, request.request_delay_ms) * constants.nanos_per_milli,
         .full_duplex = request.stream_type == .stream_type_full_duplex_bidi_stream,
         .receive_limit = request.message_receive_limit,
+        .websocket = request.use_websocket and protocol == .connect and over_websocket(request.stream_type),
         .tls = try tls_of(request.server_tls_cert, memory, crypto),
     };
 }
@@ -127,6 +130,15 @@ fn protocols_of(version: config.HTTPVersion) Refusal!client.Protocols {
         // RFC 9114 §3.1: h3 runs over QUIC alone, which always runs TLS.
         .http_version_3 => .{ .h11 = false, .h2 = false, .h3 = true, .prefer = .quic },
         else => error.UnsupportedHttpVersion,
+    };
+}
+
+/// client_compat.proto, `use_websocket`: the flag counts where the stream type is a client
+/// stream or a bidirectional stream (Connect protocol, "WebSocket Streaming RPCs").
+fn over_websocket(stream_type: config.StreamType) bool {
+    return switch (stream_type) {
+        .stream_type_client_stream, .stream_type_half_duplex_bidi_stream, .stream_type_full_duplex_bidi_stream => true,
+        else => false,
     };
 }
 
@@ -215,6 +227,14 @@ test "a case's versions, protocol, codec and coding map to the client's, and oth
     try testing.expectEqual(connect.Coding.zstd, try coding_of(.compression_zstd));
     try testing.expectEqual(connect.Coding.br, try coding_of(.compression_br));
     try testing.expectError(error.UnsupportedCompression, coding_of(.compression_snappy));
+}
+
+test "a call goes over WebSocket for a client stream or a bidirectional stream alone" {
+    try testing.expect(over_websocket(.stream_type_client_stream));
+    try testing.expect(over_websocket(.stream_type_half_duplex_bidi_stream));
+    try testing.expect(over_websocket(.stream_type_full_duplex_bidi_stream));
+    try testing.expect(!over_websocket(.stream_type_unary));
+    try testing.expect(!over_websocket(.stream_type_server_stream));
 }
 
 test "a cancel with no timing cancels right after the send side closes" {

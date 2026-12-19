@@ -26,9 +26,10 @@ pull request. The benchmarks run on each tag instead (decision 44), and
 - `tools/conformance_check.sh` runs the [connectrpc conformance
   suite](https://github.com/connectrpc/conformance) v1.0.8. The server passes all 3989 cases,
   over h11 and h2: 97 of them are the suites of Connect over WebSocket, which run over h11. The
-  client passes all 11065, over h11, h2, and h3, in cleartext and over TLS. It speaks no
-  WebSocket yet, so it runs none of those suites. No case is listed as known to fail or as
-  flaky. [Design §8 step 68](design.md) records the run that counted them. Each half's job
+  client passes all 11329, over h11, h2, and h3, in cleartext and over TLS: 132 of them are the
+  client suites of Connect over WebSocket, in cleartext and over TLS. No case is listed as
+  known to fail or as flaky. [Design §8 steps 68 and 69](design.md) record the runs that
+  counted them. Each half's job
   summary holds a table of its cases by HTTP version, protocol, TLS, and reference peer.
 - `tools/protobuf_conformance_check.sh` runs [Google's protobuf conformance
   suite](https://github.com/protocolbuffers/protobuf/tree/main/conformance) in binary and JSON,

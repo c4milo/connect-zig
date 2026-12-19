@@ -99,6 +99,9 @@ pub const client_wait_ns_max = 100 * nanos_per_milli;
 /// How long a call waits, past its timeout or with none, for the pool's events before it gives
 /// up: 30 s.
 pub const client_call_ns_max = 30 * 1_000_000_000;
+/// How long a call over WebSocket that the client stopped waits for its Close frame to leave and
+/// for colibri to close the connection, before the client cancels the exchange.
+pub const client_close_wait_ns = 2 * 1_000_000_000;
 /// Octets of an error detail's type URL: its prefix and a full name.
 pub const client_type_url_bytes = 256;
 /// Octets of the DER of the server certificate the client trusts: one RSA-2048 certificate.

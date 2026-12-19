@@ -228,13 +228,13 @@ fn has_uppercase(name: []const u8) bool {
     return false;
 }
 
-fn run_on_request(comptime interceptors: []const type, context: anytype, request: *connect.client.Request) !void {
+pub fn run_on_request(comptime interceptors: []const type, context: anytype, request: *connect.client.Request) !void {
     inline for (interceptors) |Interceptor| {
         if (comptime @hasDecl(Interceptor, "on_request")) try Interceptor.on_request(context, request);
     }
 }
 
-fn run_on_response(comptime interceptors: []const type, context: anytype, response: *connect.client.Response) void {
+pub fn run_on_response(comptime interceptors: []const type, context: anytype, response: *connect.client.Response) void {
     inline for (0..interceptors.len) |index| {
         const Interceptor = interceptors[interceptors.len - 1 - index];
         if (comptime @hasDecl(Interceptor, "on_response")) Interceptor.on_response(context, response);

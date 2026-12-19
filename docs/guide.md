@@ -565,8 +565,71 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
 > [!IMPORTANT]
 > A WebSocket connection opens over h11 alone, and carries one call. The router's
 > `response_buffer_bytes` holds the header lines of the 101 and 4,096 bytes at least. A handler
-> with `next` is not served over WebSocket yet, and connect-zig's client does not call over
-> WebSocket yet. [examples/streaming](../examples/streaming) calls Chat as a browser does.
+> with `next` is not served over WebSocket yet.
+
+### Calling over WebSocket
+
+A program whose network carries HTTP/1.1 alone calls a client stream or a bidirectional stream
+the same way, and gets a full-duplex stream over h11. `rpc.ClientWebSocketCall` is the call
+([decision 61](decisions.md)), on a pool whose protocols are h11 alone:
+
+```zig
+const Call = rpc.ClientWebSocketCall(streaming.StreamingService.chat, .{});
+```
+
+`init` takes the call's memory, and the program's random source: a cryptographically secure
+one, since the library reads no random source. The call takes the nonce of its handshake and
+the masking key of each frame from it.
+
+```zig
+const random: rpc.ClientWebSocketRandom = .{ .context = chat, .fill_fn = fill_random };
+try chat.call.init(shared, {}, &.{ .codec = .json }, random, &.{
+    .request = .{
+        .body = &chat.request_frames,
+        .scratch = .{ .message = &chat.request_message, .work = &chat.request_work, .tokens = &.{} },
+        .values = &chat.target,
+    },
+    .headers = &chat.response_headers,
+    .body = &chat.response_messages,
+    .piece = &chat.piece,
+    .metadata = &chat.metadata,
+    .metadata_entries = &chat.metadata_entries,
+});
+try chat.call.start(rounds.pool());
+```
+
+The program then passes each event of the exchange on, as for a streamed `ClientCall`. From
+the `headers` event on, the call's `Sender` writes each message, and `reader.next` reads each
+answer that arrived whole:
+
+```zig
+switch (event) {
+    // The server's 101 arrived, so the tunnel is open: the first line goes.
+    .headers => {
+        chat.call.on_headers(chat.reading.storage());
+        try chat.send_next();
+    },
+    .body_taken => try chat.call.on_body_taken(),
+    .body => |piece| {
+        chat.call.on_body(piece.len);
+        try chat.read_answers();
+    },
+    .finished => chat.ended = true,
+    else => return error.CallWrong,
+}
+```
+
+After the `finished` event, `read` gives each message that is left, and then the call's
+outcome. The response's headers are in the call's `metadata` once the server's first message
+arrived, and its trailers are in the response's `metadata`.
+
+> [!IMPORTANT]
+> `send` before the `headers` event returns `TunnelNotOpen`. `cancel` ends a call that runs,
+> with the error that the program names: `canceled`, or `deadline_exceeded` for a deadline that
+> the program's own timer keeps, since the call reads no clock. The call offers no compression
+> and sends no Ping. Its response buffer holds each message that the program has not read, and
+> a message past it fails the call with `resource_exhausted`.
+> [examples/streaming](../examples/streaming) calls Chat this way.
 
 ## Protobuf editions
 

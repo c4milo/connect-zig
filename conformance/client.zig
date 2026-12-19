@@ -18,7 +18,8 @@ const constants = @import("constants.zig");
 const Transport = @import("client_transport.zig").Transport;
 const Buffers = @import("client_buffers.zig").Buffers;
 const plan_module = @import("client_plan.zig");
-const Invocation = @import("client_invoke.zig").Invocation;
+const client_invoke = @import("client_invoke.zig");
+const Invocation = client_invoke.Invocation;
 const result_module = @import("client_result.zig");
 
 /// The types an Any in a JSON message may name (decision 21).
@@ -29,21 +30,28 @@ const Request = client_compat.ClientCompatRequest;
 
 /// One method's call, and the request messages a case gives it. colibri reads and writes the
 /// call until it finished, so it lives in `State`.
-fn Slot(comptime method: connect.Method) type {
+fn Slot(comptime method: connect.Method, comptime carrier: client_invoke.Carrier) type {
     return struct {
-        invocation: Invocation(method),
+        invocation: Invocation(method, carrier),
         messages: [constants.client_requests_max]method.Request,
     };
 }
 
 /// A slot for each method of ConformanceService, named as `Service` names the method.
 const Slots = struct {
-    unary: Slot(Service.unary),
-    idempotent_unary: Slot(Service.idempotent_unary),
-    unimplemented: Slot(Service.unimplemented),
-    server_stream: Slot(Service.server_stream),
-    client_stream: Slot(Service.client_stream),
-    bidi_stream: Slot(Service.bidi_stream),
+    unary: Slot(Service.unary, .http),
+    idempotent_unary: Slot(Service.idempotent_unary, .http),
+    unimplemented: Slot(Service.unimplemented, .http),
+    server_stream: Slot(Service.server_stream, .http),
+    client_stream: Slot(Service.client_stream, .http),
+    bidi_stream: Slot(Service.bidi_stream, .http),
+};
+
+/// A slot for each method that a case runs over WebSocket: Connect carries a client stream and
+/// a bidirectional stream there (Connect protocol, "WebSocket Streaming RPCs").
+const WebSocketSlots = struct {
+    client_stream: Slot(Service.client_stream, .websocket),
+    bidi_stream: Slot(Service.bidi_stream, .websocket),
 };
 
 /// All the program holds, which `main` allocates once before the first case (decision 42).
@@ -53,6 +61,7 @@ const State = struct {
     plan_memory: plan_module.Memory,
     result_lists: result_module.Lists,
     slots: Slots,
+    websocket_slots: WebSocketSlots,
     gzip_decoder: connect.GzipDecoder,
     gzip_encoder: connect.GzipEncoder,
     zstd_decoder: connect.ZstdDecoder,
@@ -129,12 +138,17 @@ fn dispatch(state: *State, request: *const Request, result: *result_module.Resul
     defer state.transport.end();
     inline for (@typeInfo(Slots).@"struct".fields) |field| {
         const method = @field(Service, field.name);
-        if (std.mem.eql(u8, name, method.name)) return invoke(method, state, &@field(state.slots, field.name), request, &plan, result);
+        if (std.mem.eql(u8, name, method.name)) {
+            if (comptime @hasField(WebSocketSlots, field.name)) {
+                if (plan.websocket) return invoke(method, state, &@field(state.websocket_slots, field.name), request, &plan, result);
+            }
+            return invoke(method, state, &@field(state.slots, field.name), request, &plan, result);
+        }
     }
     return error.UnknownMethod;
 }
 
-fn invoke(comptime method: connect.Method, state: *State, slot: *Slot(method), request: *const Request, plan: *const plan_module.Plan, result: *result_module.Result) !void {
+fn invoke(comptime method: connect.Method, state: *State, slot: anytype, request: *const Request, plan: *const plan_module.Plan, result: *result_module.Result) !void {
     const messages = try plan_module.messages_of(method.Request, request, &slot.messages);
     try slot.invocation.run(&state.transport, &state.buffers, plan, messages, result);
 }

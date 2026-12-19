@@ -16,6 +16,8 @@ pub const Buffers = struct {
     response_trailers: [constants.client_field_bytes]u8,
     response_body: [constants.client_body_bytes]u8,
     response_piece: [constants.client_piece_bytes]u8,
+    /// The names and the values of a WebSocket call's response headers.
+    response_metadata: [constants.client_field_bytes]u8,
     read_message: [constants.client_message_bytes]u8,
     read_work: [constants.client_message_bytes]u8,
     read_tokens: [constants.client_token_bytes]u8,
@@ -38,6 +40,23 @@ pub const Buffers = struct {
             .trailers = &self.response_trailers,
             .body = &self.response_body,
             .piece = if (streamed) &self.response_piece else &.{},
+        };
+    }
+
+    /// The buffers of a call over WebSocket (decision 61). The response's headers are the
+    /// entries of the server's M message, which `header_lines` holds.
+    pub fn websocket_call(self: *Self) rpc.ClientWebSocketBuffers {
+        return .{
+            .request = .{
+                .body = &self.request_body,
+                .scratch = .{ .message = &self.request_message, .work = &self.request_work, .tokens = &.{} },
+                .values = &self.request_values,
+            },
+            .headers = &self.response_headers,
+            .body = &self.response_body,
+            .piece = &self.response_piece,
+            .metadata = &self.response_metadata,
+            .metadata_entries = &self.header_lines,
         };
     }
 
