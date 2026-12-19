@@ -4,6 +4,11 @@
 const proto = @import("connect_zig").protobuf;
 const connectrpc_conformance_v1_config = @import("connectrpc_conformance_v1_config");
 
+// Each repeated field's type, declared once. Zig counts every function call in a struct's
+// field types against one branch quota, so a message with more than about 1,000 repeated
+// fields would not compile if each field called `proto.Repeated` itself.
+const RepeatedString = proto.Repeated([]const u8, .string);
+
 pub const ServerCompatRequest = struct {
     protocol: connectrpc_conformance_v1_config.Protocol = @enumFromInt(0),
     http_version: connectrpc_conformance_v1_config.HTTPVersion = @enumFromInt(0),
@@ -11,6 +16,8 @@ pub const ServerCompatRequest = struct {
     client_tls_cert: []const u8 = "",
     message_receive_limit: u32 = 0,
     server_creds: ?connectrpc_conformance_v1_config.TLSCreds = null,
+    use_websocket: bool = false,
+    websocket_allowed_headers: RepeatedString = .{},
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -20,6 +27,8 @@ pub const ServerCompatRequest = struct {
         client_tls_cert = 5,
         message_receive_limit = 6,
         server_creds = 7,
+        use_websocket = 9,
+        websocket_allowed_headers = 8,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -31,6 +40,8 @@ pub const ServerCompatRequest = struct {
             .{ .name = "client_tls_cert", .number = @intFromEnum(@This().FieldNumber.client_tls_cert), .kind = .bytes, .json_name = "clientTlsCert", .proto_name = "client_tls_cert" },
             .{ .name = "message_receive_limit", .number = @intFromEnum(@This().FieldNumber.message_receive_limit), .kind = .uint32, .json_name = "messageReceiveLimit", .proto_name = "message_receive_limit" },
             .{ .name = "server_creds", .number = @intFromEnum(@This().FieldNumber.server_creds), .kind = .message, .json_name = "serverCreds", .proto_name = "server_creds" },
+            .{ .name = "websocket_allowed_headers", .number = @intFromEnum(@This().FieldNumber.websocket_allowed_headers), .kind = .string, .json_name = "websocketAllowedHeaders", .proto_name = "websocket_allowed_headers" },
+            .{ .name = "use_websocket", .number = @intFromEnum(@This().FieldNumber.use_websocket), .kind = .bool, .json_name = "useWebsocket", .proto_name = "use_websocket" },
         },
     };
 };

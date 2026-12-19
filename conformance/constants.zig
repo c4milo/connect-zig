@@ -1,7 +1,7 @@
 //! The conformance server's named sizes (design §8 step 7), the client's, and the protobuf
 //! testee's (decision 38).
 
-/// The runner's message receive limit is 200 KiB (connectconformance v1.0.7,
+/// The runner's message receive limit is 200 KiB (connectconformance v1.0.8,
 /// `serverReceiveLimit`). A message holds at most this many octets, so the limit always fits.
 pub const message_bytes = 512 * 1024;
 /// The longest JSON token of a request. The JSON cases carry short strings.
@@ -26,6 +26,9 @@ pub const response_bytes = 640 * 1024;
 /// Octets of each call's request body memory: a whole unary body at the runner's limit, or the
 /// part of an envelope a stream has not read yet, up to `message_bytes`.
 pub const body_bytes = message_bytes + 1024;
+/// The keys of the allow list of a client's M message that the runner names, at most
+/// (ServerCompatRequest, `websocket_allowed_headers`). The suite names fewer than 16.
+pub const websocket_allowed_max = 64;
 /// The TCP connections the server holds at once. The runner's grpc-go client opens a connection
 /// for each of its test cases, about 180 in a run, and leaves it open once the case ends.
 pub const sockets_max = 512;
@@ -50,7 +53,7 @@ pub const nanos_per_milli = 1_000_000;
 
 // The conformance client's named sizes (design §8 step 7, the client half).
 
-/// The runner's client receive limit is 1 MiB (connectconformance v1.0.7,
+/// The runner's client receive limit is 1 MiB (connectconformance v1.0.8,
 /// `clientReceiveLimit`), and a request at the limit grows by its echo. A message the client
 /// writes or reads holds at most this many octets.
 pub const client_message_bytes = 2 * 1024 * 1024;

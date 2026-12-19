@@ -21,6 +21,7 @@ const streaming = @import("streaming");
 const service = @import("streaming_service");
 const constants = @import("constants.zig");
 const duplex = @import("duplex.zig");
+const websocket = @import("websocket.zig");
 const app_file = @import("app.zig");
 const App = app_file.App;
 const Router = app_file.Router;
@@ -62,6 +63,8 @@ const State = struct {
     countdown: CountdownCall,
     countdown_far: CountdownCall,
     streamed: duplex.Streamed,
+    /// The client of the WebSocket round, which writes its frames by hand.
+    websocket_client: websocket.Client,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -79,6 +82,9 @@ pub fn main(init: std.process.Init) !void {
     try round(state, .{ .h11 = false, .h3 = false }, .h2);
     try round(state, .{ .h2 = false, .h3 = false }, .h11);
     try round(state, .{ .h11 = false, .h2 = false }, .h3);
+    // Chat once more, as a browser calls it: over a WebSocket connection, which h11 opens.
+    try websocket.round(&state.rounds, &state.websocket_client, state.app.cpu_features);
+    std.debug.print("streaming: Chat over WebSocket answered\n", .{});
     std.debug.print("streaming: every stream answered as expected over h2, h11 and h3\n", .{});
 }
 

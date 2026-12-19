@@ -46,6 +46,10 @@ pub const Options = struct {
     reply_bytes: ?usize = null,
     /// The interceptors around the handler, outermost first (`dispatch.zig`).
     interceptors: []const type = &.{},
+    /// The octets of a function handler's whole request over WebSocket: each message, and 5
+    /// octets more for each (decision 60). Null takes one message of `message_bytes`. A type
+    /// handler takes each message as it arrives, and needs none.
+    request_bytes: ?usize = null,
 };
 
 /// What a route keeps in its request's entry of the router pool. The request and the reply each
@@ -395,9 +399,9 @@ pub fn post(comptime App: type, comptime method: connect.Method, comptime handle
 
 /// The router entry that serves `method` as a GET, for a method with no side effects (Connect
 /// protocol, "Unary-Get-Request").
-pub fn get(comptime App: type, comptime method: connect.Method, comptime handler: anytype, comptime options: Options) @TypeOf(.{ .get, method.path(), Route(App, method, handler, options) }) {
+pub fn get(comptime App: type, comptime method: connect.Method, comptime handler: anytype, comptime options: Options) @TypeOf(.{ .get, method.path(), @import("websocket_route.zig").HttpOnly(App, Route(App, method, handler, options)) }) {
     comptime assert(method.stream_type == .unary and method.idempotency == .no_side_effects);
-    return .{ .get, comptime method.path(), Route(App, method, handler, options) };
+    return .{ .get, comptime method.path(), @import("websocket_route.zig").HttpOnly(App, Route(App, method, handler, options)) };
 }
 
 const testing = std.testing;

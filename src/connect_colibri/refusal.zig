@@ -24,7 +24,8 @@ fn served_as_get(comptime method: connect.Method) bool {
 /// The entries that answer 405 on `method`'s path for GET when the path does not serve it, and
 /// for PUT, DELETE, OPTIONS, TRACE and PATCH: RFC 9110 §9.1's methods but CONNECT, which has no
 /// path (§9.3.6), HEAD, which follows GET, and POST; and PATCH (RFC 5789). A table joins them to
-/// its routes once, with `++`, for any one of its methods.
+/// its routes once, with `++`, for any one of its methods whose GET no other route of the table
+/// serves: a method with a WebSocket route answers its GET there (decision 60).
 pub fn Refusals(comptime App: type, comptime method: connect.Method) type {
     const path = comptime method.path();
     const Refuse = RefuseWith(App, if (served_as_get(method)) allow_get_post else allow_post);

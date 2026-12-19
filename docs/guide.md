@@ -521,6 +521,53 @@ curl https://localhost:8443/v1/shelves/1/books/dune
 > it ([decision 12](decisions.md)). A long stream takes a type handler with `next`, which gives one message at a
 > time ([decision 33](decisions.md)). Over h11 both sides of a stream are half-duplex.
 
+### From a browser, over WebSocket
+
+A browser's `fetch` sends no request stream. So Connect carries a client-streaming or a
+bidirectional call from a browser over one WebSocket connection, which the GET of the method's
+path opens ([the protocol's "WebSocket Streaming RPCs"](https://connectrpc.com/docs/protocol/)).
+connect-es v2.4.0 calls a service that way. `rpc.websocket` is the route, and it takes the
+handler of the method's POST route ([decision 60](decisions.md)):
+
+```zig
+pub const websocket_routes = .{
+    rpc.websocket(App, StreamingService.chat, Chat, counted),
+    rpc.websocket(App, StreamingService.sum, Sum, route_options),
+};
+```
+
+The table joins them to the other routes. `rpc.Refusals` then names a method whose GET no route
+serves:
+
+```zig
+pub const Router = server.Router(App, .{
+    .error_handler = on_error,
+    .routes = service.Service(App).routes ++ service.Service(App).websocket_routes ++ rpc.Refusals(App, streaming.StreamingService.countdown).routes,
+}, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
+```
+
+An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a default:
+
+- `origins` names each origin whose pages may call, beside the server's own. A handshake from
+  any other origin gets 403.
+- `allowed_metadata` names each header that a call may send. It is empty by default, as the
+  protocol requires: a browser cannot set the headers of a handshake, so a call's headers
+  arrive in its first message, and the server reads the keys it names alone.
+- `deflate` holds the storage of permessage-deflate, the one compression over WebSocket: a pool
+  of decoders, and one encoder for each loop. With null, the routes compress nothing.
+- `deadline_ns` is the longest a call runs, one hour by default. A call's deadline is the
+  shorter of it and of the client's.
+- `ping_interval_ns` is the interval of the Ping frames that keep an idle connection open, 30
+  seconds by default, or null for none.
+- `close_wait_ns` is how long a route waits for the client's Close frame after its own, 5
+  seconds by default.
+
+> [!IMPORTANT]
+> A WebSocket connection opens over h11 alone, and carries one call. The router's
+> `response_buffer_bytes` holds the header lines of the 101 and 4,096 bytes at least. A handler
+> with `next` is not served over WebSocket yet, and connect-zig's client does not call over
+> WebSocket yet. [examples/streaming](../examples/streaming) calls Chat as a browser does.
+
 ## Protobuf editions
 
 Editions 2023 and 2024 follow [protobuf.dev's editions

@@ -4,6 +4,8 @@
 const std = @import("std");
 const connect = @import("connect");
 const platform = @import("stdx").platform;
+const deflate = @import("colibri").websocket.deflate;
+const constants = @import("constants.zig");
 
 /// The codings a server uses, which the program keeps in a field `codings` of its context. A
 /// context with no such field reads and writes uncompressed messages alone.
@@ -15,6 +17,53 @@ pub const Codings = struct {
 pub fn codings_of(app: anytype) Codings {
     const App = @TypeOf(app.*);
     if (comptime @hasField(App, "codings")) return app.codings;
+    return .{};
+}
+
+/// What a server's WebSocket routes read of the program (decision 60), which the program keeps in
+/// a field `websocket` of its context. A context with no such field takes each default.
+pub const WebSocket = struct {
+    /// The keys a client's M message may hold, beside which each other key is a protocol error
+    /// (Connect protocol, "Request Metadata and Allow List"). Empty by default.
+    allowed_metadata: []const []const u8 = &.{},
+    /// The origins the deployment permits beside its own, as a browser writes them (Connect
+    /// protocol, "Origin Validation").
+    origins: []const []const u8 = &.{},
+    /// permessage-deflate (RFC 7692), or null to leave compression off (Connect protocol,
+    /// "Compression and Size Limits").
+    deflate: ?Deflate = null,
+    /// The longest a call runs, in nanoseconds, from the 101 (Connect protocol, "Deadlines and
+    /// Keepalive": the server's maximum deadline). A call's deadline is the shorter of it and
+    /// of the handshake's `connect-timeout-ms`.
+    deadline_ns: u64 = constants.websocket_deadline_ns_default,
+    /// How long a route reads for the client's Close frame after its own, in nanoseconds
+    /// (Connect protocol, "Connection Closure"). The route then closes the connection.
+    close_wait_ns: u64 = constants.websocket_close_wait_ns_default,
+    /// The interval of the Ping frames that a route sends while its call runs, in nanoseconds
+    /// and above 0, or null to send none (Connect protocol, "Deadlines and Keepalive").
+    ping_interval_ns: ?u64 = constants.websocket_ping_interval_ns_default,
+
+    pub const Deflate = struct {
+        /// The pool of the decoders of compressed messages, which the program places and inits.
+        decoders: deflate.Storage,
+        /// The encoder of the compressed messages that the calls of one loop write, which the
+        /// program places for that loop.
+        encoder: *Encoder,
+    };
+
+    /// One encoder, and the mark of the call that writes a compressed message with it. A
+    /// message keeps the encoder until its last frame is written, which a client that reads
+    /// slowly delays past one callback. A call that finds the encoder busy sends its message as
+    /// it is: permessage-deflate compresses message by message (RFC 7692 §6).
+    pub const Encoder = struct {
+        state: deflate.Encoder = undefined,
+        busy: bool = false,
+    };
+};
+
+pub fn websocket_of(app: anytype) WebSocket {
+    const App = @TypeOf(app.*);
+    if (comptime @hasField(App, "websocket")) return app.websocket;
     return .{};
 }
 

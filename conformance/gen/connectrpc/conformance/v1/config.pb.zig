@@ -48,6 +48,7 @@ pub const Features = struct {
     supports_half_duplex_bidi_over_http1: ?bool = null,
     supports_connect_get: ?bool = null,
     supports_message_receive_limit: ?bool = null,
+    supports_websocket: ?bool = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -63,6 +64,7 @@ pub const Features = struct {
         supports_half_duplex_bidi_over_http1 = 10,
         supports_connect_get = 11,
         supports_message_receive_limit = 12,
+        supports_websocket = 13,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -80,6 +82,7 @@ pub const Features = struct {
             .{ .name = "supports_half_duplex_bidi_over_http1", .number = @intFromEnum(@This().FieldNumber.supports_half_duplex_bidi_over_http1), .kind = .bool, .json_name = "supportsHalfDuplexBidiOverHttp1", .proto_name = "supports_half_duplex_bidi_over_http1" },
             .{ .name = "supports_connect_get", .number = @intFromEnum(@This().FieldNumber.supports_connect_get), .kind = .bool, .json_name = "supportsConnectGet", .proto_name = "supports_connect_get" },
             .{ .name = "supports_message_receive_limit", .number = @intFromEnum(@This().FieldNumber.supports_message_receive_limit), .kind = .bool, .json_name = "supportsMessageReceiveLimit", .proto_name = "supports_message_receive_limit" },
+            .{ .name = "supports_websocket", .number = @intFromEnum(@This().FieldNumber.supports_websocket), .kind = .bool, .json_name = "supportsWebsocket", .proto_name = "supports_websocket" },
         },
     };
 };
@@ -93,6 +96,7 @@ pub const ConfigCase = struct {
     use_tls: ?bool = null,
     use_tls_client_certs: ?bool = null,
     use_message_receive_limit: ?bool = null,
+    use_websocket: ?bool = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -104,6 +108,7 @@ pub const ConfigCase = struct {
         use_tls = 6,
         use_tls_client_certs = 7,
         use_message_receive_limit = 8,
+        use_websocket = 9,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -117,6 +122,7 @@ pub const ConfigCase = struct {
             .{ .name = "use_tls", .number = @intFromEnum(@This().FieldNumber.use_tls), .kind = .bool, .json_name = "useTls", .proto_name = "use_tls" },
             .{ .name = "use_tls_client_certs", .number = @intFromEnum(@This().FieldNumber.use_tls_client_certs), .kind = .bool, .json_name = "useTlsClientCerts", .proto_name = "use_tls_client_certs" },
             .{ .name = "use_message_receive_limit", .number = @intFromEnum(@This().FieldNumber.use_message_receive_limit), .kind = .bool, .json_name = "useMessageReceiveLimit", .proto_name = "use_message_receive_limit" },
+            .{ .name = "use_websocket", .number = @intFromEnum(@This().FieldNumber.use_websocket), .kind = .bool, .json_name = "useWebsocket", .proto_name = "use_websocket" },
         },
     };
 };

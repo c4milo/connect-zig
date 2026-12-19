@@ -28,12 +28,14 @@ pub const ClientCompatRequest = struct {
     method: ?[]const u8 = null,
     stream_type: connectrpc_conformance_v1_config.StreamType = @enumFromInt(0),
     use_get_http_method: bool = false,
+    use_websocket: bool = false,
     request_headers: RepeatedHeader = .{},
     request_messages: RepeatedAny = .{},
     timeout_ms: ?u32 = null,
     request_delay_ms: u32 = 0,
     cancel: ?ClientCompatRequest.Cancel = null,
     raw_request: ?connectrpc_conformance_v1_service.RawHTTPRequest = null,
+    raw_websocket_request: ?connectrpc_conformance_v1_service.RawWebSocketRequest = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -51,12 +53,14 @@ pub const ClientCompatRequest = struct {
         method = 12,
         stream_type = 13,
         use_get_http_method = 14,
+        use_websocket = 22,
         request_headers = 15,
         request_messages = 16,
         timeout_ms = 17,
         request_delay_ms = 18,
         cancel = 19,
         raw_request = 20,
+        raw_websocket_request = 21,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -82,6 +86,8 @@ pub const ClientCompatRequest = struct {
             .{ .name = "request_delay_ms", .number = @intFromEnum(@This().FieldNumber.request_delay_ms), .kind = .uint32, .json_name = "requestDelayMs", .proto_name = "request_delay_ms" },
             .{ .name = "cancel", .number = @intFromEnum(@This().FieldNumber.cancel), .kind = .message, .json_name = "cancel", .proto_name = "cancel" },
             .{ .name = "raw_request", .number = @intFromEnum(@This().FieldNumber.raw_request), .kind = .message, .json_name = "rawRequest", .proto_name = "raw_request" },
+            .{ .name = "raw_websocket_request", .number = @intFromEnum(@This().FieldNumber.raw_websocket_request), .kind = .message, .json_name = "rawWebsocketRequest", .proto_name = "raw_websocket_request" },
+            .{ .name = "use_websocket", .number = @intFromEnum(@This().FieldNumber.use_websocket), .kind = .bool, .json_name = "useWebsocket", .proto_name = "use_websocket" },
         },
     };
 
@@ -142,6 +148,7 @@ pub const ClientResponseResult = struct {
     num_unsent_requests: i32 = 0,
     http_status_code: ?i32 = null,
     feedback: RepeatedString = .{},
+    websocket_close_code: ?i32 = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -152,6 +159,7 @@ pub const ClientResponseResult = struct {
         num_unsent_requests = 5,
         http_status_code = 6,
         feedback = 7,
+        websocket_close_code = 8,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -164,6 +172,7 @@ pub const ClientResponseResult = struct {
             .{ .name = "num_unsent_requests", .number = @intFromEnum(@This().FieldNumber.num_unsent_requests), .kind = .int32, .json_name = "numUnsentRequests", .proto_name = "num_unsent_requests" },
             .{ .name = "http_status_code", .number = @intFromEnum(@This().FieldNumber.http_status_code), .kind = .int32, .json_name = "httpStatusCode", .proto_name = "http_status_code" },
             .{ .name = "feedback", .number = @intFromEnum(@This().FieldNumber.feedback), .kind = .string, .json_name = "feedback", .proto_name = "feedback" },
+            .{ .name = "websocket_close_code", .number = @intFromEnum(@This().FieldNumber.websocket_close_code), .kind = .int32, .json_name = "websocketCloseCode", .proto_name = "websocket_close_code" },
         },
     };
 };

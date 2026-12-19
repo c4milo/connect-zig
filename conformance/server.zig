@@ -16,8 +16,12 @@ const protobuf_encoder: proto.Encoder = .init(.target());
 const colibri = @import("colibri");
 const server_compat = @import("connectrpc_conformance_v1_server_compat");
 const constants = @import("constants.zig");
+const rpc = @import("connect_colibri");
 const App = @import("app.zig").App;
 const Router = @import("service.zig").Router;
+
+/// A permessage-deflate decoder for each call the router answers at once (RFC 7692).
+const DeflateDecoders = colibri.websocket.deflate.Pool(.{ .count = constants.requests_at_once });
 
 /// The types an Any in a JSON message may name (decision 21).
 pub const protobuf_any_types = @import("any_types.zig").types;
@@ -38,6 +42,11 @@ const State = struct {
     zstd_encoder: connect.ZstdEncoder,
     brotli_decoder: connect.BrotliDecoder,
     brotli_encoder: connect.BrotliEncoder,
+    /// What the WebSocket routes compress and decompress messages with, and the keys a
+    /// client's M message may hold, which point into `compat_request_bytes`.
+    websocket_decoders: DeflateDecoders,
+    websocket_encoder: rpc.WebSocket.Encoder,
+    websocket_allowed: [constants.websocket_allowed_max][]const u8,
     compat_request_bytes: [constants.compat_request_bytes_max]u8 align(@alignOf(u64)),
     compat_response_bytes: [constants.compat_response_bytes]u8,
     stdin_buffer: [constants.length_prefix_len]u8,
@@ -69,6 +78,7 @@ pub fn main(init: std.process.Init) !void {
             .encoders = .{ .gzip = &state.gzip_encoder, .zstd = &state.zstd_encoder, .brotli = &state.brotli_encoder },
         },
     };
+    if (request.use_websocket) state.app.websocket = try websocket_settings(state, &request);
     try state.http_server.init(&.{
         .host = host,
         .port = 0,
@@ -79,6 +89,26 @@ pub fn main(init: std.process.Init) !void {
     defer state.http_server.deinit();
     try write_response(init.io, state, state.http_server.port());
     try state.http_server.run();
+}
+
+/// What the WebSocket routes read: the allow list the runner names, and permessage-deflate,
+/// which the runner's client may offer (Connect protocol, "Compression and Size Limits").
+fn websocket_settings(state: *State, request: *const server_compat.ServerCompatRequest) !rpc.WebSocket {
+    var count: usize = 0;
+    var keys = request.websocket_allowed_headers.iterator();
+    for (0..state.websocket_allowed.len + 1) |_| {
+        const key = (try keys.next()) orelse break;
+        if (count == state.websocket_allowed.len) return error.AllowListTooLong;
+        state.websocket_allowed[count] = key;
+        count += 1;
+    }
+    state.websocket_decoders.init();
+    // One field alone: a store of the whole encoder would fill its state (decision 48).
+    state.websocket_encoder.busy = false;
+    return .{
+        .allowed_metadata = state.websocket_allowed[0..count],
+        .deflate = .{ .decoders = state.websocket_decoders.storage(), .encoder = &state.websocket_encoder },
+    };
 }
 
 /// Reads the length-prefixed ServerCompatRequest from stdin.

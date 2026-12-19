@@ -8,6 +8,7 @@ const server = @import("colibri").server;
 const http = @import("colibri").http;
 const constants = @import("constants.zig");
 const transcoding_raw = @import("transcoding/transcoding_raw.zig");
+const websocket_tunnel = @import("websocket_tunnel.zig");
 
 /// The request's headers, copied at its head into the request's entry of the router pool, so the
 /// handler and its interceptors read them for the whole call.
@@ -15,6 +16,9 @@ pub const RequestHeaders = struct {
     octets: [constants.request_header_bytes]u8 = undefined,
     entries: [constants.request_headers_max]connect.Header = undefined,
     count: usize = 0,
+
+    pub const octets_max = constants.request_header_bytes;
+    pub const entries_max = constants.request_headers_max;
 
     /// Copies every header, or fails when they do not fit.
     pub fn copy(headers: *RequestHeaders, from: server.Headers) error{HeadersTooLarge}!void {
@@ -110,6 +114,9 @@ pub const Call = struct {
     /// colibri's context of the request, which holds the program's values for the call (decision
     /// 35). The route writes it again at each callback.
     context: *server.RequestContext,
+    /// The WebSocket tunnel that carries the call, or null for a call over HTTP (decision 60). A
+    /// call in a tunnel writes each message as a WebSocket message (`websocket_tunnel.zig`).
+    websocket: ?*websocket_tunnel.Tunnel = null,
 
     /// The program's values for the call, of the type the route table's `.Values` names (decision
     /// 35). colibri halts a read with another type.
@@ -182,6 +189,7 @@ pub const Call = struct {
 /// Sends one message of a server or bidirectional stream, as `ResponseStream.send` does: at once,
 /// so a client reads it before the stream ends.
 pub fn send_message(comptime T: type, call: *Call, message: *const T) !void {
+    if (call.websocket) |tunnel| return websocket_tunnel.send_message(T, call, tunnel, message);
     try write_head_once(call, .plain);
     // A message the call holds was written first, so it goes out first.
     if (!write_held(call)) return error.WriteFailed;
@@ -269,6 +277,7 @@ fn write_prefixed_trailers(call: *Call) !void {
 
 /// Ends the call: with the error when it is set, else with success.
 pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
+    if (call.websocket) |tunnel| return websocket_tunnel.finish(call, tunnel, failure);
     if (failure) |rpc_failure| {
         if (call.reply.error_only() and !call.head_written and !call.headers_kept()) {
             const head = try call.reply.error_head(&rpc_failure, &call.room.storage);
@@ -326,6 +335,7 @@ fn write_message(comptime T: type, call: *Call, message: *const T, transcoded: a
 /// Sends the one message of a reply. `transcoded` is a transcoded call's request, or `{}`
 /// (`write_message`).
 pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: anytype) !void {
+    if (call.websocket) |tunnel| return websocket_tunnel.send_one(T, call, tunnel, message);
     if (call.reply.writes_direct()) {
         // The head does not depend on the message, so it goes first and the message after it.
         if (!call.reply.accepted.speaks.enveloped) {

@@ -8,6 +8,9 @@ Every kind of stream, in `streaming.v1.StreamingService`:
 - `Countdown`, a server stream of any length, whose handler gives one number at a time with
   `next` (decision 33).
 
+`Chat` and `Sum` also answer a browser, whose `fetch` sends no request stream: each call runs over
+one WebSocket connection, with the same handler (decision 60).
+
 ![A terminal session: zig build run checks every stream type, then buf curl calls Countdown and Chat on zig build serve](walkthrough.gif)
 
 ## Files
@@ -15,10 +18,11 @@ Every kind of stream, in `streaming.v1.StreamingService`:
 | Path | Holds |
 | --- | --- |
 | [proto/streaming/v1/streaming.proto](proto/streaming/v1/streaming.proto) | The schema |
-| [src/service/service.zig](src/service/service.zig) | The three handlers, and the `Counting` interceptor on Chat |
-| [src/app.zig](src/app.zig) | This example's `App` and route table |
-| [src/main.zig](src/main.zig) | The check: each stream, a stream that fails, and a refused one, over h2, h11, and h3 |
+| [src/service/service.zig](src/service/service.zig) | The three handlers, the `Counting` interceptor on Chat, and the routes |
+| [src/app.zig](src/app.zig) | This example's `App` and route table, over HTTP and over WebSocket |
+| [src/main.zig](src/main.zig) | The check: each stream, a stream that fails, and a refused one, over h2, h11, and h3, and Chat over WebSocket |
 | [src/duplex.zig](src/duplex.zig) | The full-duplex rounds, where the client sends each message with its `Sender` |
+| [src/websocket.zig](src/websocket.zig) | Chat over a WebSocket connection, as a browser calls it: the handshake, and each message with its marker |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket, to play with |
 
 ## Run it

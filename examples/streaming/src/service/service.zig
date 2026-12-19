@@ -45,6 +45,13 @@ pub fn Service(comptime App: type) type {
             rpc.post(App, StreamingService.sum, Sum, route_options),
             rpc.post(App, StreamingService.countdown, Countdown, route_options),
         };
+        /// Chat and Sum once more, for a browser, whose `fetch` sends no request stream: each
+        /// call runs over one WebSocket connection, which the GET of the method's path opens
+        /// (decision 60). The handlers are those of the POST routes.
+        pub const websocket_routes = .{
+            rpc.websocket(App, StreamingService.chat, Chat, counted),
+            rpc.websocket(App, StreamingService.sum, Sum, route_options),
+        };
         const counted = with_interceptors(&.{Counting});
 
         /// Adds trailers that count the messages a call read and wrote, once it ends.

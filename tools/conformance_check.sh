@@ -9,8 +9,8 @@
 # It downloads the runner, pinned by SHA-256, into a cache, unless CONNECTCONFORMANCE names one.
 set -eu
 cd "$(dirname "$0")/.."
-version="1.0.7"
-sha256="cf2d7c671c8cfbdfba5e48dc58cbe0b2db01fa7b1c160ecf060f20d27479d63c"
+version="1.0.8"
+sha256="0905227d0558381458d899bc03bd624783cb4e82fdbff1c5a437036a4bb1e554"
 runner="${CONNECTCONFORMANCE:-}"
 if [ -z "${runner}" ]; then
     cache="${XDG_CACHE_HOME:-${HOME}/.cache}/connect-zig/conformance-${version}"

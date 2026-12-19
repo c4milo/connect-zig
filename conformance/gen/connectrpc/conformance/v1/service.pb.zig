@@ -14,6 +14,8 @@ const RepeatedAny = proto.Repeated(proto.wkt.Any, .message);
 const RepeatedString = proto.Repeated([]const u8, .string);
 const RepeatedRawHTTPRequestEncodedQueryParam = proto.Repeated(RawHTTPRequest.EncodedQueryParam, .message);
 const RepeatedStreamContentsStreamItem = proto.Repeated(StreamContents.StreamItem, .message);
+const RepeatedWebSocketMessage = proto.Repeated(WebSocketMessage, .message);
+const RepeatedUint32 = proto.Repeated(u32, .uint32);
 
 pub const UnaryResponseDefinition = struct {
     response_headers: RepeatedHeader = .{},
@@ -24,6 +26,7 @@ pub const UnaryResponseDefinition = struct {
     response_trailers: RepeatedHeader = .{},
     response_delay_ms: u32 = 0,
     raw_response: ?RawHTTPResponse = null,
+    raw_websocket_response: ?RawWebSocketResponse = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -33,6 +36,7 @@ pub const UnaryResponseDefinition = struct {
         response_trailers = 4,
         response_delay_ms = 6,
         raw_response = 5,
+        raw_websocket_response = 7,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -44,6 +48,7 @@ pub const UnaryResponseDefinition = struct {
             .{ .name = "response_trailers", .number = @intFromEnum(@This().FieldNumber.response_trailers), .kind = .message, .json_name = "responseTrailers", .proto_name = "response_trailers" },
             .{ .name = "raw_response", .number = @intFromEnum(@This().FieldNumber.raw_response), .kind = .message, .json_name = "rawResponse", .proto_name = "raw_response" },
             .{ .name = "response_delay_ms", .number = @intFromEnum(@This().FieldNumber.response_delay_ms), .kind = .uint32, .json_name = "responseDelayMs", .proto_name = "response_delay_ms" },
+            .{ .name = "raw_websocket_response", .number = @intFromEnum(@This().FieldNumber.raw_websocket_response), .kind = .message, .json_name = "rawWebsocketResponse", .proto_name = "raw_websocket_response" },
         },
     };
 };
@@ -55,6 +60,7 @@ pub const StreamResponseDefinition = struct {
     @"error": ?Error = null,
     response_trailers: RepeatedHeader = .{},
     raw_response: ?RawHTTPResponse = null,
+    raw_websocket_response: ?RawWebSocketResponse = null,
     _unknown: proto.Unknown = .{},
 
     pub const FieldNumber = enum(u29) {
@@ -64,6 +70,7 @@ pub const StreamResponseDefinition = struct {
         @"error" = 4,
         response_trailers = 5,
         raw_response = 6,
+        raw_websocket_response = 7,
     };
 
     pub const protobuf: proto.Descriptor = .{
@@ -75,6 +82,7 @@ pub const StreamResponseDefinition = struct {
             .{ .name = "error", .number = @intFromEnum(@This().FieldNumber.@"error"), .kind = .message, .json_name = "error", .proto_name = "error" },
             .{ .name = "response_trailers", .number = @intFromEnum(@This().FieldNumber.response_trailers), .kind = .message, .json_name = "responseTrailers", .proto_name = "response_trailers" },
             .{ .name = "raw_response", .number = @intFromEnum(@This().FieldNumber.raw_response), .kind = .message, .json_name = "rawResponse", .proto_name = "raw_response" },
+            .{ .name = "raw_websocket_response", .number = @intFromEnum(@This().FieldNumber.raw_websocket_response), .kind = .message, .json_name = "rawWebsocketResponse", .proto_name = "raw_websocket_response" },
         },
     };
 };
@@ -525,6 +533,97 @@ pub const RawHTTPResponse = struct {
             .{ .name = "trailers", .number = @intFromEnum(@This().FieldNumber.trailers), .kind = .message, .json_name = "trailers", .proto_name = "trailers" },
         },
     };
+};
+
+pub const RawWebSocketRequest = struct {
+    path: []const u8 = "",
+    query_params: RepeatedHeader = .{},
+    headers: RepeatedHeader = .{},
+    subprotocols: RepeatedString = .{},
+    offer_context_takeover: bool = false,
+    messages: RepeatedWebSocketMessage = .{},
+    _unknown: proto.Unknown = .{},
+
+    pub const FieldNumber = enum(u29) {
+        path = 1,
+        query_params = 2,
+        headers = 3,
+        subprotocols = 4,
+        offer_context_takeover = 5,
+        messages = 6,
+    };
+
+    pub const protobuf: proto.Descriptor = .{
+        .full_name = "connectrpc.conformance.v1.RawWebSocketRequest",
+        .fields = &.{
+            .{ .name = "path", .number = @intFromEnum(@This().FieldNumber.path), .kind = .string, .json_name = "path", .proto_name = "path" },
+            .{ .name = "query_params", .number = @intFromEnum(@This().FieldNumber.query_params), .kind = .message, .json_name = "queryParams", .proto_name = "query_params" },
+            .{ .name = "headers", .number = @intFromEnum(@This().FieldNumber.headers), .kind = .message, .json_name = "headers", .proto_name = "headers" },
+            .{ .name = "subprotocols", .number = @intFromEnum(@This().FieldNumber.subprotocols), .kind = .string, .json_name = "subprotocols", .proto_name = "subprotocols" },
+            .{ .name = "offer_context_takeover", .number = @intFromEnum(@This().FieldNumber.offer_context_takeover), .kind = .bool, .json_name = "offerContextTakeover", .proto_name = "offer_context_takeover" },
+            .{ .name = "messages", .number = @intFromEnum(@This().FieldNumber.messages), .kind = .message, .json_name = "messages", .proto_name = "messages" },
+        },
+    };
+};
+
+pub const RawWebSocketResponse = struct {
+    messages: RepeatedWebSocketMessage = .{},
+    close_code: u32 = 0,
+    omit_close: bool = false,
+    expected_client_close_codes: RepeatedUint32 = .{},
+    _unknown: proto.Unknown = .{},
+
+    pub const FieldNumber = enum(u29) {
+        messages = 1,
+        close_code = 2,
+        omit_close = 3,
+        expected_client_close_codes = 4,
+    };
+
+    pub const protobuf: proto.Descriptor = .{
+        .full_name = "connectrpc.conformance.v1.RawWebSocketResponse",
+        .fields = &.{
+            .{ .name = "messages", .number = @intFromEnum(@This().FieldNumber.messages), .kind = .message, .json_name = "messages", .proto_name = "messages" },
+            .{ .name = "close_code", .number = @intFromEnum(@This().FieldNumber.close_code), .kind = .uint32, .json_name = "closeCode", .proto_name = "close_code" },
+            .{ .name = "omit_close", .number = @intFromEnum(@This().FieldNumber.omit_close), .kind = .bool, .json_name = "omitClose", .proto_name = "omit_close" },
+            .{ .name = "expected_client_close_codes", .number = @intFromEnum(@This().FieldNumber.expected_client_close_codes), .kind = .uint32, .json_name = "expectedClientCloseCodes", .proto_name = "expected_client_close_codes" },
+        },
+    };
+};
+
+pub const WebSocketMessage = struct {
+    type: WebSocketMessageType = @enumFromInt(0),
+    marker: []const u8 = "",
+    contents: ?MessageContents = null,
+    _unknown: proto.Unknown = .{},
+
+    pub const FieldNumber = enum(u29) {
+        type = 1,
+        marker = 2,
+        contents = 3,
+    };
+
+    pub const protobuf: proto.Descriptor = .{
+        .full_name = "connectrpc.conformance.v1.WebSocketMessage",
+        .fields = &.{
+            .{ .name = "type", .number = @intFromEnum(@This().FieldNumber.type), .kind = .@"enum", .json_name = "type", .proto_name = "type" },
+            .{ .name = "marker", .number = @intFromEnum(@This().FieldNumber.marker), .kind = .string, .json_name = "marker", .proto_name = "marker" },
+            .{ .name = "contents", .number = @intFromEnum(@This().FieldNumber.contents), .kind = .message, .json_name = "contents", .proto_name = "contents" },
+        },
+    };
+};
+
+pub const WebSocketMessageType = enum(i32) {
+    web_socket_message_type_unspecified = 0,
+    web_socket_message_type_text = 1,
+    web_socket_message_type_binary = 2,
+    _,
+
+    pub const protobuf: proto.EnumDescriptor = .{ .full_name = "connectrpc.conformance.v1.WebSocketMessageType", .values = &.{
+        .{ .name = "WEB_SOCKET_MESSAGE_TYPE_UNSPECIFIED", .number = @intFromEnum(@This().web_socket_message_type_unspecified) },
+        .{ .name = "WEB_SOCKET_MESSAGE_TYPE_TEXT", .number = @intFromEnum(@This().web_socket_message_type_text) },
+        .{ .name = "WEB_SOCKET_MESSAGE_TYPE_BINARY", .number = @intFromEnum(@This().web_socket_message_type_binary) },
+    } };
 };
 
 pub const ConformanceService = struct {

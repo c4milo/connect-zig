@@ -26,9 +26,23 @@ pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
   ([the protocol's "WebSocket Streaming RPCs"](https://connectrpc.com/docs/protocol/)). The
   namespace holds the handshake's subprotocol, Origin check and deadline, the marker and the
   order of each message, the metadata of an `M` message with a server's allow list, and the
-  close codes. It reads whole WebSocket messages and names no HTTP library. No server or client
-  of connect-zig speaks it yet: `connect_colibri` gains it once colibri's server and client take
-  the WebSocket upgrade.
+  close codes. It reads whole WebSocket messages and names no HTTP library.
+- **A server answers a browser's client-streaming and bidirectional calls, over WebSocket.**
+  `connect_colibri.websocket(App, method, handler, options)` is a route on the GET of a method's
+  path, with the handler of the method's POST route. Add it to your route table for each
+  method a browser streams to. A type handler takes each message as it arrives, and a function
+  handler takes its whole request, whose storage is the new `RouteOptions.request_bytes`.
+  [docs/guide.md](docs/guide.md#from-a-browser-over-websocket) shows a table.
+  - The new `connect_colibri.WebSocket`, a field `websocket` of your `App`, holds the origins
+    that may call, the headers a call may send, the storage of permessage-deflate, and three
+    times: the longest a call runs, one hour by default; the interval of Ping frames, 30
+    seconds; and the wait for a client's Close frame, 5 seconds.
+  - A connection opens over h11 and carries one call. The router's response memory holds the
+    header lines of the 101 and 4,096 bytes at least.
+  - Not yet: a handler with `next` over WebSocket, an idle timeout, routes that the plugin
+    generates, and a client that calls over WebSocket.
+  - [examples/streaming](examples/streaming) serves Chat and Sum that way, and calls Chat as a
+    browser does.
 
 ### Changed
 
@@ -37,6 +51,8 @@ pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
 - **A Connect request in JSON whose charset is not UTF-8 gets 415.** A `content-type` such as
   `application/json; charset=iso-8859-1` passed before. A client fails such a response with
   `internal`, where it read the message before. The suite checks both.
+- **CI runs connectrpc's conformance suite v1.0.8**, where it ran v1.0.7. Its new suites hold
+  the WebSocket cases. The server passes its 3989 cases, and the client its 11065.
 - **colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server` sees no
   change. A program that drives colibri's engine itself, and switches over each event that the
   router did not take, names `.timer` beside `.writable`. The router takes each timer event.

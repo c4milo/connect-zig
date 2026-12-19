@@ -15,6 +15,10 @@ const files = struct {
     pub const client_stream = @import("client_stream.zig");
     pub const dispatch = @import("dispatch.zig");
     pub const pull = @import("pull.zig");
+    pub const websocket_route = @import("websocket_route.zig");
+    pub const websocket_serve = @import("websocket_serve.zig");
+    pub const websocket_tunnel = @import("websocket_tunnel.zig");
+    pub const websocket_headers = @import("websocket_headers.zig");
     pub const transcoding = @import("transcoding/transcoding.zig");
     pub const transcoding_pattern = @import("transcoding/transcoding_pattern.zig");
     pub const transcoding_allow = @import("transcoding/transcoding_allow.zig");
@@ -27,6 +31,10 @@ pub const RouteOptions = files.route.Options;
 pub const Codings = files.route_app.Codings;
 pub const post = files.route.post;
 pub const get = files.route.get;
+/// The router entry that serves a method over WebSocket, on the GET of its path, and what its
+/// routes read of the program's context (decision 60).
+pub const websocket = files.websocket_route.entry;
+pub const WebSocket = files.route_app.WebSocket;
 /// The router entries that serve the `google.api.http` rules of a service's methods through HTTP
 /// transcoding (decision 57).
 pub const http = files.transcoding.http;
@@ -57,7 +65,7 @@ test "the root exports the names a program calls" {
         "constants",       "Route",       "RouteOptions", "Codings",           "post",              "get",
         "Refusals",        "Context",     "Request",      "RequestStream",     "Response",          "ResponseStream",
         "AnyRequest",      "AnyResponse", "ClientCall",   "ClientCallOptions", "ClientCallBuffers", "failure_of",
-        "ClientSendError", "full_duplex", "Next",         "http",
+        "ClientSendError", "full_duplex", "Next",         "http",              "websocket",         "WebSocket",
     });
 }
 
@@ -72,6 +80,12 @@ test {
     _ = @import("route_app_test.zig");
     _ = @import("client_fuzz_test.zig");
     _ = @import("route_fuzz_test.zig");
+    _ = @import("websocket_route_test.zig");
+    _ = @import("websocket_end_test.zig");
+    _ = @import("websocket_storage_test.zig");
+    _ = @import("websocket_errors_test.zig");
+    _ = @import("websocket_room_test.zig");
+    _ = @import("websocket_timer_test.zig");
     _ = @import("transcoding/transcoding_test.zig");
     _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");

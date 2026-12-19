@@ -10,7 +10,7 @@
 and serve the same handlers to Connect, gRPC, and gRPC-Web clients, in binary protobuf or JSON.
 
 - **Conformant.** It passes every case of [connectrpc's conformance
-  suite](https://github.com/connectrpc/conformance) v1.0.7, server and client.
+  suite](https://github.com/connectrpc/conformance) v1.0.8, server and client.
 - **No allocator and no hidden I/O.** Every buffer is yours, and the core reads no clock.
 - **Fast.** An OpenTelemetry receiver on connect-zig takes more spans a second than one on
   connect-go, connect-rust, or the OpenTelemetry Collector. See [Performance](#performance).
@@ -68,12 +68,16 @@ Each protocol supports the same features:
 | gzip, zstd, and brotli both ways | ✅ | ✅ | ✅ |
 | Unary GET for `NO_SIDE_EFFECTS` | ✅ | n/a[^get] | n/a[^get] |
 | Full-duplex bidirectional streams, server and client, over h2 and h3[^duplex] | ✅ | ✅ | ✅ |
+| Client and bidirectional streams from a browser, over WebSocket, server[^websocket] | ✅ | n/a | n/a |
 | Interceptors, server and client | ✅ | ✅ | ✅ |
 | Error details | ✅ | ✅ | ✅ |
 
 [^get]: The Connect protocol defines Unary-Get. gRPC's HTTP/2 spec requires `:method POST`, and
     gRPC-Web keeps that request shape.
 [^duplex]: Over h11 a stream is half-duplex: the whole request goes before the response is read.
+[^websocket]: A browser's `fetch` sends no request stream, so the Connect protocol carries such a
+    call over one WebSocket connection. [docs/guide.md](docs/guide.md#from-a-browser-over-websocket)
+    shows the route.
 
 A method with a `google.api.http` rule also answers plain HTTP paths with JSON, through HTTP
 transcoding, from the same handler and behind the same interceptors.

@@ -606,6 +606,12 @@ first. Cite an entry by number in code and commits ("decision 6").
     it may not use at once. At a first-request wait of 5 s, CI's run 173 failed one h11 case
     with "unexpected EOF". Beaten: colibri's defaults, which close a connection the client may
     still send on.
+    Amended on 2026-12-19: the runner is v1.0.8, where it was v1.0.7 (design §8 step 68). Its
+    suites hold the WebSocket cases of decision 59. The server serves them over HTTP/1.1, and
+    `conformance/config.yaml` declares them with `supports_websocket`. The client declares no
+    WebSocket: `connect_colibri` holds no WebSocket client yet. The runner also checks three
+    rules of Connect over HTTP that v1.0.7 did not: a timeout of 0, and the charset of a JSON
+    content type on each side.
 
 27. **A method Connect does not serve gets 405.** colibri's router answers 501 for a method no
     route of the table names, and 405 with an Allow header for one that a route names on another
@@ -1376,6 +1382,73 @@ first. Cite an entry by number in code and commits ("decision 6").
       another HTTP library could use them, and where a test would need a connection.
     - What it costs: the core cannot check what the WebSocket layer must do first. The UTF-8
       check of a text message and the limit of a message's size are that layer's.
+
+60. **Connect over WebSocket on colibri: a route on the GET of a method's path, with the POST
+    route's handler.** Decision 59 left the connection to `connect_colibri`. colibri answers an
+    HTTP/1.1 GET that asks the upgrade with 101, and gives the octets after it as the request's
+    body and the response's body (colibri's decision 191). It gives each request one timer
+    (colibri's decision 192). Design §8 step 68 builds the route over both.
+    - `connect_colibri.websocket(App, method, handler, options)` is a router entry: the GET of
+      the method's path, with a struct route. `handler` is the handler of the method's POST
+      route, so one handler serves a call over HTTP and over WebSocket. A type handler takes
+      each message as it arrives. A function handler takes its whole request at the client's
+      `C` message, which the route keeps in `RouteOptions.request_bytes`.
+    - The program's context may hold a field `websocket: connect_colibri.WebSocket`: the allow
+      list of metadata keys, the origins beside the server's own, the storage of
+      permessage-deflate, and the three times below. A context with no such field takes the
+      defaults: no key, no other origin, and no compression.
+    - The route keeps one frame of 4,096 octets. colibri's connection writes each frame there,
+      and the route copies it whole into the response memory. So a longer message leaves as
+      fragments (RFC 6455 §5.4), and a client that reads slowly holds one frame and the
+      message that waits, and no more. The response memory holds the 101's header lines and
+      one frame at least, or the first callback fails with `error.WebSocketResponseMemoryShort`.
+    - Compression is permessage-deflate with no context takeover (RFC 7692 §7.1.1), which the
+      protocol names. The program places a pool of decoders and one encoder for each loop. A
+      `B` message of 1,024 octets or more, its marker included, is compressed when the encoder
+      is free. A message
+      keeps the encoder until its last frame leaves, and a call that finds it busy sends its
+      message as it is.
+    - One timer serves three times, since a route reads no clock (non-negotiable 4). Each is a
+      field of `WebSocket`, and the route counts the span of each timer that passed.
+      - `deadline_ns`, one hour by default: the server's maximum deadline. A call's deadline is
+        the shorter of it and of the handshake's `connect-timeout-ms`, from the 101. When it
+        passes, the route sends `M` if it sent none, `S` with `deadline_exceeded`, and a Close
+        frame with 1000.
+      - `ping_interval_ns`, 30 seconds by default, or null: the route sends a Ping frame with
+        no payload at each interval while the call runs.
+      - `close_wait_ns`, 5 seconds by default: after its own Close frame the route reads and
+        drops up to 64 KiB for that long, and then closes the connection.
+      The owner has not ruled the three defaults.
+    - The handler's end runs after each octet that arrived with the client's `C` message. A
+      message among them is a protocol error: `S` with `internal`, and a Close frame with 1002.
+      A Ping among them gets its Pong first. A message that arrives after the server's `S` is
+      discarded, as decision 59 states. A handler runs to its end on the loop, so the server's
+      `S` follows the client's `C` in the same callback.
+    - A connection that closes before the server's `S` ends the call, and the route sends no
+      `S`.
+    - A limit of the route's storage ends the stream with `S` and `resource_exhausted`, and a
+      Close frame with 1009, the code that the protocol names for a message past the size
+      limit. The limits are a function handler's request past `request_bytes`, a message with
+      a JSON token longer than `token_bytes`, and an `M` message with more values or octets
+      than the call keeps. Each one is a limit that the program set, and no fault of the
+      message, so `internal` and 1002 would name the wrong side.
+    - A method that is served as a GET keeps its path for that request, and its route answers
+      a handshake with 400. A table with no WebSocket route answers a handshake as it answers
+      any GET of that path: 405.
+    - Not built: a handler with `next`, which the build refuses for a WebSocket route; an idle
+      timeout; routes that the plugin generates, so a program names each entry; and the
+      client, which waits for colibri's.
+    - Beaten: a second handler shape for WebSocket, which would make each service twice.
+      Beaten: a whole message in the response memory, written with one call. It was built
+      first. It made the response memory hold the longest message, and it could not wait for
+      room in the middle of a message. Beaten: a clock in the route, which non-negotiable 4
+      refuses. Beaten: the handler's end at the `C` message itself, which answered a message
+      that arrived with the `C` message as if the client had sent none.
+    - What it costs: each frame is copied twice, into the route's frame and then into the
+      response memory. Each call holds 4,096 octets of input and 4,096 of output beside its
+      messages. One encoder for each loop means that a client that reads a compressed message
+      slowly makes the other calls of its loop send uncompressed. A route cannot see a clock,
+      so a callback that takes long makes the deadline late by that time.
 
 ## Validation
 

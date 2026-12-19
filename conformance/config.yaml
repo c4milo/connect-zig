@@ -35,3 +35,6 @@ features:
   supports_half_duplex_bidi_over_http1: true
   supports_connect_get: true
   supports_message_receive_limit: true
+  # Client streams and bidirectional streams over one WebSocket connection each, on h11
+  # (decision 60).
+  supports_websocket: true

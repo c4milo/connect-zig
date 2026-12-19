@@ -216,16 +216,22 @@ pub fn each_message(comptime method: connect.Method, comptime handler: type, com
     for (0..constants.messages_per_read_max) |_| {
         const message = messages.next(method.Request) catch |failure| return connect.server.failure_of(failure);
         const request: Request(method.Request) = .{ .message = message orelse return null, .any = .{ .call = call } };
-        call.received += 1;
-        if (I.on_message(app, call, method.Request, &request.message)) |refusal| return refusal;
-        var ctx: Context = .{ .call = call };
-        const failure = if (comptime method.stream_type == .bidi_stream) bidi: {
-            var stream: ResponseStream(method.Response) = .{ .any = .{ .call = call } };
-            break :bidi handler.on_message(app, &ctx, state, &request, &stream);
-        } else handler.on_message(app, &ctx, state, &request);
-        if (failure) |rpc_failure| return rpc_failure;
+        if (deliver(method, handler, I, app, call, state, &request)) |rpc_failure| return rpc_failure;
     }
     return null;
+}
+
+/// Passes one decoded request message to the interceptors' `on_message` and then to a type
+/// handler's, and returns the error that ends the call, if any.
+pub fn deliver(comptime method: connect.Method, comptime handler: type, comptime I: type, app: anytype, call: *Call, state: *HandlerState(handler), request: *const Request(method.Request)) ?connect.RpcError {
+    call.received += 1;
+    if (I.on_message(app, call, method.Request, &request.message)) |refusal| return refusal;
+    var ctx: Context = .{ .call = call };
+    if (comptime method.stream_type == .bidi_stream) {
+        var stream: ResponseStream(method.Response) = .{ .any = .{ .call = call } };
+        return handler.on_message(app, &ctx, state, request, &stream);
+    }
+    return handler.on_message(app, &ctx, state, request);
 }
 
 /// Runs the `on_end` of a bidirectional stream's type handler with `next`, once the client ended

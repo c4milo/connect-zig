@@ -12,6 +12,9 @@ pub const App = struct {
     codings: rpc.Codings = .{},
     /// The ServerCompatRequest's limit, which connect_colibri's routes apply: 0 for none.
     message_receive_limit: u32 = 0,
+    /// What the WebSocket routes read: the allow list of the ServerCompatRequest, and the
+    /// program's permessage-deflate storage (decision 60).
+    websocket: rpc.WebSocket = .{},
     /// What a handler sleeps through for a definition's response delay.
     io: std.Io = undefined,
     echo: Echo = .{},

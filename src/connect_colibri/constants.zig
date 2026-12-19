@@ -1,5 +1,6 @@
 //! The connect_colibri module's named sizes.
 
+const connect = @import("connect");
 const http = @import("colibri").http;
 
 /// The longest message a route reads or writes by default: 64 KiB.
@@ -43,6 +44,50 @@ pub const messages_per_writable_max = 65_536;
 /// The pieces of a body one `on_data` reads, at most. Each holds one new octet at least. With no
 /// middleware's `wrap_body`, colibri gives an event's octets in one piece.
 pub const pieces_per_data_max = 65_536;
+/// The octets of a WebSocket tunnel that a route holds until they make a whole frame header or a
+/// whole control frame (RFC 6455 §5.2, §5.5): 14 and 125 octets at most. A larger buffer reads a
+/// data frame's payload in fewer passes.
+pub const websocket_input_bytes = 4096;
+/// The octets of the frame that a WebSocket route writes at a time (RFC 6455 §5.2). colibri's
+/// connection writes each frame here, and the route copies it into the response memory whole.
+/// So the router's response memory holds this many octets after the 101's header lines at
+/// least, and a message longer than a frame's payload leaves as fragments (§5.4).
+pub const websocket_frame_bytes = 4096;
+/// The frames a route moves into the response memory in one callback, at most. The messages
+/// that wait for the rest leave at colibri's next callback.
+pub const websocket_frames_per_callback_max = 65_536;
+/// The Sec-WebSocket-Protocol lines of a handshake that a route reads. A browser sends one.
+pub const websocket_protocol_lines_max = 8;
+/// The events one piece of a tunnel's octets makes, at most: a frame of no payload takes two
+/// octets, and a message's start and end are events of no octet.
+pub const websocket_events_per_piece_max = 65_536;
+/// The octets a route reads and drops after its Close frame, while it waits for the client's
+/// (Connect protocol, "Connection Closure": a byte limit). Past it the route closes the
+/// connection.
+pub const websocket_drain_bytes_max = 64 * 1024;
+/// The smallest B message a route compresses, where the handshake agreed permessage-deflate:
+/// below it, DEFLATE's blocks outweigh what compression saves, as for an envelope.
+pub const websocket_compress_len_min = 1024;
+/// The octets of the message of an error that names a metadata key (Connect protocol, "Request
+/// Metadata and Allow List").
+pub const websocket_refusal_message_bytes = 128;
+/// The longest a WebSocket call runs by default, in nanoseconds: one hour (Connect protocol,
+/// "Deadlines and Keepalive": a server imposes a maximum deadline of its own, generously
+/// defaulted, so a peer that upgrades and never sends its M message holds no connection with no
+/// end).
+pub const websocket_deadline_ns_default: u64 = connect.constants.protocol.nanos_per_hour;
+/// How long a route reads after its own Close frame for the client's by default, in
+/// nanoseconds: five seconds (Connect protocol, "Connection Closure": a time limit). Past it
+/// the route closes the connection.
+pub const websocket_close_wait_ns_default: u64 = 5 * connect.constants.protocol.nanos_per_second;
+/// The interval of the Ping frames that a route sends while its call runs by default, in
+/// nanoseconds: 30 seconds (Connect protocol, "Deadlines and Keepalive": a server sends them at
+/// an interval, so that intermediaries do not close an idle connection).
+pub const websocket_ping_interval_ns_default: u64 = 30 * connect.constants.protocol.nanos_per_second;
+/// RFC 9110 §15.5.1: Bad Request.
+pub const status_bad_request: http.Status = .bad_request;
+/// RFC 9110 §15.2.2: Switching Protocols.
+pub const status_switching_protocols: http.Status = .switching_protocols;
 /// RFC 9110 §15.5.5: Not Found.
 pub const status_not_found: http.Status = .not_found;
 /// RFC 9110 §15.5.6: Method Not Allowed.

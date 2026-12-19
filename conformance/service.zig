@@ -4,6 +4,11 @@
 //! Unimplemented has no route, so the router answers it as it answers any path it does not
 //! know, and the client reads `unimplemented` (Connect protocol, "Error Codes"; gRPC
 //! PROTOCOL-HTTP2.md, HTTP status 404).
+//!
+//! Each method that Connect does not serve as a GET also has a WebSocket route on the GET of its
+//! path (decision 60). A client stream and a bidirectional stream run there with the handler of
+//! their POST route. A unary call and a server stream get `unimplemented` in band (Connect
+//! protocol, "Handshake Failures and In-Band Rejections").
 const server = @import("colibri").server;
 const rpc = @import("connect_colibri");
 const service = @import("connectrpc_conformance_v1_service");
@@ -33,7 +38,13 @@ pub const Router = server.Router(App, .{
         rpc.post(App, Service.server_stream, unary.server_stream, options),
         rpc.post(App, Service.client_stream, streams.ClientStream, options),
         rpc.post(App, Service.bidi_stream, streams.BidiStream, options),
-    } ++ rpc.Refusals(App, Service.unary).routes,
+        rpc.websocket(App, Service.unary, unary_handler, options),
+        rpc.websocket(App, Service.server_stream, unary.server_stream, options),
+        rpc.websocket(App, Service.client_stream, streams.ClientStream, options),
+        rpc.websocket(App, Service.bidi_stream, streams.BidiStream, options),
+        // IdempotentUnary's path serves GET, so its refusals name no GET, and no entry of the
+        // table names GET twice.
+    } ++ rpc.Refusals(App, Service.idempotent_unary).routes,
 }, .{
     .requests = constants.requests_at_once,
     .response_buffer_bytes = constants.response_bytes,
