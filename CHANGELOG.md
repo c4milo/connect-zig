@@ -10,13 +10,14 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to [colibri v0.28.3](https://github.com/c4milo/colibri/releases/tag/v0.28.3),
-which pins stdx at commit `0d5e7102`, two commits after
-[stdx v0.10.0](https://github.com/c4milo/stdx/releases/tag/v0.10.0), and through it
-[chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links one
-colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri v0.28.3
-and stdx at `0d5e7102298126442a70b49a0f489e1e9e8acf16`, which no stdx tag names. connect-zig's
-code and its public API do not change.
+connect-zig moves to colibri at commit `060ae51b`, after
+[colibri v0.28.3](https://github.com/c4milo/colibri/releases/tag/v0.28.3). No colibri release
+holds that commit yet. It adds the WebSocket upgrade over HTTP/1.1, the `websocket` module, and
+one timer for each request. It pins stdx at commit `7afb4cd0`, which numbers stdx 0.12.0, and
+through it [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A
+program links one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
+pin colibri at `060ae51b8865f8eddfa17ca4646fef36e4421c95` and stdx at
+`7afb4cd0e6554fe61a5882c7056d222935b922b8`.
 
 ### Added
 
@@ -36,6 +37,10 @@ code and its public API do not change.
 - **A Connect request in JSON whose charset is not UTF-8 gets 415.** A `content-type` such as
   `application/json; charset=iso-8859-1` passed before. A client fails such a response with
   `internal`, where it read the message before. The suite checks both.
+- **colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server` sees no
+  change. A program that drives colibri's engine itself, and switches over each event that the
+  router did not take, names `.timer` beside `.writable`. The router takes each timer event.
+  [examples/std_io](examples/std_io) shows the switch.
 - **A server refuses a server name longer than 253 bytes.** chapulin v0.14.0 ends such a handshake
   with an `unrecognized_name` alert. A DNS host name is at most 253 bytes long.
 - **A client with trust anchors offers no raw public key.** So it no longer connects to a server
