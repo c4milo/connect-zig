@@ -1,0 +1,9 @@
+# demo.py generates the page's code with this file, over the streaming example's proto folder:
+# protoc-gen-es writes plain ES modules to gen/.
+version: v2
+plugins:
+  - local: node_modules/.bin/protoc-gen-es
+    out: gen
+    opt:
+      - target=js
+      - import_extension=js

@@ -57,3 +57,25 @@ printf '\000\000\000\000\012{"from":3}' | curl --cacert ../harness/tls/ca.pem \
   -H 'content-type: application/connect+json' --data-binary @- --output - \
   https://127.0.0.1:8443/streaming.v1.StreamingService/Countdown
 ```
+
+## From a browser
+
+![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way and each process's share of a core](browser.gif)
+
+The recording replays a run of [tools/browser_demo](../../tools/browser_demo). Chrome calls `Chat`
+with Buf's `@connectrpc/connect-web`, from Web Workers, against `zig build serve`. Each call
+keeps a fixed count of messages on their way. Each stage raises the calls, that count, or the
+length of a message. The page counts the echoes it reads, and the recorder reads the CPU time of
+the server and of Chrome's network process. Each number is one that the run measured, on the
+machine that the recording's last line names.
+
+To run the page in your own browser, from the repository's root:
+
+```sh
+python3 tools/browser_demo/demo.py serve
+```
+
+It starts this example's server and prints the page's address. A browser sends its page's origin
+with each WebSocket handshake, and the routes refuse an origin that is not the server's own. So
+the server's second word names the origin of a page that may call:
+`zig build serve -- 8443 http://127.0.0.1:8080`.

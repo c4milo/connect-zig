@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+  The composition of the recording (tools/browser_demo/demo.py): the page of page/, drawn from a
+  recorded run. demo.py writes the page's style, the bundle of page/composition.js, the session
+  and the duration here, and renders the file with HyperFrames.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, height=720" />
+    <style>
+      __STYLE__
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-width="1280" data-height="720"></div>
+    <script type="application/json" id="session">
+      __SESSION__
+    </script>
+    <script>
+      __SCRIPT__
+    </script>
+  </body>
+</html>

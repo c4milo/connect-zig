@@ -911,6 +911,20 @@ Each step names the check that proves it. A step is done when its check passes i
     Check: the tests of the three files, each named for its section of the protocol or of RFC
     6455, their mutations against `zig build test-connect-colibri`, the example's check, and
     the conformance runner in client mode.
+70. **A browser's bidirectional streams, recorded under load** (the owner's request of
+    2026-12-19). Steps 68 and 69 hold the routes to the conformance runner and to connect-zig's
+    own client, and no browser ran against them. `tools/browser_demo` runs one:
+    - `page/` is a browser's page. Its Web Workers call the streaming example's `Chat` with
+      Buf's `@connectrpc/connect-web`, each call over one WebSocket connection. Its stages
+      raise the calls, the messages in flight on a call, and the length of a message.
+    - `demo.py record` runs Chrome with no window on the page, against the example's
+      `zig build serve`. It keeps each sample of the page's echoes with the CPU seconds of the
+      server and of Chrome's network process. `demo.py render` draws the page from those
+      samples with HyperFrames into `examples/streaming/browser.gif`.
+    - The example's `serve` takes the page's origin as its second word, which the WebSocket
+      routes then permit.
+    No new public name. Check: the tests of `page/timeline.js` and of the script in
+    `demo_test.py`, their mutations, and a recorded run in which no call fails.
 
 ### Step records
 
@@ -4053,12 +4067,45 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`, `tools/perf_check.sh`, the interop checks, the fuzzer, and
     `tools/package_check.sh`.
 
+- **Step 70, a browser's bidirectional streams, recorded under load.** It ran on Linux x86-64
+  with Zig 0.16.0, on 2026-12-19, at commit `bda55d8`, on a cloud machine of 4 cores of an Intel
+  Xeon at 2.30 GHz. The browser and the server shared those cores.
+  - `python3 tools/browser_demo/demo.py record` printed "recorded 85 samples of 5 stages".
+    Chrome 158 with no window ran `@connectrpc/connect-web` 2.4.1 against the example's server,
+    built ReleaseSafe, on one thread, over TLS. The page read 440,219 echoes, and no call
+    failed.
+  - Each stage ran 4 s. A row gives the stage's echoes over its time, which are its messages a
+    second each way, with their text in MiB a second. The two shares are the CPU seconds of the
+    server and of Chrome's network process over the same time.
+
+    | Stage | Messages a second | MiB a second | Server | Network process |
+    | --- | --- | --- | --- | --- |
+    | 1 call, 1 message in flight, 64 bytes | 9,608 | 0.6 | 13% | 55% |
+    | 1 call, 16 in flight, 64 bytes | 24,969 | 1.5 | 27% | 95% |
+    | 8 calls, 16 in flight on each, 64 bytes | 32,849 | 2.0 | 25% | 99% |
+    | 8 calls, 12 in flight on each, 1,000 bytes | 31,206 | 29.8 | 26% | 99% |
+    | 8 calls, 3 in flight on each, 4,000 bytes | 21,317 | 81.3 | 35% | 89% |
+
+  - The server's thread ran at 35% of a core at most, and Chrome's network process at 89% to
+    99% of one in the stages of 8 calls. So on this machine the browser's side sets these
+    rates, and the run gives no limit of connect-zig.
+  - `demo.py render` wrote `examples/streaming/browser.gif`: 28.5 s at 12 frames a second.
+    `demo.py serve` ran the page for a second browser, which Playwright drove, to its summary.
+  - `python3 -m unittest tools/browser_demo/demo_test.py` passed its 9 tests. Mutations, 14,
+    each `CAUGHT`: 10 of `page/timeline.js` and 4 of `demo.py`.
+  - `zig build test`, `tools/scripts_check.sh`, `tools/complexity_check.sh`, and
+    `python3 tools/doc_snippets.py` passed.
+  - Not run: `tools/ci.sh`. No check records: the rates of a shared runner differ from run to
+    run, and the page's own numbers are what the tests hold.
+
 ### Work not done yet
 
-- For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go and
-  connect-es. Not built for a server: the routes that the plugin generates, an idle timeout,
-  and a handler with `next` (decision 60). Not built for a client: permessage-deflate, a Ping,
-  an idle timeout, and a wait for room in the response buffer (decision 61).
+- For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
+  check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
+  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: the
+  routes that the plugin generates, an idle timeout, and a handler with `next` (decision 60).
+  Not built for a client: permessage-deflate, a Ping, an idle timeout, and a wait for room in
+  the response buffer (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

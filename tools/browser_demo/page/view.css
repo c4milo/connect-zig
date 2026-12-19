@@ -1,0 +1,184 @@
+/* The page's look (tools/browser_demo/README.md), which the live page and the composition of
+   the recording share. The page is 1,280 by 720 pixels, the size of the recording. */
+html,
+body {
+  margin: 0;
+  background: #000;
+}
+#root {
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #101114;
+  color: #e8e8ea;
+  font: 16px/1.4 Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.bar {
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: #1c1d21;
+  border-bottom: 1px solid #2e3036;
+}
+.lights i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.lights i:nth-child(2) {
+  background: #ffbd2e;
+}
+.lights i:nth-child(3) {
+  background: #28c840;
+}
+.address {
+  margin-left: 14px;
+  padding: 3px 14px;
+  min-width: 420px;
+  border-radius: 6px;
+  background: #101114;
+  color: #a9abb3;
+  font: 13px "JetBrains Mono", Menlo, Consolas, monospace;
+}
+.body {
+  flex: 1;
+  padding: 22px 40px 0;
+  display: flex;
+  flex-direction: column;
+}
+h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 650;
+}
+.meta,
+.machine {
+  margin: 6px 0 0;
+  color: #a9abb3;
+  font-size: 15px;
+}
+.machine {
+  margin: auto 0 14px;
+  font-size: 13px;
+}
+.numbers {
+  display: flex;
+  gap: 56px;
+  margin-top: 22px;
+}
+.numbers b {
+  display: block;
+  font-size: 64px;
+  line-height: 1.05;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f7a41d;
+}
+.numbers div:nth-child(2) b {
+  color: #7cc4ff;
+}
+.numbers div:nth-child(3) b {
+  color: #e8e8ea;
+}
+.numbers span {
+  color: #a9abb3;
+}
+.stage {
+  margin: 18px 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.chart {
+  position: relative;
+  height: 150px;
+  border-bottom: 1px solid #3a3c44;
+  border-top: 1px dashed #2e3036;
+}
+.peak {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  color: #6f727c;
+  font-size: 12px;
+}
+.bars {
+  display: flex;
+  gap: 10px;
+  height: 100%;
+}
+.group {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100%;
+  border-left: 1px solid #2e3036;
+  padding-left: 4px;
+}
+.group i {
+  flex: 1;
+  background: #f7a41d;
+  border-radius: 2px 2px 0 0;
+}
+.gauges {
+  display: flex;
+  gap: 56px;
+  margin-top: 18px;
+}
+.gauge {
+  flex: 1;
+}
+.gauge label {
+  color: #a9abb3;
+  font-size: 14px;
+}
+.track {
+  height: 14px;
+  margin: 6px 0 4px;
+  border-radius: 7px;
+  background: #24262b;
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: #58c98b;
+}
+.gauge:nth-child(2) .track i {
+  background: #e06c75;
+}
+.gauge em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.summary {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.summary th {
+  color: #a9abb3;
+  font-weight: 500;
+  text-align: left;
+  padding: 3px 12px 3px 0;
+}
+.summary td {
+  padding: 3px 12px 3px 0;
+  border-top: 1px solid #2e3036;
+}
+.verdict {
+  margin: 18px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[hidden] {
+  display: none !important;
+}

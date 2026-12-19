@@ -60,6 +60,25 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     buffer holds each message that you have not read, and a message past it fails the call
     with `resource_exhausted`.
   - [examples/streaming](examples/streaming) calls Chat that way.
+- **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
+  example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,
+  against the example's server on one thread. The recording replays what that run measured, in
+  five stages that raise the calls, the messages in flight, and the length of a message.
+
+  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way and each process's share of a core](examples/streaming/browser.gif)
+
+  - 8 calls of 64-byte messages moved 32,849 messages a second each way. 8 calls of 4,000-byte
+    messages moved 81.3 MiB a second each way. The page read 440,219 echoes, and no call
+    failed.
+  - The server's one thread ran at 35% of a core at most. Chrome's network process ran at 89%
+    to 99% of one in the stages of 8 calls. So the browser's side sets these rates, and the run
+    gives no limit of connect-zig.
+  - It ran on 2026-12-19, at commit `bda55d8`, with Chrome 158 and `@connectrpc/connect-web`
+    2.4.1, on a cloud machine of 4 cores of an Intel Xeon at 2.30 GHz. The browser and the
+    server shared those cores.
+  - `python3 tools/browser_demo/demo.py` records and renders it again, and its `serve` runs the
+    page for your own browser. [tools/browser_demo](tools/browser_demo) says what each number
+    counts.
 
 ### Changed
 

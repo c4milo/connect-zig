@@ -136,7 +136,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   Schema Registry, at the commit its `proto/buf.lock` pins. In a project's folder, run `zig
   build test --system ../../zig-pkg --cache-dir ../../.zig-cache`, never a plain `zig build`,
   which fetches 500 MB again. `zig build serve -- [port]` serves a project's service over TLS on
-  h11, h2, and h3. `zig build run-eliza-server --
+  h11, h2, and h3. The streaming example's takes a second word, the origin of a page that its
+  WebSocket routes then permit. `zig build run-eliza-server --
   [port]` serves every example's service on `colibri.Server` (`examples/socket_server`), and
   `zig build run-std-io-server -- [port]` serves ELIZA with no Rotor, on colibri's engine over
   `std.Io` (`examples/std_io`, decision 32); port 0 lets the kernel choose, and each server prints
@@ -149,6 +150,17 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Walkthroughs: `python3 tools/walkthrough/walkthrough.py [example...]` runs each example's README
   commands for real and renders the session with HyperFrames into `examples/<example>/
   walkthrough.gif`, which the README embeds. It needs Node 22 or later, FFmpeg, and Chrome.
+- Browser demo: `python3 tools/browser_demo/demo.py [record | render | serve]` records a browser
+  that calls the streaming example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`,
+  under a load that grows in stages. It renders the run with HyperFrames into
+  `examples/streaming/browser.gif`, which the example's README and the changelog show. `record`
+  runs Chrome with no window against the example's `zig build serve`, whose second word permits
+  the page's origin. It keeps each sample with the CPU seconds of the server and of Chrome's
+  network process in `tools/browser_demo/session.json`, and refuses a tree whose server files
+  hold a change that no commit holds. `serve` runs the page for a person's browser. `record` runs
+  on Linux and needs zig, buf, npm, and Chrome, or `CHROME` naming it. `render` needs Node 22 or
+  later and FFmpeg. `tools/browser_demo/demo_test.py` holds the numbers of `page/timeline.js` to a
+  run written by hand, and `tools/scripts_check.sh` runs it. No check of `tools/ci.sh` records.
 - Generated code: `zig build test-generated` compiles the examples' generated code and runs its
   round trips, and those of `tools/wide`: one message of 1,200 fields with rules, more than
   the compiler's default branch quota, which holds the protobuf module, the plugin's table, and
