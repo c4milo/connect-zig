@@ -247,6 +247,33 @@ test "a streamed response's head status is ignored once a message arrived" {
     try testing.expectEqualStrings("missing trailers frame", response.failure.?.message);
 }
 
+test "a body that ends with no end of its stream fails with the transport's failure, after its messages" {
+    var room: Room = .{};
+    var body_room: [buffer_len]u8 = undefined;
+    const head: Lines = .{ .lines = &.{} };
+    const incoming: Incoming = .{ .status = ok, .headers = head.lookup(), .body = "", .streamed = true };
+    const closed: rpc_error.RpcError = .{ .code = .unavailable, .message = "the connection closed" };
+    var response = client().response(connect_stream, &incoming, &room.storage());
+    const body = enveloped(0, &.{ text_tag, 1, 'a' }, &body_room);
+    try testing.expectEqual(body.len, try response.feed(body));
+    response.end_body("");
+    response.end_failure = closed;
+    // The message that arrived whole comes first, and then the failure that the transport named.
+    try testing.expectEqualStrings("a", (try response.next(Note)).?.text);
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), response.failure);
+    try testing.expectEqual(@as(?Note, null), try response.next(Note));
+    try testing.expectEqual(Code.unavailable, response.failure.?.code);
+    try testing.expectEqualStrings(closed.message, response.failure.?.message);
+    // An end-stream message decides the outcome, whatever the transport named.
+    var ended = client().response(connect_stream, &incoming, &room.storage());
+    const end = enveloped(flag_end_stream, "{}", &body_room);
+    try testing.expectEqual(end.len, try ended.feed(end));
+    ended.end_body("");
+    ended.end_failure = closed;
+    try testing.expectEqual(@as(?Note, null), try ended.next(Note));
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), ended.failure);
+}
+
 /// The tag of Note's field 1, a string: field number 1, wire type 2 (protobuf encoding guide,
 /// "Message Structure").
 const text_tag = 0x0a;

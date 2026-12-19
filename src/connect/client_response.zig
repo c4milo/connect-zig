@@ -83,6 +83,10 @@ pub const Response = struct {
     body_seen: bool = false,
     /// The messages `next` returned.
     messages_read: u64 = 0,
+    /// What a body that ends with no end of its stream fails with, in place of the protocol's
+    /// own error. A transport that knows why the body ended sets it before the last `next`, as
+    /// a WebSocket tunnel does for a connection that closed (decision 61).
+    end_failure: ?RpcError = null,
 
     /// Gives a streamed response the octets of its body that `next` has not read, from the first
     /// one it has not read: the envelopes left, and the start of one that a later piece ends.
@@ -228,7 +232,7 @@ pub const Response = struct {
             return null;
         }
         response.done = true;
-        response.failure = switch (response.speaks.protocol) {
+        response.failure = response.end_failure orelse switch (response.speaks.protocol) {
             // Connect protocol, "Streaming-Response": the end-stream message is mandatory.
             .connect => .{ .code = .internal, .message = "missing end-stream message" },
             .grpc_web => .{ .code = .internal, .message = "missing trailers frame" },
