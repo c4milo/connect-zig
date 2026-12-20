@@ -1054,6 +1054,31 @@ Each step names the check that proves it. A step is done when its check passes i
     New public name: none. Check: the tests, their mutations against
     `zig build test-connect-colibri`, and the conformance runner in server mode.
 
+78. **An interceptor caps a call's time, and an OIDC call ends at its token's "exp"** (decisions
+    34, 35, 36 and 60 as amended on 2026-12-20). The owner ruled on 2026-12-20 that the
+    WebSocket route runs `on_call` at the client's `M` for every handler, and that a call ends
+    when the token that let it in expires.
+    - `Context.end_after(span_ns, failure)` caps the call's time from `on_call`. The call keeps
+      the limit, `call.TimeLimit`, and the shorter of two spans stands.
+    - The WebSocket route runs `on_call` at `M`, for a function handler too, and a refusal
+      ends the stream there with `S` and 1000. Its timer counts the limit beside the deadline,
+      the Pings and the idle timeout (`websocket_timing.zig`), and the call ends at the limit
+      with `S`, the interceptor's error, and 1000.
+    - A POST route of a type handler declares colibri's `on_timer`, and sets the request's
+      timer when `on_call` left a limit. The stream ends there with the interceptor's error in
+      Connect, gRPC, and gRPC-Web.
+    - `oidc.Interceptor` passes `end_after` the time to the token's "exp", with the verifier's
+      leeway, and `unauthenticated`.
+    - `websocket_limit_test.zig` and `route_limit_test.zig` hold the routes' tests, over the
+      route table that `route_test_support.zig` now holds for them and for
+      `route_finish_test.zig`. `pull_test_fixture.zig` takes the fixture out of
+      `pull_test_support.zig`, which stays under 500 lines. The OIDC example's
+      `src/expiry_test.zig` ends a POST stream and a WebSocket call at the token's "exp", and
+      its `zig build test` runs it.
+    New public name: `connect_colibri.Context.end_after`. New limit in `oidc/constants.zig`:
+    `ns_per_s`. Check: the tests, their mutations against `zig build test-connect-colibri`,
+    `zig build test-oidc` and the OIDC example, and the conformance runner in both modes.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -4369,6 +4394,36 @@ ran on Linux x86-64 with Zig 0.16.0.
     written again.
   - The machine's disk filled during `zig build test`, whose link of the protovalidate
     executor failed for want of space. It did not run whole.
+  - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
+
+- **Step 78, an interceptor caps a call's time, and an OIDC call ends at its token's "exp"**
+  (decisions 34, 35, 36 and 60 as amended on 2026-12-20). The checks ran on Linux x86-64 with
+  Zig 0.16.0, on 2026-12-20, at colibri commit `d6356367`, on a machine of 4 cores.
+  - `zig build test` passed, with the lint, every module's tests, the examples, and the check of
+    the generated code, over the tree that holds steps 77 and 78. `zig build
+    test-connect-colibri` passed 313 tests, `zig build test-oidc` 61, and the OIDC example's
+    `zig build test` its check and the 2 tests of `src/expiry_test.zig`. `zig build lint` scored
+    4680 functions, the highest at 15. `python3 tools/doc_snippets.py` and
+    `tools/citations_check.sh` passed.
+  - Three tests failed with the new rule alone, and changed with it: a function handler's
+    interceptors run at `M` now, so its refusal and a connection that closes before `C` reach
+    them.
+  - The end-to-end test was first a test of the module `connect_zig`. The lint refused it
+    there: a file of `src/` names no colibri server, and a module root imports no file outside
+    its folder. The OIDC example holds it now, since its service has no stream to call.
+  - Runner v1.0.8 in server mode, with 16 calls at once, passed 3989 of 3989 cases, and in
+    client mode 11329 of 11329.
+  - Mutations, 22, each `CAUGHT`. Against `zig build test-connect-colibri`: `on_call` that does
+    not run at `M` for a function handler; a refusal at `M` that the route ignores;
+    `end_after` that keeps the longer span, or that always replaces the limit; a WebSocket limit
+    not set at `M`, or set with no new timer; a timer's span that ignores the limit; the limit
+    judged before the deadline; a limit not counted down; `deadline_exceeded` at the limit; no
+    POST timer; a POST timer for a call that `on_call` refused; a POST timer that ends a call
+    that ended, which an assertion catches; another code at the POST limit; and no `on_timer` on
+    the route with `next`, or on the route without it. Against `zig build test-oidc`: no
+    `end_after`, which the example's tests catch too; a span without the leeway, which an
+    assertion catches; a multiply that wraps; another code; a limit on an excluded path; and a
+    limit for a refused token. The first form of one did not compile, and was written again.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
 
 ### Work not done yet

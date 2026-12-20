@@ -44,8 +44,13 @@ pub fn bearer_token(authorization: []const u8) ?[]const u8 {
 /// token is missing or not valid. A handler reads `ctx.values(Values).oidc` at any callback of
 /// its call, and finds null on an excluded path.
 ///
-/// `on_call` takes any context with `path` and `values`, any request with `header`, and any
-/// response with `add_header`, as `connect_colibri`'s have them, so the module names no
+/// A call that its token lets in ends when the token expires: `on_call` passes the context's
+/// `end_after` the time from the verifier's clock to the token's "exp", with the verifier's
+/// leeway, and `unauthenticated` (decision 34 as amended on 2026-12-20). A call on an excluded
+/// path has no such end.
+///
+/// `on_call` takes any context with `path`, `values` and `end_after`, any request with `header`,
+/// and any response with `add_header`, as `connect_colibri`'s have them, so the module names no
 /// transport.
 pub fn Interceptor(comptime Values: type, comptime options: InterceptorOptions) type {
     comptime check(options);
@@ -63,9 +68,28 @@ pub fn Interceptor(comptime Values: type, comptime options: InterceptorOptions) 
                 values.oidc = null;
                 return refuse(response, if (failure == error.Expired) .expired else .invalid);
             };
+            // RFC 7519 §4.1.4: a token is not accepted on or after its expiration time, so a
+            // call outlives its token no more than a new call could.
+            ctx.end_after(time_left_ns(&app.oidc, &values.oidc.?), expired_during_call);
             return null;
         }
     };
+}
+
+/// The error of a call whose token expired while it ran. Connect writes no header once the call
+/// answered, so it carries no challenge.
+const expired_during_call: connect.RpcError = .{ .code = .unauthenticated, .message = "token expired during the call" };
+
+/// The nanoseconds from the verifier's time to the end of the token that it took: its "exp",
+/// with the leeway the verifier takes past it (RFC 7519 §4.1.4). "exp"'s whole seconds count, so
+/// a call whose "exp" holds a fraction ends one second early at most. A span past a u64 of
+/// nanoseconds, near 585 years, stays at its largest.
+fn time_left_ns(verifier: *const Verifier, claims: *const Claims) u64 {
+    const end = claims.expires_unix_seconds + verifier.leeway_s;
+    // `verify` took the token while the time was before the ceiling of "exp" and the leeway.
+    assert(verifier.now_unix_seconds <= end);
+    const left_s: u64 = @intCast(end - verifier.now_unix_seconds);
+    return left_s *| constants.ns_per_s;
 }
 
 /// The program's `App` holds the verifier.

@@ -426,7 +426,11 @@ pub fn start(verifier: *oidc.Verifier, keys_text: []const u8, unix_seconds: i64,
 
 It calls `set_keys` again when `keys_stale()` says a token named a key the verifier does not hold,
 and `set_time` when its clock moves. Each call keeps its own claims in its values, and the
-interceptor refuses a call with no valid token, but on the paths you exclude:
+interceptor refuses a call with no valid token, but on the paths you exclude. A stream that a
+token let in ends when the token expires, at its "exp" and the verifier's leeway, with
+`unauthenticated` and "token expired during the call": the interceptor caps the call with
+`ctx.end_after`, from the time you last passed `set_time`. A call on an excluded path has no
+such end:
 
 ```zig
 /// What each call keeps for itself (decision 35): the claims of its token, or null on a path
@@ -573,7 +577,8 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
   protocol requires: a browser cannot set the headers of a handshake, so a call's headers
   arrive in its first message, and the server reads the keys it names alone. The interceptors'
   `on_call` runs with them, at that first message, for every handler. A refusal there ends the
-  stream at once, before a message of the call reaches the handler.
+  stream at once, before a message of the call reaches the handler. So a bearer token that
+  `oidc.Interceptor` checks goes in `allowed_metadata` as `authorization`.
 - `deflate` holds the storage of permessage-deflate, the one compression over WebSocket: a pool
   of decoders, and one encoder for each loop. With null, the routes compress nothing.
 - `deadline_ns` is the longest a call runs, one hour by default. A call's deadline is the

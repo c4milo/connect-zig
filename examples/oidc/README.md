@@ -10,6 +10,9 @@ and its times.
 - `Whoami` needs a valid token, and answers with its claims.
 - A call with no token, an expired one, or one for another audience is refused with
   `unauthenticated` and RFC 6750's `WWW-Authenticate: Bearer` challenge.
+- A stream that a token let in ends at the token's "exp" with `unauthenticated`. The account
+  service has no stream, so `zig build test` also runs a test of a stream of its own, over POST
+  and over WebSocket.
 
 A test issuer stands where the OpenID provider would be. It holds two keys, writes their JWK Set,
 and signs the tokens. Between the check's two rounds it changes its key: the verifier refuses the
@@ -25,6 +28,7 @@ new key's token, reports its keys stale, takes the new JWK Set, and then takes t
 | [src/app.zig](src/app.zig) | This example's `App` and route table |
 | [src/main.zig](src/main.zig) | The check, over h2 and h3 |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket, to play with |
+| [src/expiry_test.zig](src/expiry_test.zig) | A POST stream and a WebSocket call that end at their token's "exp" |
 
 ## Run it
 

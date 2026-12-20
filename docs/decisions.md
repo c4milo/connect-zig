@@ -816,6 +816,22 @@ first. Cite an entry by number in code and commits ("decision 6").
       generators. Each test program's context, the harness's `serve` and the interop server's
       included, states `CpuFeatures.none()`, so its TLS runs ChaCha20 alone, as it ran before. Beaten: `connect_zig` naming
       stdx's `crypto`, a public name that would move with each stdx release.
+    - Amended on 2026-12-20, on the owner's ruling (design §8 step 78): a call that
+      `Interceptor` let in ends when its token expires. Once `verify` took the token, `on_call`
+      passes `ctx.end_after` (decision 35 as amended on 2026-12-20) the time from the
+      verifier's time to the token's "exp", in nanoseconds, with `unauthenticated` and the
+      message "token expired during the call". A new call is refused from that instant on (RFC
+      7519 §4.1.4), so a stream outlives its token no more than a new call could. The
+      interceptor verifies nothing again, and a call on an excluded path has no such end.
+      - The owner's ruling gives the span as "exp" less the verifier's time. The span adds the
+        verifier's leeway, since `verify` takes a token until "exp" and the leeway pass: with
+        no leeway the two are the same, and with one the ruling's span is negative for a token
+        that the leeway let in. The owner rules on it. "exp"'s whole seconds count
+        (`Claims.expires_unix_seconds`), so a call whose "exp" holds a fraction ends a second
+        early at most. A span past a u64 of nanoseconds, near 585 years, stays at its largest.
+      - Beaten: a span to "exp" alone, which ends at once a call that the leeway let in.
+        Beaten: a check of the token at each message, which needs a clock where none is read.
+      - What it costs: each stream behind the interceptor takes the request's timer.
 
 35. **A call keeps values of the type the program declares.** Ruled by the owner on
     2026-11-11. What an interceptor learns about a call belongs to that call: the claims of its

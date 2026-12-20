@@ -2,7 +2,8 @@
 //! a test issuer that signs tokens, and a client that calls the service in memory over h2 and h3.
 //!
 //! - `zig build run` runs the client against the service; `zig build test` does the same, and
-//!   fails on a wrong answer.
+//!   fails on a wrong answer. It also runs `src/expiry_test.zig`, whose POST stream and
+//!   WebSocket call end at their token's "exp".
 //! - `zig build serve -- [port]` serves the account service on a socket, over TLS, for curl and
 //!   buf curl.
 //! - `zig build plugin` installs connect-zig's plugin, and `buf generate` then writes gen/ from
@@ -54,7 +55,16 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     b.step("run", "Run the client against the account service").dependOn(&run.step);
-    b.step("test", "Run the example, which fails on a wrong answer").dependOn(&run.step);
+    const test_step = b.step("test", "Run the example, which fails on a wrong answer, and its tests");
+    test_step.dependOn(&run.step);
+    // A POST stream and a WebSocket call that a token let in end at its "exp".
+    const expiry = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/expiry_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "connect_zig", .module = connect_zig.module("connect_zig") }},
+    }) });
+    test_step.dependOn(&b.addRunArtifact(expiry).step);
 
     // The same routes on a socket, to play with.
     const server = b.addExecutable(.{ .name = "oidc-server", .root_module = b.createModule(.{

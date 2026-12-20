@@ -47,3 +47,6 @@ pub const json_depth_max = 16;
 pub const reader_storage_bytes_min = 4;
 /// The paths one `Interceptor` excludes, at most.
 pub const excluded_paths_max = 32;
+/// The nanoseconds of one second, which turn the time a token has left into the span that
+/// `Interceptor` passes the call's `end_after`.
+pub const ns_per_s = 1_000_000_000;

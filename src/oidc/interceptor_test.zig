@@ -16,7 +16,11 @@ const Call = struct {
     challenge: ?[]const u8 = null,
     /// Whether the call has room for one more header.
     room: bool = true,
+    /// The span and the error that `on_call` passed the context's `end_after`, or null.
+    time_limit: ?TimeLimit = null,
 };
+
+const TimeLimit = struct { span_ns: u64, failure: connect.RpcError };
 
 const App = struct {
     oidc: verifier_file.Verifier,
@@ -38,6 +42,11 @@ const Context = struct {
     pub fn values(ctx: *const Context, comptime T: type) *T {
         comptime std.debug.assert(T == Values);
         return ctx.values_storage;
+    }
+
+    /// Keeps the time limit of the call's last run.
+    pub fn end_after(ctx: *const Context, span_ns: u64, failure: connect.RpcError) void {
+        ctx.call.time_limit = .{ .span_ns = span_ns, .failure = failure };
     }
 };
 
@@ -122,6 +131,59 @@ test "two calls keep their own claims, whatever the order of their callbacks" {
     try testing.expectEqualStrings("user-1", first.oidc.?.subject());
     try testing.expectEqualStrings("user-2", second.oidc.?.subject());
     try testing.expectEqual(@as(?verifier_file.Claims, null), third.oidc);
+}
+
+/// The nanoseconds of one second, in a test's expectations.
+const ns_per_s = 1_000_000_000;
+
+test "decision 34 as amended: a call ends at its token's exp, with unauthenticated" {
+    var bench: Bench = undefined;
+    try bench.init();
+    var call: Call = .{ .path = "/demo.v1.Demo/Chat", .authorization = bench.bearer(support.good_claims) };
+    var values: Values = .{};
+    try testing.expectEqual(@as(?connect.RpcError, null), run(Auth, &bench.app, &call, &values));
+    const limit = call.time_limit.?;
+    try testing.expectEqual(@as(u64, (support.good_expires - support.now) * ns_per_s), limit.span_ns);
+    try testing.expectEqual(connect.Code.unauthenticated, limit.failure.code);
+    try testing.expectEqualStrings("token expired during the call", limit.failure.message);
+    // A token that expires in a second leaves a call a second.
+    const soon = head ++ support.audience ++ "\",\"exp\":1700000001}";
+    var short: Call = .{ .path = "/demo.v1.Demo/Chat", .authorization = bench.bearer(soon) };
+    try testing.expectEqual(@as(?connect.RpcError, null), run(Auth, &bench.app, &short, &values));
+    try testing.expectEqual(@as(u64, ns_per_s), short.time_limit.?.span_ns);
+    // The span of a date far ahead stays at a u64's largest.
+    const far = head ++ support.audience ++ "\",\"exp\":999999999999}";
+    var long: Call = .{ .path = "/demo.v1.Demo/Chat", .authorization = bench.bearer(far) };
+    try testing.expectEqual(@as(?connect.RpcError, null), run(Auth, &bench.app, &long, &values));
+    try testing.expectEqual(@as(u64, std.math.maxInt(u64)), long.time_limit.?.span_ns);
+}
+
+test "decision 34 as amended: a call's end counts the verifier's leeway past exp" {
+    const leeway_s = 60;
+    var fixture: support.Fixture = undefined;
+    try fixture.init_with(.es256, &.{ .issuer = support.issuer, .audience = support.audience, .cpu_features = support.cpu_features, .leeway_s = leeway_s });
+    var app: App = .{ .oidc = fixture.verifier };
+    var header: [support.text_bytes]u8 = undefined;
+    // RFC 7519 §4.1.4: the verifier takes a token whose exp passed less than the leeway ago.
+    const late = head ++ support.audience ++ "\",\"exp\":1699999990}";
+    const bearer = std.fmt.bufPrint(&header, "Bearer {s}", .{fixture.token(late)}) catch unreachable;
+    var call: Call = .{ .path = "/demo.v1.Demo/Chat", .authorization = bearer };
+    var values: Values = .{};
+    try testing.expectEqual(@as(?connect.RpcError, null), run(Strict, &app, &call, &values));
+    const late_expires = 1_699_999_990;
+    try testing.expectEqual(@as(u64, (late_expires + leeway_s - support.now) * ns_per_s), call.time_limit.?.span_ns);
+}
+
+test "decision 34 as amended: a refused call and an excluded path set no end" {
+    var bench: Bench = undefined;
+    try bench.init();
+    var refused: Call = .{ .path = "/demo.v1.Demo/Chat", .authorization = "Bearer a.b.c" };
+    var values: Values = .{};
+    try testing.expect(run(Auth, &bench.app, &refused, &values) != null);
+    try testing.expectEqual(@as(?TimeLimit, null), refused.time_limit);
+    var excluded: Call = .{ .path = "/auth.v1.Auth/Login", .authorization = bench.bearer(support.good_claims) };
+    try testing.expectEqual(@as(?connect.RpcError, null), run(Auth, &bench.app, &excluded, &values));
+    try testing.expectEqual(@as(?TimeLimit, null), excluded.time_limit);
 }
 
 test "a call with no bearer credentials is refused with a bare challenge" {

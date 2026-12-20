@@ -107,6 +107,10 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
 
 ### Changed
 
+- **A stream behind `oidc.Interceptor` ends when its token expires.** A POST stream or a
+  WebSocket call that a token let in ends at the token's "exp", with the verifier's leeway, with
+  `unauthenticated` and "token expired during the call". It verifies nothing again. A call on
+  an excluded path has no such end.
 - **Over WebSocket, your interceptors' `on_call` runs at the call's first message, for a function
   handler too.** It ran with a function handler's whole request, at the client's end of the
   stream, before. A refusal now ends the stream at once with its `S` message, and a call that
