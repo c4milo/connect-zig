@@ -35,15 +35,19 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   handler takes its whole request, whose storage is the new `RouteOptions.request_bytes`.
   [docs/guide.md](docs/guide.md#from-a-browser-over-websocket) shows a table.
   - The new `connect_colibri.WebSocket`, a field `websocket` of your `App`, holds the origins
-    that may call, the headers a call may send, the storage of permessage-deflate, and three
+    that may call, the headers a call may send, the storage of permessage-deflate, and four
     times: the longest a call runs, one hour by default; the interval of Ping frames, 30
-    seconds; and the wait for a client's Close frame, 5 seconds.
+    seconds; the wait for a client's Close frame, 5 seconds; and the idle timeout, 90 seconds.
+    A client that sends nothing for the idle timeout gets a Close frame with 1011, and no `S`.
+  - Your interceptors' `on_finish` runs for a call that ends with no `S`: with `unavailable`
+    at the idle timeout, with `canceled` when the connection drops or the client closes first,
+    and with the code `S` would carry when the client breaks a rule of RFC 6455 or RFC 7692.
   - A connection opens over h11 and carries one call. The router's response memory holds the
     header lines of the 101 and 4,096 bytes at least.
   - Each generated service's `Routes` also holds `websocket_routes`: the route of each method
     whose path serves no GET, with one set of options. Join it to `routes` with `++` to serve
     a service's streams to a browser.
-  - Not yet: a handler with `next` over WebSocket, and an idle timeout.
+  - Not yet: a handler with `next` over WebSocket.
   - [examples/streaming](examples/streaming) serves Chat and Sum that way.
 - **A client calls a client stream or a bidirectional stream over WebSocket.**
   `connect_colibri.ClientWebSocketCall(method, options)` is the call, on a pool whose protocols
