@@ -601,9 +601,11 @@ const Call = rpc.ClientWebSocketCall(streaming.StreamingService.chat, .{});
 `init` takes the options of the call's tunnel, the call's memory, and the program's random
 source: a cryptographically secure one, since the library reads no random source. The call
 takes the nonce of its handshake and the masking key of each frame from it. The options,
-`rpc.ClientWebSocketOptions`, name a Ping interval and an idle timeout, each off by default, and
-`deflate`, the storage of permessage-deflate, null by default. It has the type of a route's
-`deflate`: a pool of decoders, and an encoder.
+`rpc.ClientWebSocketOptions`, name a Ping interval, 30 seconds by default, an idle timeout, 90
+seconds by default, as a route's, and `deflate`, the storage of permessage-deflate, null by
+default. `deflate` has the type of a route's `deflate`: a pool of decoders, and an encoder. The
+call reads no clock: arm a timer with the span that `timer_ns` names, and call `on_timer` when
+it fires, or the call sends no Ping and keeps no idle timeout.
 
 ```zig
 const random: rpc.ClientWebSocketRandom = .{ .context = chat, .fill_fn = fill_random };

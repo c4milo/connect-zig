@@ -6,6 +6,7 @@ const std = @import("std");
 const testing = std.testing;
 const connect = @import("connect");
 const websocket = @import("colibri").websocket;
+const rpc = @import("connect_colibri.zig");
 const support = @import("client_websocket_test_support.zig");
 
 const Chat = support.Fixture(support.chat);
@@ -43,8 +44,20 @@ fn expect_timed_out(fixture: *Chat) !void {
     try testing.expect(std.mem.indexOf(u8, response.failure.?.message, "idle timeout") != null);
 }
 
-test "a call with no Ping interval and no idle timeout asks for no timer" {
+test "a call takes a route's Ping interval and idle timeout by default" {
+    // The owner ruled a route's defaults for a client on 2026-12-20 (decision 61 as amended).
+    const defaults: rpc.ClientWebSocketOptions = .{};
+    try testing.expectEqual(30 * second, defaults.ping_interval_ns.?);
+    try testing.expectEqual(90 * second, defaults.idle_ns.?);
+    try testing.expect(defaults.deflate == null);
     var fixture: Chat = .{};
+    try opened(&fixture);
+    // The idle timeout's span, a quarter of 90 seconds, comes before the first Ping's.
+    try pass(&fixture, 90 * second / 4);
+}
+
+test "a call with no Ping interval and no idle timeout asks for no timer" {
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = null } };
     try opened(&fixture);
     try testing.expect(fixture.call.timer_ns() == null);
     fixture.call.on_timer();
@@ -53,7 +66,7 @@ test "a call with no Ping interval and no idle timeout asks for no timer" {
 
 test "the call writes a masked Ping with no payload at each interval" {
     const interval = 10 * second;
-    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = interval } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = interval, .idle_ns = null } };
     try opened(&fixture);
     for (0..2) |_| {
         try pass(&fixture, interval);
@@ -69,7 +82,7 @@ test "the call writes a masked Ping with no payload at each interval" {
 
 test "the idle timeout ends a silent call with unavailable and 3102 when it passed" {
     const idle = 8 * second;
-    var fixture: Chat = .{ .tunnel_options = .{ .idle_ns = idle } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
     // The call counts the silence in spans of a quarter of the timeout.
     for (0..3) |_| try pass(&fixture, idle / 4);
@@ -82,7 +95,7 @@ test "the idle timeout ends a silent call with unavailable and 3102 when it pass
 
 test "an octet of the server's in a span starts the silence again" {
     const idle = 8 * second;
-    var fixture: Chat = .{ .tunnel_options = .{ .idle_ns = idle } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
     for (0..3) |_| try pass(&fixture, idle / 4);
     // Connect protocol, "Deadlines and Keepalive": a PONG counts as a received frame.
@@ -96,7 +109,7 @@ test "an octet of the server's in a span starts the silence again" {
 
 test "an idle timeout that its spans do not divide ends when it passed" {
     const idle = 10;
-    var fixture: Chat = .{ .tunnel_options = .{ .idle_ns = idle } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
     // A quarter of 10 ns, rounded up, three times, and the last nanosecond.
     const quarter = 3;
@@ -125,7 +138,7 @@ test "a Ping interval and an idle timeout share one timer" {
 
 test "a call that waits for room in its response buffer counts no silence" {
     const idle = 8 * second;
-    var fixture: Chat = .{ .tunnel_options = .{ .idle_ns = idle } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
     var texts: [support.inbox_len]u8 = @splat(0);
     fixture.metadata_arrives();
@@ -142,7 +155,7 @@ test "a call that waits for room in its response buffer counts no silence" {
 
 test "a Ping that the request buffer has no room for leaves between a message's fragments" {
     const interval = 10 * second;
-    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = interval } };
+    var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = interval, .idle_ns = null } };
     try opened(&fixture);
     // The message's first frame fills the request buffer, which the pool holds.
     const text = "p" ** (support.request_len - support.note_prefix_len);

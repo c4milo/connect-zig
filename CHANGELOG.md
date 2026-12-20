@@ -60,7 +60,8 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     random source, for the handshake's nonce and each frame's masking key. It takes the call's
     memory as a `connect_colibri.ClientWebSocketBuffers`, and the options of its tunnel as a
     `connect_colibri.ClientWebSocketOptions`.
-  - `ClientWebSocketOptions` names a Ping interval and an idle timeout, each off by default.
+  - `ClientWebSocketOptions` names a Ping interval and an idle timeout, 30 and 90 seconds by
+    default, as a route's.
     The call reads no clock: arm a timer with the span that `timer_ns` names, and call
     `on_timer` when it fires. A server that sends nothing for the idle timeout fails the call
     with `unavailable`, at most a quarter of the timeout late.

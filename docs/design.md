@@ -1029,6 +1029,17 @@ Each step names the check that proves it. A step is done when its check passes i
     their mutations against `zig build test-connect-colibri`, and the conformance runner in
     server mode.
 
+76. **The WebSocket client takes a route's times** (decision 61 as amended on 2026-12-20). The
+    owner ruled on 2026-12-20 that `ClientWebSocketOptions.ping_interval_ns` is 30 seconds and
+    `idle_ns` 90 seconds by default, the constants a route reads. The tests of a Ping alone and
+    of an idle timeout alone set the other to null. The owner also ruled the bound on a
+    compressed message's octets: `message_len_max`, with no margin, at both ends. It goes into
+    colibri's `websocket` module, which skips that check for a compressed frame, and both ends
+    take it with a colibri release that holds it.
+    New public name: none. The defaults of two fields of `connect_colibri.ClientWebSocketOptions`
+    change. Check: a test of the defaults, its mutations against
+    `zig build test-connect-colibri`, and the conformance runner in client mode.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -4321,7 +4332,8 @@ ran on Linux x86-64 with Zig 0.16.0.
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
   handler with `next`, and the POST route's `on_finish` for a client that goes away in the
   middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
-  Not built for a client: a bound on the compressed octets of one message (decision 61).
+  Not built for a server or a client: the bound on a compressed message's octets that the owner
+  ruled on 2026-12-20, which waits for colibri's `websocket` module (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

@@ -1626,8 +1626,8 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Amended on 2026-12-20, on the owner's request: a Ping of the client's and an idle timeout
       (design §8 step 73).
       - `ClientWebSocketOptions` names both, and `init` takes it after
-        `connect.client.Options`. `ping_interval_ns` and `idle_ns` are null by default: the
-        owner has ruled no default for either. A call with neither asks for no timer.
+        `connect.client.Options`. A call with neither asks for no timer. The owner ruled
+        their defaults later the same day, below.
       - The call reads no clock. It asks for one timer, as a route of colibri does (colibri
         decision 192): `timer_ns` names the span after which it wants `on_timer`, and the call
         adds up the spans that passed. The program arms its own timer with each span.
@@ -1649,8 +1649,16 @@ first. Cite an entry by number in code and commits ("decision 6").
       - Beaten: a clock read in the call, which non-negotiable 4 refuses. Beaten: an instant
         that the program passes with each event, which each event of the pool would then
         carry. Beaten: one span of the whole timeout, which fails up to twice the timeout
-        after the server's last octet. Beaten: a default interval, which the owner has not
-        ruled.
+        after the server's last octet.
+    - Amended on 2026-12-20, by the owner's ruling: the client takes a route's defaults (design
+      §8 step 76). `ping_interval_ns` is 30 seconds and `idle_ns` 90 seconds by default, the
+      constants a route reads, so both ends of a connection behave alike. A server that goes
+      silent fails the call with `unavailable` and 3102 after 90 to 113 seconds.
+      - A program that arms no timer gets neither, since the call reads no clock. A program
+        sets either to null to turn it off.
+      - Beaten: both off, which leaves a call to a silent server waiting for the program's
+        own deadline. Beaten: the idle timeout alone, which keeps the connection with no
+        Pings through an intermediary that closes idle connections.
     - Amended on 2026-12-20, on the owner's request: permessage-deflate (design §8 step 73).
       - `ClientWebSocketOptions.deflate` gives the call the program's pool of decoders and its
         encoder, the types a route takes: `WebSocket.Deflate` and `WebSocket.Encoder`. It is
@@ -1684,7 +1692,10 @@ first. Cite an entry by number in code and commits ("decision 6").
         response buffer more than a plain one.
       - Not built: a bound on the compressed octets of one message, which the protocol asks
         of a receiver that enforces a limit. colibri bounds the inflated octets alone. The
-        margin past the limit is the owner's to rule.
+        owner ruled on 2026-12-20 that a compressed message may hold no more octets than
+        `message_len_max`, with no margin, on a route and on a client alike. colibri's
+        `websocket` module skips that check for a compressed frame, so the bound goes there,
+        and both ends take it with a colibri release that holds it.
       - Beaten: compression of the `M` message, which carries a few headers. Beaten: a
         message that waits for the encoder, which would delay it behind another call's
         message. Beaten: colibri's reader alone, which takes a 101 without

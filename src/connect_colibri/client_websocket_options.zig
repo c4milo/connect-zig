@@ -1,6 +1,7 @@
 //! What a program gives a `ClientWebSocketCall` (decision 61): its random source, its memory,
 //! and the options of its tunnel.
 const connect = @import("connect");
+const constants = @import("constants.zig");
 const route_app = @import("route_app.zig");
 
 /// The source of a call's random octets: the nonce of its handshake (RFC 6455 §4.1) and the
@@ -42,20 +43,22 @@ pub const Buffers = struct {
 };
 
 /// The options of a call's tunnel, beside the codec, the timeout, and the headers that
-/// `connect.client.Options` names (decision 61 as amended on 2026-12-20). Each is off by
-/// default: the owner has ruled no default for a client's Ping or its idle timeout, and
-/// compression takes memory that the program places.
+/// `connect.client.Options` names (decision 61 as amended on 2026-12-20). The Ping interval and
+/// the idle timeout take a route's defaults, which the owner ruled for a client on 2026-12-20.
+/// Compression is off by default, since it takes memory that the program places.
 pub const Options = struct {
     /// The interval of the Ping frames that the call writes, which keep the connection open
     /// through intermediaries that close idle ones (Connect protocol, "Deadlines and
-    /// Keepalive": either peer MAY send PING frames). Null for none.
-    ping_interval_ns: ?u64 = null,
+    /// Keepalive": either peer MAY send PING frames). 30 seconds by default, as a route's, or
+    /// null for none.
+    ping_interval_ns: ?u64 = constants.websocket_ping_interval_ns_default,
     /// How long the server may send nothing before the call fails with `unavailable` and closes
     /// with 3102 (Connect protocol, "Deadlines and Keepalive"), or null for no limit. The call
     /// reads no clock: it counts the server's silence in whole spans of its timer, each at most
     /// this time over `constants.websocket_idle_spans`, rounded up. So it fails at most one such
     /// span late, beside the program's own lateness in calling `on_timer`, and never early.
-    idle_ns: ?u64 = null,
+    /// 90 seconds by default, as a route's: a server that answers each Ping in time stays open.
+    idle_ns: ?u64 = constants.websocket_idle_ns_default,
     /// permessage-deflate (RFC 7692), with the program's pool of decoders and its encoder, or
     /// null to offer no compression (Connect protocol, "Compression and Size Limits"). The
     /// handshake then offers the extension with no context takeover either way. Once the 101
