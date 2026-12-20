@@ -16,6 +16,7 @@ const files = struct {
     pub const client_websocket = @import("client_websocket.zig");
     pub const client_websocket_send = @import("client_websocket_send.zig");
     pub const client_websocket_receive = @import("client_websocket_receive.zig");
+    pub const client_websocket_handshake = @import("client_websocket_handshake.zig");
     pub const client_websocket_room = @import("client_websocket_room.zig");
     pub const client_websocket_timer = @import("client_websocket_timer.zig");
     pub const client_websocket_options = @import("client_websocket_options.zig");
@@ -91,6 +92,7 @@ test {
     _ = @import("client_websocket_errors_test.zig");
     _ = @import("client_websocket_room_test.zig");
     _ = @import("client_websocket_timer_test.zig");
+    _ = @import("client_websocket_deflate_test.zig");
     _ = @import("pull_test.zig");
     _ = @import("values_test.zig");
     _ = @import("context_test.zig");

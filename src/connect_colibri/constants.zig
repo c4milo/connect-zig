@@ -73,8 +73,9 @@ pub const websocket_events_per_piece_max = 65_536;
 /// (Connect protocol, "Connection Closure": a byte limit). Past it the route closes the
 /// connection.
 pub const websocket_drain_bytes_max = 64 * 1024;
-/// The smallest B message a route compresses, where the handshake agreed permessage-deflate:
-/// below it, DEFLATE's blocks outweigh what compression saves, as for an envelope.
+/// The smallest B message a route or a client call compresses, where the handshake agreed
+/// permessage-deflate: below it, DEFLATE's blocks outweigh what compression saves, as for an
+/// envelope.
 pub const websocket_compress_len_min = 1024;
 /// The octets of the message of an error that names a metadata key (Connect protocol, "Request
 /// Metadata and Allow List").

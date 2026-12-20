@@ -143,7 +143,7 @@ test "a message waits for body_taken while the pool holds a piece, and one more 
     var sender = fixture.call.sender();
     // The pool holds the M frame. The request buffer holds one short message more after it,
     // and the first frame of a long one.
-    const long = "x" ** 30;
+    const long = "x" ** 62;
     try sender.send(&.{ .text = "a" });
     try sender.send(&.{ .text = long });
     try testing.expectEqual(@as(usize, 1), fixture.pool.count);
@@ -171,7 +171,7 @@ test "a message after close_send is refused, while the C message waits and after
     var sender = fixture.call.sender();
     // The pool holds the M frame, and the request buffer the first frame of a long message. So
     // the C message waits behind the rest of that message.
-    try sender.send(&.{ .text = "x" ** 30 });
+    try sender.send(&.{ .text = "x" ** 62 });
     try sender.close_send();
     // Connect protocol, "End of Stream and Cancellation": a client MUST NOT send any message
     // after C.

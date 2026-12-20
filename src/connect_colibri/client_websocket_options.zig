@@ -1,6 +1,7 @@
 //! What a program gives a `ClientWebSocketCall` (decision 61): its random source, its memory,
 //! and the options of its tunnel.
 const connect = @import("connect");
+const route_app = @import("route_app.zig");
 
 /// The source of a call's random octets: the nonce of its handshake (RFC 6455 §4.1) and the
 /// masking key of each frame it writes (§5.3). The program gives a cryptographically secure
@@ -17,10 +18,10 @@ pub const Random = struct {
 };
 
 pub const Buffers = struct {
-    /// What the call writes. `body` holds the frames that wait for the pool: a frame's header and
-    /// one octet at least, and a message longer than it leaves as fragments. `scratch.message`
-    /// holds the message being written: the M message, then each B message. `values` holds the
-    /// handshake's target.
+    /// What the call writes. `body` holds the frames that wait for the pool: 90 octets at least,
+    /// the call's longest Close frame, which leaves whole. A message longer than it leaves as
+    /// fragments. `scratch.message` holds the message being written: the M message, then each B
+    /// message. `values` holds the handshake's target.
     request: connect.client.Buffers,
     /// The header section of the handshake's response, each line's name and value and four
     /// octets (colibri decision 152).
@@ -28,7 +29,8 @@ pub const Buffers = struct {
     /// The response's messages that the program has not read, each in an envelope, and the body
     /// of a response that refused the handshake. It holds the longest message the call reads
     /// and an envelope's prefix. A message that arrives while the program's unread messages
-    /// leave it too little room waits until the program read.
+    /// leave it too little room waits until the program read. A compressed message inflates
+    /// into it, and needs one octet of room past its end.
     body: []u8,
     /// Where colibri writes each piece of the tunnel, which the call reads and gives back at
     /// once, but for a piece that waits for room in `body`.
@@ -41,7 +43,8 @@ pub const Buffers = struct {
 
 /// The options of a call's tunnel, beside the codec, the timeout, and the headers that
 /// `connect.client.Options` names (decision 61 as amended on 2026-12-20). Each is off by
-/// default: the owner has ruled no default for a client's Ping or its idle timeout.
+/// default: the owner has ruled no default for a client's Ping or its idle timeout, and
+/// compression takes memory that the program places.
 pub const Options = struct {
     /// The interval of the Ping frames that the call writes, which keep the connection open
     /// through intermediaries that close idle ones (Connect protocol, "Deadlines and
@@ -53,4 +56,12 @@ pub const Options = struct {
     /// this time over `constants.websocket_idle_spans`, rounded up. So it fails at most one such
     /// span late, beside the program's own lateness in calling `on_timer`, and never early.
     idle_ns: ?u64 = null,
+    /// permessage-deflate (RFC 7692), with the program's pool of decoders and its encoder, or
+    /// null to offer no compression (Connect protocol, "Compression and Size Limits"). The
+    /// handshake then offers the extension with no context takeover either way. Once the 101
+    /// accepts it, the call inflates each compressed message of the server's, and compresses
+    /// each B message of `constants.websocket_compress_len_min` octets or more while no other
+    /// message holds the encoder. A 101 that accepts it without both context takeover
+    /// parameters fails the call with `internal`.
+    deflate: ?route_app.WebSocket.Deflate = null,
 };

@@ -29,7 +29,8 @@ pub fn keep(call: anytype, bytes: []const u8) void {
     const inbox = &call.inbox;
     const room = inbox.room();
     if (bytes.len <= room.len) {
-        @memcpy(room[0..bytes.len], bytes);
+        // The connection inflates a compressed message's octets in their place.
+        if (bytes.ptr != room.ptr) @memcpy(room[0..bytes.len], bytes);
         inbox.message_len += bytes.len;
         return;
     }
@@ -39,6 +40,24 @@ pub fn keep(call: anytype, bytes: []const u8) void {
     // The octets stay in the input, where `read_frames` keeps them.
     call.tunnel.hold.waiting = true;
     call.tunnel.hold.pending_len = bytes.len;
+}
+
+/// Whether a compressed message stops for room: the connection inflates its octets into the
+/// room, and waits while the room is empty. It waits for the program's read, or fails the call
+/// when the message fills the whole buffer.
+pub fn inflater_waits(call: anytype) bool {
+    const inbox = &call.inbox;
+    if (inbox.message_type == null or !inbox.message_compressed or inbox.room().len > 0) return false;
+    // Connect protocol, "Compression and Size Limits": a message larger than the client reads is
+    // one that no read of the program makes room for.
+    if (!inbox.holds(1)) {
+        receive_file.refuse_too_large(call);
+        return true;
+    }
+    // No octet of the input waits: the connection takes the frame's octets once it has room.
+    call.tunnel.hold.waiting = true;
+    call.tunnel.hold.pending_len = 0;
+    return true;
 }
 
 /// Reads the reported piece from `start` on, `len` octets. Returns whether the call is done with
@@ -81,12 +100,13 @@ pub fn on_read(call: anytype) bool {
 }
 
 /// Moves the octets that wait from the tunnel's input into the room that the program's reads
-/// left. Returns false while the room is shorter than they are.
+/// left. Returns false while the room is shorter than they are, or empty: a compressed message
+/// waits for one octet of room, with no octet in the input.
 fn take_pending(call: anytype) bool {
     const tunnel = &call.tunnel;
     const pending = tunnel.input[0..tunnel.hold.pending_len];
     const room = call.inbox.room();
-    if (pending.len > room.len) return false;
+    if (room.len == 0 or pending.len > room.len) return false;
     @memcpy(room[0..pending.len], pending);
     call.inbox.message_len += pending.len;
     const left = tunnel.input_len - pending.len;

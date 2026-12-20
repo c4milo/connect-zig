@@ -2,8 +2,12 @@
 //! reading of it. Each case runs alone, so every call reuses it. The client holds one `Buffers`
 //! in its `State` (decision 42).
 const connect = @import("connect");
+const websocket = @import("colibri").websocket;
 const rpc = @import("connect_colibri");
 const constants = @import("constants.zig");
+
+/// The decoders of a WebSocket call's compressed messages: one, since a case runs one call.
+const DeflatePool = websocket.deflate.Pool(.{ .count = 1 });
 
 pub const Buffers = struct {
     const Self = @This();
@@ -27,6 +31,10 @@ pub const Buffers = struct {
     /// The response's header lines and trailer lines, which `client_reading.zig` records.
     header_lines: [constants.client_fields_max]connect.Header,
     trailer_lines: [constants.client_fields_max]connect.Header,
+    /// The decoder and the encoder of a WebSocket call's compressed messages, whose handshake
+    /// offers permessage-deflate (decision 61 as amended on 2026-12-20).
+    deflate_pool: DeflatePool,
+    deflate_encoder: rpc.WebSocket.Encoder,
 
     /// The buffers of a call: with pieces of the response for a streamed one.
     pub fn call(self: *Self, streamed: bool) rpc.ClientCallBuffers {
@@ -58,6 +66,14 @@ pub const Buffers = struct {
             .metadata = &self.response_metadata,
             .metadata_entries = &self.header_lines,
         };
+    }
+
+    /// The permessage-deflate of a WebSocket call. The decoder and the encoder start free: each
+    /// case runs one call, once the call before it ended.
+    pub fn websocket_deflate(self: *Self) rpc.WebSocket.Deflate {
+        self.deflate_pool.init();
+        self.deflate_encoder.busy = false;
+        return .{ .decoders = self.deflate_pool.storage(), .encoder = &self.deflate_encoder };
     }
 
     /// The storage the response is read with. A receive limit bounds each message the client

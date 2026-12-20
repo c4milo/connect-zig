@@ -963,6 +963,41 @@ Each step names the check that proves it. A step is done when its check passes i
     `websocket_idle_checks`. Check: the tests of `websocket_timing.zig` and of
     `websocket_idle_test.zig`, each named for its section of the protocol, and their mutations
     against `zig build test-connect-colibri`.
+73. **The WebSocket client's keepalive, compression, and back-pressure** (decision 61 as
+    amended on 2026-12-20). Step 69's client failed a call whose program read later than its
+    response buffer filled, wrote no Ping, and offered no compression. The owner asked on
+    2026-12-20 for a wait in place of the failure, a Ping, an idle timeout, and
+    permessage-deflate.
+    - A message that the response buffer holds, but not in the room that the unread messages
+      leave, waits. The call holds the pool's piece that carries it, so colibri reads no more
+      of the connection, and takes the piece again at `on_read`, which the program calls once
+      it read. A message longer than the whole buffer still fails the call with
+      `resource_exhausted` and 1009.
+    - A message whose start arrives while the unread messages leave less than the room of its
+      envelope's prefix no longer moves octets past the buffer's end once the program read.
+    - `ClientWebSocketOptions` names a Ping interval and an idle timeout, each null by default.
+      The call reads no clock: it names the span of its one timer with `timer_ns`, and the
+      program calls `on_timer` when that span passed. At each interval a masked Ping with no
+      payload leaves. A server that sends nothing for the timeout fails the call with
+      `unavailable` and 3102, at most a quarter of the timeout late
+      (`constants.websocket_idle_spans`).
+    - `ClientWebSocketOptions.deflate`, null by default, gives the call the program's decoders
+      and encoder. The handshake then offers permessage-deflate with no context takeover either
+      way. A 101 that lacks either parameter, or accepts another extension, fails the call with
+      `internal` and 3102. The call inflates each compressed message into its response buffer,
+      and compresses each `B` message of `constants.websocket_compress_len_min` octets or more.
+    - `init` asserts that the request buffer holds the call's longest Close frame, 90 octets.
+    New public names: `ClientWebSocketCall.on_read`, which a program needs to take a message
+    that waited for room; `connect_colibri.ClientWebSocketOptions`, with `ping_interval_ns` and
+    `idle_ns`, which `init` takes after `connect.client.Options`; `ClientWebSocketCall.timer_ns`
+    and `on_timer`, which a program that sets either option needs;
+    `constants.websocket_idle_spans`; and `ClientWebSocketOptions.deflate`, of the type
+    `WebSocket.Deflate` that a route takes, which a program that compresses needs.
+    Check: the tests of `client_websocket_room_test.zig`, `client_websocket_timer_test.zig`, and
+    `client_websocket_deflate_test.zig`, their mutations against
+    `zig build test-connect-colibri`, the streaming example's check, and the conformance
+    runner's WebSocket cases in client mode.
+
 74. **The plugin writes the WebSocket routes** (decision 60 as amended on 2026-12-20). A
     program named each WebSocket route by hand, and the owner asked on 2026-12-20 for the
     plugin to write them.
@@ -993,33 +1028,6 @@ Each step names the check that proves it. A step is done when its check passes i
     New limit in `connect_colibri/constants.zig`: `websocket_idle_ns_default`. Check: the tests,
     their mutations against `zig build test-connect-colibri`, and the conformance runner in
     server mode.
-
-73. **The WebSocket client's keepalive, compression, and back-pressure** (decision 61 as
-    amended on 2026-12-20). Step 69's client failed a call whose program read later than its
-    response buffer filled, and wrote no Ping. The owner asked on 2026-12-20 for a wait in place
-    of the failure, a Ping, and an idle timeout.
-    - A message that the response buffer holds, but not in the room that the unread messages
-      leave, waits. The call holds the pool's piece that carries it, so colibri reads no more
-      of the connection, and takes the piece again at `on_read`, which the program calls once
-      it read. A message longer than the whole buffer still fails the call with
-      `resource_exhausted` and 1009.
-    - A message whose start arrives while the unread messages leave less than the room of its
-      envelope's prefix no longer moves octets past the buffer's end once the program read.
-    - `ClientWebSocketOptions` names a Ping interval and an idle timeout, each null by default.
-      The call reads no clock: it names the span of its one timer with `timer_ns`, and the
-      program calls `on_timer` when that span passed. At each interval a masked Ping with no
-      payload leaves. A server that sends nothing for the timeout fails the call with
-      `unavailable` and 3102, at most a quarter of the timeout late
-      (`constants.websocket_idle_spans`).
-    New public names: `ClientWebSocketCall.on_read`, which a program needs to take a message
-    that waited for room; `connect_colibri.ClientWebSocketOptions`, with `ping_interval_ns` and
-    `idle_ns`, which `init` takes after `connect.client.Options`; `ClientWebSocketCall.timer_ns`
-    and `on_timer`, which a program that sets either option needs; and
-    `constants.websocket_idle_spans`.
-    Check: the tests of `client_websocket_room_test.zig` and `client_websocket_timer_test.zig`,
-    their mutations against
-    `zig build test-connect-colibri`, the streaming example's check, and the conformance
-    runner's WebSocket cases in client mode.
 
 ### Step records
 
@@ -4230,6 +4238,39 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`, the conformance runner, the interop checks, the fuzzer, and
     `tools/perf_check.sh`.
 
+- **Step 73, the WebSocket client's back-pressure, keepalive, and compression** (decision 61 as
+  amended on 2026-12-20). The checks ran on Linux x86-64 with Zig 0.16.0, on 2026-12-20, at
+  colibri commit `d6356367`, on a machine of 4 cores. Each feature is a commit of its own.
+  - `zig build test` passed with the lint, every module's tests, the examples and the check of
+    the generated code. `zig build test-connect-colibri` passed 277 tests.
+    `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed.
+  - `zig build example-streaming` printed "streaming: Chat over WebSocket answered, full-duplex
+    over h11" after each commit.
+  - Runner v1.0.8 in client mode, with `--run '**/WebSocket:true/**'`, passed its 264 cases
+    after each commit. From the third commit on, the conformance client offers
+    permessage-deflate. The reference server accepted it, and the client inflated the server's
+    compressed messages. No message of the client's reached 1,024 octets, so the runner read
+    none that the client compressed: the unit tests hold that path.
+  - Mutations against `zig build test-connect-colibri`, 91:
+    - The wait for room, 29, each `CAUGHT`: 20 in `client_websocket_room.zig`, 8 in
+      `client_websocket_receive.zig`, and 1 in `client_websocket.zig`. A mutant of
+      `Inbox.holds` at the buffer's last octet was `NOT CAUGHT` until its unit test.
+    - The Ping and the idle timeout, 24, each `CAUGHT`, in `client_websocket_timer.zig`,
+      `client_websocket_send.zig`, and the 101's handler.
+    - Compression, 38: 37 `CAUGHT` and 1 `NOT CAUGHT`. 11 are in
+      `client_websocket_handshake.zig`, 13 in `client_websocket_send.zig`, 6 in
+      `client_websocket_room.zig`, 5 in `client_websocket_receive.zig`, and 3 in
+      `client_websocket.zig`. A skip of the extension's name in the 101 changed no behaviour,
+      since no parameter has that name, and went. The mutant `NOT CAUGHT` gives colibri the
+      message once where its encoder took octets and wrote no frame. colibri's encoder never
+      did that here: a message of 300,000 octets, in rooms of 11 to 4,096 octets, gave no such
+      pass. The call keeps the second pass, since colibri's `Sent` allows it.
+    - Four mutants that did not compile were written again.
+  - Not mutated: the bounds of the loops, and the assertion of `init` on the request buffer's
+    room, which no test can reach without a halt.
+  - Not run: `tools/ci.sh`, `tools/perf_check.sh`, the interop checks, the fuzzer, and
+    `tools/package_check.sh`.
+
 - **Step 74, the WebSocket routes that the plugin writes** (decision 60 as amended on
   2026-12-20). The checks ran on 2026-12-20.
   - `zig build test-plugin` passed its 41 tests. The new one holds a service's list to each
@@ -4280,7 +4321,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
   handler with `next`, and the POST route's `on_finish` for a client that goes away in the
   middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
-  Not built for a client: permessage-deflate (decision 61).
+  Not built for a client: a bound on the compressed octets of one message (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

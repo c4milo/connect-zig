@@ -1586,8 +1586,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       program's timer keeps the deadline. The handshake's query still carries
       `connect-timeout-ms` for the server.
     - The call offers no permessage-deflate. A 101 that accepts an extension fails the call
-      with `internal` and a Close frame with 3102, whose reason names it.
-    - Not built: compression.
+      with `internal` and a Close frame with 3102, whose reason names it. The amendment of
+      2026-12-20 below adds an option that offers it.
     - Beaten: a mode of `ClientCall`, which would add a tunnel's state and a branch for it to
       each call over HTTP. Beaten: a random source inside the call, which non-negotiable 4
       refuses. Beaten: the `M` message with the handshake, which colibri refuses before the
@@ -1651,6 +1651,44 @@ first. Cite an entry by number in code and commits ("decision 6").
         carry. Beaten: one span of the whole timeout, which fails up to twice the timeout
         after the server's last octet. Beaten: a default interval, which the owner has not
         ruled.
+    - Amended on 2026-12-20, on the owner's request: permessage-deflate (design §8 step 73).
+      - `ClientWebSocketOptions.deflate` gives the call the program's pool of decoders and its
+        encoder, the types a route takes: `WebSocket.Deflate` and `WebSocket.Encoder`. It is
+        null by default, since the program places that memory. A call without it keeps the
+        rule above.
+      - With it, the handshake offers `permessage-deflate; client_no_context_takeover;
+        server_no_context_takeover`, colibri's `websocket.deflate.offer`. colibri's
+        `read_response` reads the 101. The call also requires `client_no_context_takeover`,
+        which colibri's reader does not. A 101 that lacks either parameter, names one that is
+        not defined, or accepts the extension twice fails the call with `internal` and a Close
+        frame with 3102, whose reason names both parameters. One that accepts another
+        extension fails the same way, and its reason names the offer. A 101 that accepts no
+        extension runs the call with no compression.
+      - The connection inflates each compressed message into the response buffer, where a
+        plain message goes. A compressed message waits for room as a plain one does, but it
+        needs one octet of room past its end, since the decoder ends the message in that room.
+        So a compressed message that fills the whole buffer fails with `resource_exhausted`
+        and 1009, where a plain one passes. colibri's `message_len_max` bounds the inflated
+        octets. A message that finds no decoder free fails the call with
+        `resource_exhausted`.
+      - A `B` message of `constants.websocket_compress_len_min` octets or more leaves
+        compressed while no other message holds the encoder, as a route's does, and gives the
+        encoder back at its last frame. A call that closes gives the encoder back at once. The
+        connection gives the decoder of a cut message back once the call's Close frame left,
+        or once the exchange ended (colibri's `transport_closed`).
+      - The request buffer holds the call's longest Close frame, since a control frame leaves
+        whole, and `init` asserts it. The reason that names both parameters makes that frame
+        90 octets.
+      - What it costs: the program places a decoder pool and an encoder of about 163 KiB,
+        which the calls of a loop may share. A compressed message needs one octet of the
+        response buffer more than a plain one.
+      - Not built: a bound on the compressed octets of one message, which the protocol asks
+        of a receiver that enforces a limit. colibri bounds the inflated octets alone. The
+        margin past the limit is the owner's to rule.
+      - Beaten: compression of the `M` message, which carries a few headers. Beaten: a
+        message that waits for the encoder, which would delay it behind another call's
+        message. Beaten: colibri's reader alone, which takes a 101 without
+        `client_no_context_takeover`, where the protocol asks a client to fail it.
 
 ## Validation
 

@@ -1,6 +1,7 @@
-//! What a client call reads of its WebSocket tunnel (decision 61): the handshake's response,
-//! then the server's M message, its B messages and its S message (Connect protocol,
-//! "WebSocket-Response"). `client_websocket_send.zig` writes the client's half.
+//! What a client call reads of its WebSocket tunnel (decision 61): the server's M message, its B
+//! messages and its S message (Connect protocol, "WebSocket-Response"), once
+//! `client_websocket_handshake.zig` read the 101. `client_websocket_send.zig` writes the
+//! client's half.
 //!
 //! colibri's `websocket.Connection` reads the frames. The call joins each message in its
 //! response buffer, and reads it by its marker. It keeps a B message and the S message there as
@@ -34,6 +35,9 @@ pub const Inbox = struct {
     /// included.
     message_type: ?connect.websocket.FrameType = null,
     message_len: usize = 0,
+    /// The message being read is compressed, so the connection inflates its octets into the
+    /// room.
+    message_compressed: bool = false,
 
     /// Where the next octets of the message being read go. Empty once the buffer is full.
     pub fn room(inbox: *const Inbox) []u8 {
@@ -81,23 +85,6 @@ pub const Inbox = struct {
     }
 };
 
-/// What a 101 breaks of the handshake that the client sent.
-const Refusal = enum {
-    accept,
-    subprotocol,
-    extension,
-
-    /// statuscodes.md, INTERNAL: the 101 does not answer the handshake.
-    fn failure(refusal: Refusal) connect.RpcError {
-        return .{ .code = .internal, .message = switch (refusal) {
-            .accept => "the server's Sec-WebSocket-Accept does not answer the handshake",
-            .subprotocol => "the server selected no subprotocol that the client offered",
-            .extension => "the server accepted a websocket extension that the client did not offer",
-        } };
-    }
-};
-/// The reason of the Close frame of a 101 that accepts an extension.
-const extension_reason = "the client offered no websocket extension";
 /// statuscodes.md, RESOURCE_EXHAUSTED: a response message longer than the client reads.
 const too_large: connect.RpcError = .{ .code = .resource_exhausted, .message = "message larger than the client reads" };
 const too_many_frames: connect.RpcError = .{ .code = .internal, .message = "more websocket frames in one piece than the client reads" };
@@ -118,60 +105,6 @@ pub fn fail(call: anytype, failure: connect.RpcError) void {
 fn protocol_error(call: anytype, violation: []const u8) void {
     fail(call, .{ .code = .internal, .message = violation });
     send_file.close(call, connect.websocket.close_of_protocol_error(.client), "");
-}
-
-/// Reads the head of the handshake's response. A 101 that answers the handshake opens the
-/// tunnel, and the M message leaves at once (Connect protocol, "Message Ordering and
-/// Cardinality": a client MUST send M immediately after the socket opens).
-pub fn on_headers(call: anytype) void {
-    const tunnel = &call.tunnel;
-    assert(tunnel.phase == .handshake and tunnel.headers_seen);
-    // Connect protocol, "Handshake Failures and In-Band Rejections": a client that is no browser
-    // fails the RPC at any response other than 101. `read` reads its status and its body.
-    if (call.response.status != constants.status_switching_protocols) {
-        tunnel.phase = .refused;
-        return;
-    }
-    const refusal = handshake_refusal(call);
-    // Connect protocol, "Compression and Size Limits": the marker byte MUST NOT count toward the
-    // limit of a message's size.
-    const message_len_max = call.reader.storage.scratch.message.len + marker_len;
-    call.connection.init(.{ .role = .client, .message_len_max = message_len_max, .cpu_features = call.client.cpu_features });
-    tunnel.phase = .open;
-    if (refusal) |found| return refuse_upgrade(call, found);
-    // The program canceled the call before the 101.
-    if (tunnel.canceled) return send_file.close(call, .normal, "");
-    timer_file.start(call);
-    // A piece that the pool refuses ends the exchange, which its `finished` event reports.
-    send_file.pump(call) catch {};
-}
-
-/// Ends a tunnel whose 101 does not answer the handshake.
-fn refuse_upgrade(call: anytype, refusal: Refusal) void {
-    fail(call, refusal.failure());
-    // Connect protocol, "Compression and Size Limits": a client closes with 3102 at
-    // compression parameters it does not accept, and names them in the close reason.
-    if (refusal == .extension) return send_file.close(call, .client_error, extension_reason);
-    // Connect protocol, "WebSocket-Response": any non-browser client MUST fail the connection
-    // without a Close frame.
-    send_file.hang_up(call);
-}
-
-/// What a 101 breaks of the handshake that the client sent, or null.
-fn handshake_refusal(call: anytype) ?Refusal {
-    const lines = &call.response.headers;
-    const codec = call.call.speaks.codec;
-    // RFC 6455 §4.1: a 101 whose Sec-WebSocket-Accept does not answer the key fails the
-    // connection.
-    websocket.handshake.check_accept(lines, &call.key) catch return .accept;
-    const echoed = websocket.handshake.response_protocol(lines, connect.websocket.token(codec)) catch return .subprotocol;
-    // Connect protocol, "WebSocket-Response": if the server echoes an unoffered token or echoes
-    // no token, the handshake has failed.
-    if (connect.websocket.selected(echoed, &.{codec}) == null) return .subprotocol;
-    // RFC 6455 §9.1: a 101 that accepts an extension the client did not offer fails the
-    // connection. The call offers none (decision 61).
-    _ = websocket.deflate.read_response(lines, false) catch return .extension;
-    return null;
 }
 
 /// Reads a piece of `len` octets of the tunnel, or of the body of a response that refused the
@@ -251,17 +184,18 @@ pub fn read_frames(call: anytype) void {
     var offset: usize = 0;
     // Bounded: each pass reads an octet, or one of the two events of a message's ends.
     for (0..constants.websocket_events_per_piece_max) |_| {
-        // A call that closed reads no frame more.
-        if (tunnel.phase != .open) break;
-        // The call agreed no compression, so the connection decodes nothing: each event's
-        // octets are in the input.
-        const received = call.connection.receive(tunnel.input[offset..tunnel.input_len], &.{}) catch return connection_failed(call);
+        // A call that closed reads no frame more, and a compressed message waits for room.
+        if (tunnel.phase != .open or room_file.inflater_waits(call)) break;
+        // The connection inflates a compressed message's octets into the room, and leaves a
+        // plain message's octets in the input.
+        const start = offset;
+        const received = call.connection.receive(tunnel.input[offset..tunnel.input_len], call.inbox.room()) catch return connection_failed(call);
         offset += received.consumed;
         const event = received.event orelse {
             if (received.consumed == 0) break;
             continue;
         };
-        take_event(call, event);
+        take_event(call, event, tunnel.input[start..offset]);
         // The event's octets end where the connection stopped, and stay in the input.
         if (tunnel.hold.waiting) {
             offset -= tunnel.hold.pending_len;
@@ -298,12 +232,16 @@ fn connection_failed(call: anytype) void {
         // Connect protocol, "Compression and Size Limits": an oversized server message fails
         // the RPC with `resource_exhausted`. The connection closes with 1009.
         error.MessageTooBig => too_large,
+        // statuscodes.md, RESOURCE_EXHAUSTED: the program's pool has no decoder free for a
+        // compressed message. The connection closes with 1011.
+        error.DecodersExhausted => .{ .code = .resource_exhausted, .message = "no decoder of compressed messages is free" },
         else => .{ .code = .internal, .message = "the server broke a rule of the websocket protocol" },
     });
     send_file.answer_close(call);
 }
 
-fn take_event(call: anytype, event: websocket.Connection.Event) void {
+/// Takes one event of the connection, whose octets in the tunnel's input are `octets`.
+fn take_event(call: anytype, event: websocket.Connection.Event, octets: []const u8) void {
     const inbox = &call.inbox;
     switch (event) {
         .message => |kind| {
@@ -312,6 +250,7 @@ fn take_event(call: anytype, event: websocket.Connection.Event) void {
                 .binary => .binary,
             };
             inbox.message_len = 0;
+            inbox.message_compressed = starts_compressed(octets);
         },
         .data => |bytes| room_file.keep(call, bytes),
         .end => take_message(call),
@@ -319,6 +258,14 @@ fn take_event(call: anytype, event: websocket.Connection.Event) void {
         .ping, .pong => {},
         .close => |frame| server_closed(call, frame),
     }
+}
+
+/// Whether the frame header that starts a message marks it compressed (RFC 7692 §6: RSV1 on a
+/// message's first frame). The connection read the header whole, and takes RSV1 only where the
+/// handshake agreed the extension.
+fn starts_compressed(header: []const u8) bool {
+    const read = websocket.frame.read_header(header) catch unreachable;
+    return read.?.header.rsv1;
 }
 
 /// The server's Close frame arrived (RFC 6455 §5.5.1): the connection owes the Close frame that

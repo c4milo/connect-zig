@@ -601,7 +601,9 @@ const Call = rpc.ClientWebSocketCall(streaming.StreamingService.chat, .{});
 `init` takes the options of the call's tunnel, the call's memory, and the program's random
 source: a cryptographically secure one, since the library reads no random source. The call
 takes the nonce of its handshake and the masking key of each frame from it. The options,
-`rpc.ClientWebSocketOptions`, name a Ping interval and an idle timeout, each off by default.
+`rpc.ClientWebSocketOptions`, name a Ping interval and an idle timeout, each off by default, and
+`deflate`, the storage of permessage-deflate, null by default. It has the type of a route's
+`deflate`: a pool of decoders, and an encoder.
 
 ```zig
 const random: rpc.ClientWebSocketRandom = .{ .context = chat, .fill_fn = fill_random };
@@ -653,10 +655,14 @@ arrived, and its trailers are in the response's `metadata`.
 > the program's own timer keeps, since the call reads no clock. With a Ping interval or an idle
 > timeout, the program arms a timer with the span that `timer_ns` names, from the `headers`
 > event on, and calls `on_timer` when it fires. A server that sends nothing for the idle
-> timeout fails the call with `unavailable`. The call offers no compression. An answer that the
-> response buffer has no room for waits, and colibri reads no more of the connection until the
-> program read and called `on_read`. An answer longer than the whole buffer fails the call with
-> `resource_exhausted`.
+> timeout fails the call with `unavailable`. With `deflate`, the call offers permessage-deflate
+> with no context takeover either way. It inflates each compressed answer into its response
+> buffer, which needs one byte of room past the answer. It compresses each message of 1,024
+> bytes or more while its encoder is free. A server that accepts the offer without both
+> parameters fails the call with `internal`. The request buffer holds 90 bytes at least, the
+> call's longest Close frame. An answer that the response buffer has no room for waits, and
+> colibri reads no more of the connection until the program read and called `on_read`. An answer
+> longer than the whole buffer fails the call with `resource_exhausted`.
 > [examples/streaming](../examples/streaming) calls Chat this way.
 
 ## Protobuf editions

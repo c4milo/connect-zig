@@ -25,9 +25,11 @@ const client_call = @import("client_call.zig");
 const client_stream = @import("client_stream.zig");
 const send_file = @import("client_websocket_send.zig");
 const receive_file = @import("client_websocket_receive.zig");
+const handshake_file = @import("client_websocket_handshake.zig");
 const room_file = @import("client_websocket_room.zig");
 const timer_file = @import("client_websocket_timer.zig");
 const options_file = @import("client_websocket_options.zig");
+const route_app = @import("route_app.zig");
 const constants = @import("constants.zig");
 
 /// The program's random source, the call's memory, and its options of the tunnel.
@@ -63,6 +65,11 @@ pub const Tunnel = struct {
     /// took yet, a slice of the call's scratch. Null once its last frame is written.
     unsent: ?[]const u8 = null,
     unsent_type: connect.websocket.FrameType = .text,
+    /// The message that waits is compressed, so it holds the program's encoder: it set
+    /// `encoder.busy`, and clears it once the message's last frame is written or dropped.
+    unsent_compressed: bool = false,
+    /// The program's encoder, from a 101 that accepted permessage-deflate on.
+    encoder: ?*route_app.WebSocket.Encoder = null,
     /// `close_send` ran, and the C message waits behind the message before it.
     end_owed: bool = false,
     end_sent: bool = false,
@@ -92,9 +99,10 @@ pub const Tunnel = struct {
     timing: timer_file.Timing = .{},
 };
 
-/// The header lines of the handshake that the call writes: its version, its key and its
-/// subprotocol (Connect protocol, "WebSocket-Request"). colibri writes Upgrade and Connection.
-const handshake_fields_len = 3;
+/// The header lines of the handshake that the call writes: its version, its key, its
+/// subprotocol (Connect protocol, "WebSocket-Request"), and the offer of permessage-deflate
+/// where the options name it. colibri writes Upgrade and Connection.
+const handshake_fields_max = 4;
 
 /// statuscodes.md, UNAVAILABLE; Connect protocol, "Connection Closure": a client MUST treat a
 /// connection closing without S as a failed RPC, and MUST report `unavailable`.
@@ -123,7 +131,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         call: connect.client.Request,
         request: client.Request,
         response: client.Response,
-        fields: [handshake_fields_len]http.Field,
+        fields: [handshake_fields_max]http.Field,
         key: websocket.handshake.Key,
         random: Random,
         /// The pool `start` handed the call to, and the id it gave.
@@ -167,8 +175,9 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         /// `options` names the codec, the timeout that the handshake's query carries, and the
         /// request's headers, which the M message carries with those the interceptors add.
         /// Connect over WebSocket has no compression of a message, so `request_coding` is
-        /// identity. `tunnel_options` names the tunnel's Ping interval and idle timeout. `random`
-        /// gives the handshake's nonce and each frame's masking key.
+        /// identity. `tunnel_options` names the tunnel's Ping interval, its idle timeout, and its
+        /// permessage-deflate. `random` gives the handshake's nonce and each frame's masking
+        /// key.
         pub fn init(self: *Self, shared: *const connect.Client, context: call_options.Context, options: *const connect.client.Options, tunnel_options: *const Options, random: Random, buffers: *const Buffers) InitError!void {
             // Connect protocol, "Compression and Size Limits": there is no message-level
             // compression, and "WebSocket-Request": the handshake is no Unary-Get-Request.
@@ -176,6 +185,8 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
             assert(options.request_coding == .identity);
             assert(!options.use_get);
             assert(buffers.piece.len > 0);
+            // A Close frame leaves whole, so the request buffer holds the longest.
+            assert(buffers.request.body.len >= handshake_file.close_frame_len_max);
             // A timer of no span would fire at once, again and again.
             assert(tunnel_options.ping_interval_ns != 0 and tunnel_options.idle_ns != 0);
             self.client = shared.*;
@@ -195,16 +206,20 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
             random.fill(&nonce);
             self.key = websocket.handshake.key_of(&nonce);
             // Connect protocol, "WebSocket-Request": the version, the key, and one subprotocol
-            // token, which names the codec. The client sends no `Connect-*` header.
+            // token, which names the codec. The client sends no `Connect-*` header. "Compression
+            // and Size Limits": compression runs only as permessage-deflate, with no context
+            // takeover in either direction (RFC 7692 §7.1.1).
             self.fields = .{
                 .{ .name = "sec-websocket-version", .value = websocket.handshake.version },
                 .{ .name = "sec-websocket-key", .value = &self.key },
                 .{ .name = "sec-websocket-protocol", .value = connect.websocket.token(options.codec) },
+                .{ .name = "sec-websocket-extensions", .value = websocket.deflate.offer },
             };
+            const fields_len: usize = if (tunnel_options.deflate != null) handshake_fields_max else handshake_fields_max - 1;
             self.request = .{
                 .method = self.call.http_method,
                 .path = self.call.target,
-                .headers = &self.fields,
+                .headers = self.fields[0..fields_len],
                 .streamed = .{ .request = true, .response = true },
                 .websocket = true,
             };
@@ -245,7 +260,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
             assert(!self.tunnel.headers_seen);
             self.tunnel.headers_seen = true;
             self.reader = self.client.response(self.call.speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = "", .streamed = true }, &storage);
-            receive_file.on_headers(self);
+            handshake_file.on_headers(self);
         }
 
         /// The pool's `body` event for the call: a piece of `len` octets of the tunnel. The
@@ -370,6 +385,9 @@ fn cancel_call(self: anytype, failure: connect.RpcError) void {
 fn read_outcome(self: anytype, storage: connect.client.Storage) connect.client.Response {
     if (!self.tunnel.headers_seen) return read_unanswered(self, storage);
     if (self.tunnel.phase == .refused) return read_refused(self, storage);
+    // The exchange may end before the call's Close frame left: the encoder and a decoder go
+    // back all the same.
+    send_file.stop_tunnel(self);
     var response = self.reader;
     response.end_body("");
     // The reader first gives each message that arrived whole. Then it gives the outcome of the

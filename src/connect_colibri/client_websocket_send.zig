@@ -9,7 +9,8 @@
 //! those frames as the next piece, as a streamed `ClientCall` hands its envelopes. A message
 //! that the buffer does not hold whole leaves as fragments (RFC 6455 §5.4; Connect protocol,
 //! "WebSocket-Message": senders may fragment a message), and waits in the call's scratch for
-//! the room of its next frame.
+//! the room of its next frame. Where the 101 accepted permessage-deflate, a long B message
+//! leaves compressed (RFC 7692 §7.2.1).
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
@@ -40,7 +41,38 @@ pub fn send(comptime T: type, call: anytype, message: *const T) client_call.Send
     // Connect protocol, "WebSocket-Message": B is a binary frame if and only if the codec is
     // binary.
     tunnel.unsent_type = connect.websocket.frame_type(.body, call.call.speaks.codec);
+    tunnel.unsent_compressed = take_encoder(tunnel, len - marker_at);
     try pump(call);
+}
+
+/// Takes the program's encoder for a B message of `len` octets, and returns whether the message
+/// leaves compressed: the 101 accepted permessage-deflate, the message is long enough to gain
+/// from it, and no other message holds the encoder.
+fn take_encoder(tunnel: anytype, len: usize) bool {
+    assert(!tunnel.unsent_compressed);
+    const shared = tunnel.encoder orelse return false;
+    if (len < constants.websocket_compress_len_min or shared.busy) return false;
+    shared.busy = true;
+    return true;
+}
+
+/// Gives the program's encoder back, when a compressed message of the call holds it: once the
+/// message's last frame is written, and once the tunnel closes, which drops the message.
+fn release_encoder(tunnel: anytype) void {
+    if (!tunnel.unsent_compressed) return;
+    tunnel.unsent_compressed = false;
+    const shared = tunnel.encoder.?;
+    assert(shared.busy);
+    shared.busy = false;
+}
+
+/// The call writes no frame more: its Close frame left, or its exchange ended. The
+/// encoder goes back, and the connection gives back the decoder of a compressed message that
+/// the tunnel's close cut (colibri's `transport_closed`). The call reads no frame after it.
+pub fn stop_tunnel(call: anytype) void {
+    call.outgoing.closed = true;
+    release_encoder(&call.tunnel);
+    _ = call.connection.transport_closed();
 }
 
 /// Ends `call`'s request stream with the C message, after the message that waits.
@@ -82,6 +114,7 @@ pub fn close(call: anytype, code: connect.websocket.CloseCode, reason: []const u
     const tunnel = &call.tunnel;
     assert(tunnel.phase == .open);
     tunnel.phase = .closing;
+    release_encoder(tunnel);
     tunnel.close_code = code;
     tunnel.close_reason = reason;
     call.outgoing.queued_end = call.outgoing.held_end;
@@ -95,6 +128,7 @@ pub fn answer_close(call: anytype) void {
     const tunnel = &call.tunnel;
     assert(tunnel.phase == .open);
     tunnel.phase = .closing;
+    release_encoder(tunnel);
     pump(call) catch {};
 }
 
@@ -122,7 +156,7 @@ pub fn pump(call: anytype) client_call.SendError!void {
         call.outgoing.queue(written);
         // RFC 6455 §5.5.1: after its Close frame an endpoint sends no more data, so the piece
         // that holds it is the body's last.
-        if (call.connection.close_sent) call.outgoing.closed = true;
+        if (call.connection.close_sent) stop_tunnel(call);
     }
     const piece = call.outgoing.owed() orelse return;
     try call.pool.write_body(call.id, piece.octets, piece.end);
@@ -164,23 +198,42 @@ fn write_next(call: anytype, room: []u8) ?usize {
 /// Writes one frame of the message that waits, with as much of it as `room` holds.
 fn write_piece(call: anytype, room: []u8) usize {
     const tunnel = &call.tunnel;
-    const payload = tunnel.unsent.?;
     const kind: websocket.Kind = switch (tunnel.unsent_type) {
         .text => .text,
         .binary => .binary,
     };
     // RFC 6455 §5.5.1: a tunnel that closes writes its Close frame first, and no frame after it.
     assert(tunnel.phase == .open);
-    const sent = call.connection.write_data(room, payload, .{ .kind = kind, .mask_key = mask_key(call) }) catch |failure| switch (failure) {
+    const encoder = if (tunnel.unsent_compressed) &tunnel.encoder.?.state else null;
+    const data: websocket.Connection.Data = .{ .kind = kind, .mask_key = mask_key(call), .encoder = encoder };
+    // Bounded: a pass that writes no frame takes an octet of the payload at least, and a pass
+    // with no octet left writes a frame or returns.
+    for (0..tunnel.unsent.?.len + 1) |_| {
+        if (write_pass(call, room, data)) |written| return written;
+    }
+    unreachable;
+}
+
+/// Gives colibri the rest of the message that waits, once, and returns the octets of the frame
+/// it wrote, or null where its encoder took octets and wrote no frame.
+fn write_pass(call: anytype, room: []u8, data: websocket.Connection.Data) ?usize {
+    const tunnel = &call.tunnel;
+    const payload = tunnel.unsent.?;
+    const sent = call.connection.write_data(room, payload, data) catch |failure| switch (failure) {
         // The room holds less than a frame's header and one octet: the frame waits.
         error.NoSpaceLeft => return 0,
-        // The tunnel writes one message at a time, each frame with the message's type, and
-        // compresses none. It is open, so the connection takes data. The other errors are a
-        // control frame's.
+        // The tunnel writes one message at a time, each frame with the message's type and
+        // coding, and compresses only where the 101 accepted the extension. It is open, so the
+        // connection takes data. The other errors are a control frame's.
         else => unreachable,
     };
+    assert(sent.consumed <= payload.len);
     tunnel.unsent = if (sent.ended) null else payload[sent.consumed..];
-    return sent.written;
+    if (sent.ended) release_encoder(tunnel);
+    // colibri's encoder may take octets and hold them, and write no frame yet: the next pass
+    // gives it the rest.
+    if (sent.written > 0 or sent.ended or sent.consumed == 0) return sent.written;
+    return null;
 }
 
 /// Writes the Ping that the call's timer owes.

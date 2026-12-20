@@ -126,8 +126,10 @@ const extended_len_marker = 126;
 
 /// Octets of each buffer of a test call but the ones named below.
 pub const buffer_len = 256;
-/// Octets of the request buffer: a few frames.
-pub const request_len = 64;
+/// Octets of the request buffer: a few frames, and the call's longest Close frame.
+pub const request_len = 96;
+/// Octets of the message the call writes, and of its work: a B message long enough to compress.
+pub const request_message_len = 2048;
 /// Octets of a piece of the tunnel, fewer than most frames.
 pub const piece_len = 7;
 /// Octets of the response buffer, and of the longest message a test call reads.
@@ -136,7 +138,7 @@ pub const message_len_max = 64;
 const entries_max = 8;
 const frames_max = 16;
 const wire_len = 1024;
-const sent_len = 1024;
+const sent_len = 4096;
 
 pub fn Fixture(comptime method: connect.Method) type {
     return struct {
@@ -155,12 +157,14 @@ pub fn Fixture(comptime method: connect.Method) type {
         frames: [frames_max]Frame = undefined,
         sent: [sent_len]u8 = undefined,
         sent_used: usize = 0,
+        /// Where the server's connection inflates a compressed message of the client's.
+        decoded: [buffer_len]u8 = undefined,
         /// What the server's connection read of a message that the next frames may end.
         reading: SentFrames = .{},
         wire: [wire_len]u8 = undefined,
         request_body: [request_len]u8 = undefined,
-        request_message: [buffer_len]u8 = undefined,
-        request_work: [buffer_len]u8 = undefined,
+        request_message: [request_message_len]u8 = undefined,
+        request_work: [request_message_len]u8 = undefined,
         values: [buffer_len]u8 = undefined,
         /// The octets of `values` that the call gets for its handshake's target.
         values_len: usize = buffer_len,
@@ -316,6 +320,9 @@ fn wait_behind(fixture: anytype, octets: []const u8) void {
 /// The most events that one octet of the client's frames makes: the end of a message with no
 /// payload after its start.
 const events_per_octet_max = 2;
+/// The most events of the octets that the server's connection inflates: one for each fill of
+/// the fixture's `decoded`.
+const inflated_events_max = sent_len / buffer_len;
 
 /// What the server's connection read of the frames that the client sent.
 const SentFrames = struct {
@@ -334,8 +341,8 @@ fn read_sent_frames(fixture: anytype) ![]const Frame {
     const frames = &fixture.reading;
     frames.count = 0;
     var offset: usize = 0;
-    for (0..input.len * events_per_octet_max + 1) |_| {
-        const received = try fixture.server.receive(input[offset..], &.{});
+    for (0..input.len * events_per_octet_max + inflated_events_max + 1) |_| {
+        const received = try fixture.server.receive(input[offset..], &fixture.decoded);
         offset += received.consumed;
         if (received.event) |event| {
             keep_event(fixture, frames, event);

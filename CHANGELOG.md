@@ -68,7 +68,12 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     so colibri reads no more of the connection, until you read and call `on_read`, which takes
     it and returns true. An answer longer than the whole buffer fails the call with
     `resource_exhausted`.
-  - Not yet: permessage-deflate.
+  - `ClientWebSocketOptions.deflate` gives the call the storage of permessage-deflate, of the
+    type of a route's `deflate`. The call then offers it with no context takeover either way,
+    inflates each compressed answer, and compresses each message of 1,024 bytes or more while
+    its encoder is free. A server that accepts the offer without both parameters fails the call
+    with `internal`. Its client in connectrpc's conformance suite offers it.
+  - `init` asserts that the request buffer holds 90 bytes, the call's longest Close frame.
   - [examples/streaming](examples/streaming) calls Chat that way.
 - **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
   example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,
