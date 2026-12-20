@@ -1,8 +1,8 @@
 //! The tests of a POST route's end of a call whose request ends before the route ends the call
-//! (decision 60 as amended on 2026-12-20): the client goes away, resets its stream, or a timeout
-//! of colibri ends the request. The interceptors' `on_finish` sees `canceled` once for each call
-//! that their `on_call` let in, through colibri's router and the engine of
-//! `pull_test_support.zig`.
+//! (decision 60 as amended on 2026-12-20): colibri's error handler answers an error of the route,
+//! the client goes away or resets its stream, or a timeout of colibri ends the request. The
+//! interceptors' `on_finish` sees the code of colibri's result once for each call that their
+//! `on_call` let in, through colibri's router and the engine of `pull_test_support.zig`.
 const std = @import("std");
 const testing = std.testing;
 const connect = @import("connect");
@@ -15,24 +15,31 @@ const content_types = streams.content_types;
 const notes_long = streams.notes_long;
 const fixture_of = streams.fixture_of;
 
-/// Each way a request ends with no reply that its route wrote.
-const cancels = [_]server.Result{
-    .{ .cancelled = .peer_reset },
-    .{ .cancelled = .closed },
-    .{ .cancelled = .{ .timeout = .idle } },
-    .{ .cancelled = .program },
+/// Each way a request ends with no end of the call that its route wrote, and the code that
+/// `on_finish` sees for it (the owner's ruling of 2026-12-20).
+const Ending = struct { result: server.Result, code: connect.Code };
+
+const endings = [_]Ending{
+    // colibri's error handler answered an error of the route, so the response is whole.
+    .{ .result = .sent, .code = .internal },
+    .{ .result = .{ .cancelled = .{ .timeout = .idle } }, .code = .deadline_exceeded },
+    .{ .result = .{ .cancelled = .{ .timeout = .body_rate } }, .code = .deadline_exceeded },
+    .{ .result = .{ .cancelled = .peer_reset }, .code = .canceled },
+    .{ .result = .{ .cancelled = .closed }, .code = .canceled },
+    .{ .result = .{ .cancelled = .refused }, .code = .canceled },
+    .{ .result = .{ .cancelled = .program }, .code = .canceled },
 };
 
-test "decision 60: a POST stream's interceptors see canceled once when its request ends first" {
-    for (shapes) |shape| for (content_types) |content_type| for (cancels) |result| {
+test "decision 60 as amended: a POST stream's interceptors see colibri's result once when its request ends first" {
+    for (shapes) |shape| for (content_types) |content_type| for (endings) |ending| {
         var fixture = fixture_of(.{});
         // The engine takes no octet, so a stream of `notes_long` notes waits for room.
         fixture.call(shape.path, content_type, notes_long, shape.whole_request);
         try testing.expectEqual(@as(usize, 1), fixture.app.calls);
         try testing.expectEqual(@as(usize, 0), fixture.app.finishes);
-        fixture.finish(result);
+        fixture.finish(ending.result);
         try testing.expectEqual(@as(usize, 1), fixture.app.finishes);
-        try testing.expectEqual(@as(?connect.Code, .canceled), fixture.app.outcome);
+        try testing.expectEqual(@as(?connect.Code, ending.code), fixture.app.outcome);
     };
 }
 

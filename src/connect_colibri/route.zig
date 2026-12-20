@@ -158,10 +158,11 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
         }
 
         /// The request finished (colibri decision 163). A call that its route did not end ran
-        /// across callbacks, and the request ended with no reply that the route wrote: the
-        /// client went away, reset the stream, or a timeout of colibri ended it.
-        pub fn on_finished(app: *App, _: *server.RequestContext, state: *Stream.State, _: server.Result) void {
-            finish_unended(dispatch.Interceptors(options.interceptors), app, state);
+        /// across callbacks, and the request ended with no end of the call that the route
+        /// wrote: colibri's error handler answered the route's error, the client went away or
+        /// reset the stream, or a timeout of colibri ended it. `result` says which.
+        pub fn on_finished(app: *App, _: *server.RequestContext, state: *Stream.State, result: server.Result) void {
+            finish_unended(dispatch.Interceptors(options.interceptors), app, state, result);
         }
     };
     // colibri ends the response of a route with no `next` once its body ended and `on_data` ran
@@ -399,18 +400,39 @@ fn stop(comptime I: type, app: anytype, state: anytype, failure: connect.RpcErro
 /// returns, and a trailer that it adds, are dropped. The protocols name no such call: connect-zig
 /// runs it so that an interceptor sees how each call that it let in ended, as the WebSocket
 /// route does (decision 60 as amended on 2026-12-20).
-fn finish_unended(comptime I: type, app: anytype, state: anytype) void {
+fn finish_unended(comptime I: type, app: anytype, state: anytype, result: server.Result) void {
     // A request that the route refused at its head has no call, and the call of one whose
     // `on_call` did not run has no interceptor that let it in.
     if (!state.started) return;
     if (state.call.stage == .finished) return;
     assert(state.call.stage == .running);
-    _ = I.on_finish(app, &state.call, request_ended);
+    _ = I.on_finish(app, &state.call, unended_failure(result));
 }
 
-/// statuscodes.md, CANCELLED: what `on_finish` sees for a call whose request ended before the
-/// route ended the call. colibri's `server.Result` names its own timeouts, and none is the
-/// call's deadline, which the program keeps (decision 3).
+/// What `on_finish` sees for a call whose request ended before the route ended the call, by how
+/// colibri ended the request (colibri decision 126; the owner's ruling of 2026-12-20).
+fn unended_failure(result: server.Result) connect.RpcError {
+    return switch (result) {
+        // colibri decision 103: the response is whole, and the route wrote no end of the call
+        // in it, so colibri's error handler answered an error of the route.
+        .sent => answered_by_server,
+        .cancelled => |reason| switch (reason) {
+            // colibri decision 110: one of colibri's deadlines passed, and it reset the stream.
+            .timeout => server_deadline_passed,
+            // colibri decision 119: the peer reset the stream, the connection stopped, colibri
+            // refused the request, or the program cancelled it.
+            .peer_reset, .closed, .refused, .program => request_ended,
+        },
+    };
+}
+
+/// statuscodes.md, INTERNAL: the server answered the request in place of the route, at an error
+/// of the route.
+const answered_by_server: connect.RpcError = .{ .code = .internal, .message = "the server answered the request before the end of the call" };
+/// statuscodes.md, DEADLINE_EXCEEDED: a deadline of the server ended the request. colibri's
+/// deadlines are rules of HTTP, and none is the call's own, which the program keeps (decision 3).
+const server_deadline_passed: connect.RpcError = .{ .code = .deadline_exceeded, .message = "a deadline of the server ended the request" };
+/// statuscodes.md, CANCELLED: the request ended before the route ended the call.
 const request_ended: connect.RpcError = .{ .code = .canceled, .message = "the request ended before the end of the call" };
 
 /// Ends the call with `failure`, and drops the rest of the body.

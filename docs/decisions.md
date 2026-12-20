@@ -823,10 +823,10 @@ first. Cite an entry by number in code and commits ("decision 6").
       message "token expired during the call". A new call is refused from that instant on (RFC
       7519 §4.1.4), so a stream outlives its token no more than a new call could. The
       interceptor verifies nothing again, and a call on an excluded path has no such end.
-      - The owner's ruling gives the span as "exp" less the verifier's time. The span adds the
-        verifier's leeway, since `verify` takes a token until "exp" and the leeway pass: with
-        no leeway the two are the same, and with one the ruling's span is negative for a token
-        that the leeway let in. The owner rules on it. "exp"'s whole seconds count
+      - The span adds the verifier's leeway, since `verify` takes a token until "exp" and the
+        leeway pass. The owner ruled on 2026-12-20 for "exp" plus the leeway less the
+        verifier's time, over "exp" less that time: with a leeway the second is negative for a
+        token that the leeway let in. "exp"'s whole seconds count
         (`Claims.expires_unix_seconds`), so a call whose "exp" holds a fraction ends a second
         early at most. A span past a u64 of nanoseconds, near 585 years, stays at its largest.
       - Beaten: a span to "exp" alone, which ends at once a call that the leeway let in.
@@ -1569,37 +1569,47 @@ first. Cite an entry by number in code and commits ("decision 6").
         runs no `on_finish` for a client that goes away in the middle of a stream, so the two
         routes differ there. The owner ruled on 2026-12-20 that the POST route matches, in a
         step of its own.
-    - Amended on 2026-12-20, on the owner's ruling above (design §8 step 77): the POST route
-      runs the interceptors' `on_finish` once for a call whose `on_call` ran and whose request
-      ended before the route ended the call. The client went away, reset its stream, or a
-      timeout of colibri ended the request. colibri calls a struct route's `on_finished` at
-      each request's end, and a POST route of a type handler declares it. `on_finish` sees
-      `canceled`, with nothing on the wire, as over WebSocket. colibri's `server.Result` names
-      its own timeouts, and none is the call's deadline, which the program keeps (decision 3),
-      so no result gives `deadline_exceeded`. A call that the route ended, `on_call`'s refusal
-      included, runs no second `on_finish`. The call keeps a stage, `call.Stage`, which the
-      interceptors' hooks set, and the route reads it.
+    - Amended on 2026-12-20, on the owner's rulings (design §8 step 77): the POST route runs the
+      interceptors' `on_finish` once for a call whose `on_call` ran and whose request ended
+      before the route ended the call. colibri's error handler answered an error of the route,
+      the client went away or reset its stream, or a timeout of colibri ended the request.
+      colibri calls a struct route's `on_finished` at each request's end, with its
+      `server.Result` (colibri decision 126), and a POST route of a type handler declares it.
+      Nothing goes on the wire, as over WebSocket. A call that the route ended, `on_call`'s
+      refusal included, runs no second `on_finish`. The call keeps a stage, `call.Stage`, which
+      the interceptors' hooks set, and the route reads it.
+      - The owner ruled on 2026-12-20 that `on_finish` reads the result. `sent`, a response
+        that is whole with no end of the call that the route wrote (colibri decision 103),
+        gives `internal`: colibri's error handler answered in place of the route. A `timeout`
+        (colibri decision 110) gives `deadline_exceeded`. `peer_reset`, `closed`, `refused` and
+        `program` (colibri decision 119) give `canceled`. colibri's deadlines are rules of HTTP,
+        and none is the call's own deadline, which the program keeps (decision 3).
       - A function handler's route declares no `on_finished`: its call runs from `on_call` to
         `on_finish` in one callback. A transcoded route serves unary function handlers alone,
         so it declares none either.
-      - Beaten: `unavailable` for a request that colibri cancelled, which names the server's
-        side for the client's choice. Beaten: a code for each `server.Result`, since a timeout
-        of colibri names a rule of HTTP and not one of the call. Beaten: `on_finished` on every
-        POST route, which adds a callback to each unary call for a call that cannot be left
-        open.
-      - What it costs: three stores and a load for each call, in the interceptors' hooks. A
-        call that failed at an error of the route, which colibri's error handler answered or
-        cancelled, also reads `canceled`.
+      - The WebSocket route keeps `canceled` at colibri's `on_finished`, as the owner ruled for
+        step 75. The two routes give the same code for `peer_reset`, `closed` and `program`. A
+        tunnel's response ends only once the call ended, so it sees no `sent`. A send deadline
+        or a drain deadline of colibri on a tunnel (colibri decision 191) gives `canceled` there,
+        and `deadline_exceeded` on a POST stream.
+      - Beaten: `canceled` for every result, step 77's first form, which hides an error of the
+        route and a deadline of colibri. Beaten: `unavailable` for a request that colibri
+        cancelled, which names the server's side for the client's choice. Beaten: `on_finished`
+        on every POST route, which adds a callback to each unary call for a call that cannot be
+        left open.
+      - What it costs: three stores and a load for each call, in the interceptors' hooks, and
+        one switch on the result at a request's end.
     - Amended on 2026-12-20, on the owner's rulings (design §8 step 78):
       - The WebSocket route runs the interceptors' `on_call` at the client's `M`, for a function
         handler too. The effective headers are what interceptors see and what authentication
         MUST inspect ("Request Metadata and Allow List"). A refusal ends the stream in band:
         the server's `M`, `S` with the refusal, and a Close frame with 1000 ("Handshake
-        Failures and In-Band Rejections"). A function handler still takes its whole request at
-        `C`, where its interceptors' `on_message` run. So a function handler's call that closes
-        before `C` runs `on_finish` with `canceled`, as a type handler's does. Beaten: `on_call`
-        at `C`, which takes a whole request into the route's storage before the interceptors
-        judge its token.
+        Failures and In-Band Rejections"). The owner ruled on 2026-12-20 to keep that path: the
+        server's `M` holds the headers that `on_call` added, such as a challenge. A function
+        handler still takes its whole request at `C`, where its interceptors' `on_message` run.
+        So a function handler's call that closes before `C` runs `on_finish` with `canceled`,
+        as a type handler's does. Beaten: `on_call` at `C`, which takes a whole request into
+        the route's storage before the interceptors judge its token.
       - A call whose `on_call` set a time limit (decision 35 as amended on 2026-12-20) ends
         there as at its deadline: `M` if it did not leave, `S` with the interceptor's error,
         and a Close frame with 1000. The route's one timer counts the limit beside the
@@ -1616,8 +1626,8 @@ first. Cite an entry by number in code and commits ("decision 6").
         open past its token.
       - What it costs: over WebSocket, the timer that ran before `M` is not counted, so the
         deadline, the Pings and the idle check pass late by that part, about a round trip after
-        the 101. The owner rules on it. Beaten: a limit counted from the running timer, which
-        ends the call early by the same part.
+        the 101. The owner ruled on 2026-12-20 to keep it. Beaten: a limit counted from the
+        running timer, which ends the call early by the same part.
 
 61. **A client call over WebSocket
 : a call type of its own, driven as a streamed `ClientCall`

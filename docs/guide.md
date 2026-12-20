@@ -149,8 +149,9 @@ hold the headers, the query, and the trailers, with no message. The interceptor 
 [examples/errors](../examples/errors) writes the counts of messages each call read and wrote as
 trailers, from its `on_finish`. A type handler's call runs across callbacks, so its request can
 end first: the client goes away, or one of colibri's timeouts ends it. `on_finish` still runs
-once then, with `canceled`, when `on_call` ran. Nothing goes to the client, so the outcome it
-returns and the trailers it adds are dropped.
+once then, when `on_call` ran: with `deadline_exceeded` for a timeout of colibri, with `internal`
+when colibri's error handler answered an error of the route, and with `canceled` otherwise.
+Nothing goes to the client, so the outcome it returns and the trailers it adds are dropped.
 
 `on_call` may also cap the time that a stream runs: `ctx.end_after(span_ns, failure)` ends the
 call `span_ns` nanoseconds after the event that `on_call` runs in, with `failure`, unless it

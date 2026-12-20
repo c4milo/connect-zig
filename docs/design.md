@@ -1044,7 +1044,11 @@ Each step names the check that proves it. A step is done when its check passes i
     as amended on 2026-12-20). The owner ruled on 2026-12-20 that the POST route matches the
     WebSocket route here.
     - A POST route of a type handler declares colibri's `on_finished`. When the call's
-      `on_call` ran and the route did not end the call, `on_finish` runs with `canceled`.
+      `on_call` ran and the route did not end the call, `on_finish` runs with the code of
+      colibri's `server.Result`, as the owner ruled on 2026-12-20: `internal` for `sent`, where
+      colibri's error handler answered the route's error; `deadline_exceeded` for a timeout of
+      colibri; and `canceled` for each other cancellation. The WebSocket route keeps
+      `canceled`, step 75's ruling.
     - `call.Call` keeps a stage, `call.Stage`, which the interceptors' `on_call` and
       `on_finish` set. Each asserts the stage it runs in, so neither runs twice for one call.
     - `route.zig`'s tests move to `route_test.zig`, so the route stays under 500 lines.
@@ -1069,6 +1073,12 @@ Each step names the check that proves it. A step is done when its check passes i
       Connect, gRPC, and gRPC-Web.
     - `oidc.Interceptor` passes `end_after` the time to the token's "exp", with the verifier's
       leeway, and `unauthenticated`.
+    - The owner ruled on 2026-12-20 on three choices of the step, each as built: the WebSocket
+      route sets its timer again at `M`, so the limit counts from `on_call`, and the deadline,
+      the Pings and the idle check pass late by what ran before `M`; the span of the OIDC limit
+      is "exp" plus the leeway less the verifier's time; and a refusal at `M` sends the
+      server's `M` with the headers that `on_call` added, then `S`, then a Close frame with
+      1000.
     - `websocket_limit_test.zig` and `route_limit_test.zig` hold the routes' tests, over the
       route table that `route_test_support.zig` now holds for them and for
       `route_finish_test.zig`. `pull_test_fixture.zig` takes the fixture out of
@@ -4395,6 +4405,8 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The machine's disk filled during `zig build test`, whose link of the protovalidate
     executor failed for want of space. It did not run whole.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
+  - These checks ran over step 77's first form, which gave `canceled` for each result. The
+    owner's ruling on the result's code came later, and step 78's record holds its checks.
 
 - **Step 78, an interceptor caps a call's time, and an OIDC call ends at its token's "exp"**
   (decisions 34, 35, 36 and 60 as amended on 2026-12-20). The checks ran on Linux x86-64 with
@@ -4425,6 +4437,19 @@ ran on Linux x86-64 with Zig 0.16.0.
     assertion catches; a multiply that wraps; another code; a limit on an excluded path; and a
     limit for a refused token. The first form of one did not compile, and was written again.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
+  - The owner's rulings of 2026-12-20 on four choices came after these checks. Three keep what
+    was built. The fourth gives step 77's `on_finish` the code of colibri's `server.Result`.
+    Over that change, `zig build test` passed in full, `zig build test-connect-colibri` passed
+    313 tests, `zig build lint` scored 4681 functions, the highest at 15, and
+    `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed. Runner v1.0.8 passed
+    3989 of 3989 cases in server mode, with 16 calls at once, and 11329 of 11329 in client
+    mode. The test of each result now covers `sent`, two timeouts, `peer_reset`, `closed`,
+    `refused` and `program`, over each stream type and each protocol.
+  - Mutations of the ruling, 8, each `CAUGHT` against `zig build test-connect-colibri`: `sent`
+    that gives `canceled`; a timeout that gives `canceled`; each other cancellation that gives
+    `internal`; `refused` that gives `deadline_exceeded`; `program` that gives `internal`;
+    `peer_reset` that gives `internal`; `closed` that gives `deadline_exceeded`; and the result
+    ignored again.
 
 ### Work not done yet
 
