@@ -2067,6 +2067,25 @@ first. Cite an entry by number in code and commits ("decision 6").
       tag's, stays the same. Set aside: the CPU's model in the title, which is long and does not
       name the architecture; and a heading over each chart in the release notes alone, which the
       README and `docs/benchmarks.md` do not show.
+    - Amended on 2026-12-20, on the owner's choice: the right panel of each full-stack chart gives
+      each server's calls by their time at one rate, in place of a line of p99 as the rate climbs.
+      A p99 is one point of a distribution: a line of them does not show where most calls lie, or
+      how far the slowest reach. colibri's WebSocket latency chart has the same form (colibri's
+      design §8 step 131). `tools/fullstack/production_step.py` counts each call of a step in a
+      bin of 1/20 of a decade of its time, from 1 µs, from the time the load writes to the
+      microsecond. The step's line ends with the bins. The report gives a row for each step of a
+      server's first climb, up to its first that failed. `tools/fullstack_chart_latency.py` draws
+      the rows of one rate: the highest at which every server of the chart held its step. Where
+      there is none, it draws the lowest rate that each was offered, and says so. A row has a
+      solid line at its p50, a dotted line at its p99, a dashed line at the limit of 100 ms, and
+      the share of its core that the server ran. The chart draws a server's row beside its bar.
+      Only the first round's steps fall on the same rates for every server, so a row is one step
+      of 10 s, and its p99 has no range over the rounds. The slowest server sets the rate, so the
+      other rows show servers far under the rates they hold: in run 408 on x86-64 both charts
+      would draw 71,200 spans a second, where connect-zig's core was 9% busy. No measurement is
+      new. Set aside: a step at that rate in each later round, which would give each row's p99 a
+      range, for about 3 minutes more of a job that took 61 of its 90 in run 408; and each
+      server's row at the rate it held, whose rows would compare different loads.
     - Vector and Rotel run as they ship, with Nagle's algorithm on. Each passes its accepted
       sockets to tonic itself, and neither sets TCP_NODELAY, so their p99 stays near 40 ms, Linux's
       delayed ACK, from a low rate. colibri and Go set TCP_NODELAY. Beaten on 2026-11-17: a

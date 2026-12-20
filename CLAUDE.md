@@ -371,7 +371,10 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `FULLSTACK_LOAD` names it, as one gateway core of 33,000 servers takes traffic: 516
   connections that stay open across the climb and a mix of gzip exports, at rates that climb
   until p99 passes 100 ms. Each server climbs in three rounds, each on a new process, and the
-  reports give the median and the range. Vector v0.62.0, in Rust, joins both over TLS, and Rotel
+  reports give the median and the range. Each step keeps its calls by their time, in bins of 1/20
+  of a decade. Beside each server's rate held, `tools/fullstack_chart.py` draws its calls at the
+  highest rate that every server held in the first round (`tools/fullstack_chart_latency.py`,
+  decision 44 as amended on 2026-12-20). Vector v0.62.0, in Rust, joins both over TLS, and Rotel
   v0.2.7, in Rust with no receiver TLS, joins the climbs in cleartext of `production-cleartext`.
   `tools/ci.sh` runs `production` as the check `fullstack`, `peak` as `fullstack-peak`, and
   `production-cleartext` as `fullstack-cleartext`. Receivers on connect-go and

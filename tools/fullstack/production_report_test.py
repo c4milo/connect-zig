@@ -16,13 +16,14 @@ import production_report
 classes = ["16:361", "128:129", "512:26"]
 
 
-def line(server, rate, verdict, round_number, kind="step", reopened=0):
-    """A result line: the spans a second are a thousand times the rate, and the CPU 1,000 ticks."""
+def line(server, rate, verdict, round_number, kind="step", reopened=0, bins=""):
+    """A result line: the spans a second are a thousand times the rate, and the CPU 1,000 ticks.
+    `bins` ends it: the first bin of the calls' times, then each bin's calls."""
     spans = rate * 1000
     return (
         f"{kind} tls {server} {rate:g} {int(spans * 10)} {rate * 516:.0f} {spans:.0f} 1.00 5.00 0 {verdict} "
-        f"0.500 1000 10000 {reopened} {round_number}"
-    )
+        f"0.500 1000 10000 {reopened} {round_number} {bins}"
+    ).rstrip()
 
 
 def round_lines(server, round_number, passed, failed, verdict="p99", reopened=0):
@@ -117,6 +118,37 @@ class ProductionReportTest(unittest.TestCase):
             self.lines,
         )
         self.assertIn("| 4 | 142,400 | 5.00 (p99) | 100% |  |  |  |  |  |  |", self.lines)
+
+    def test_the_calls_by_their_time_take_a_row_for_each_step_of_the_first_climb(self):
+        lines = [
+            line("connect-zig", 1, "pass", 1, bins="58 7 0 3"),
+            line("connect-zig", 2, "p99", 1, bins="60 1 1"),
+            # A step that halves the gap, at a rate of the server's own, and a later round's step.
+            line("connect-zig", 1.5, "pass", 1, bins="59 2"),
+            line("connect-zig", 1, "pass", 2, bins="57 9"),
+            # No call answered: bin 0 and no count.
+            line("collector", 1, "refused", 1, bins="0"),
+            # A line of a run before the steps kept their calls' times.
+            line("vector", 1, "pass", 1),
+        ]
+        text = report_text("\n".join(lines) + "\n").split("\n")
+        start = text.index(
+            "| server | spans/s sent | p50 ms | p99 ms | core busy | the step | first bin | calls in each bin |"
+        )
+        self.assertEqual(
+            text[start + 2 : start + 6],
+            [
+                "| connect-zig | 35,600 | 1.00 | 5.00 | 100% | held | 58 | 7 0 3 |",
+                "| connect-zig | 71,200 | 1.00 | 5.00 | 100% | p99 past 100 ms | 60 | 1 1 |",
+                "| Collector | 35,600 | 1.00 | 5.00 | 100% | a call refused | 0 | — |",
+                "",
+            ],
+        )
+        self.assertIn("to 10^((b+1)/20) µs, so a decade of time holds 20 bins.", text)
+
+    def test_results_with_no_call_times_give_no_table_of_them(self):
+        self.assertNotIn("calls in each bin", self.text)
+        self.assertNotIn("holds 20 bins", self.text)
 
     def test_the_footer_names_the_machine_and_each_suite(self):
         self.assertIn("Machine: test machine.", self.lines)

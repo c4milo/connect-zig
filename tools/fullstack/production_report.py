@@ -17,6 +17,7 @@ import types
 
 import climb
 from machine import machine
+from production_step import bins_per_decade
 
 names = {
     "connect-zig": "connect-zig",
@@ -293,6 +294,34 @@ def write_first_round(report, servers, steps):
     print()
 
 
+def write_distributions(report, servers, steps):
+    """The first round's calls by their time: a row for each step of each server's climb up to
+    its first that failed, whose rates the servers share. tools/fullstack_chart.py draws the rows
+    of one rate. Nothing for results whose steps kept no call's time."""
+    ladders = {server: [step for step in climb.ladder(steps.get(server, [])) if step["bins"]] for server in servers}
+    if not any(ladders.values()):
+        return
+    print(
+        "The first round's calls by their time, one row for each step of a server's climb up to its first that failed. A"
+    )
+    print(
+        f"call's time counts from the instant its schedule set. Bin b holds the calls that took from 10^(b/{bins_per_decade}) µs up"
+    )
+    print(f"to 10^((b+1)/{bins_per_decade}) µs, so a decade of time holds {bins_per_decade} bins.")
+    print()
+    print("| server | spans/s sent | p50 ms | p99 ms | core busy | the step | first bin | calls in each bin |")
+    print("|---|--:|--:|--:|--:|---|--:|---|")
+    for server in servers:
+        for step in ladders[server]:
+            first, counts = step["bins"]
+            verdict = "held" if step["verdict"] == "pass" else report.ended_by.get(step["verdict"], step["verdict"])
+            print(
+                f"| {names[server]} | {step['rate'] * report.spans_per_rate:,.0f} | {step['p50']:.2f} | {step['p99']:.2f} | "
+                f"{step['busy'] * percent:.0f}% | {verdict} | {first} | {' '.join(str(count) for count in counts) or '—'} |"
+            )
+    print()
+
+
 def write_footer(report, servers, machine_text):
     print(f"Machine: {machine_text}.")
     print(f"Load: {report.load_text}, {report.placement}.")
@@ -319,6 +348,7 @@ def write(report, machine_text):
     write_comparisons(report, servers, steps, held)
     write_confirms(report, servers)
     write_first_round(report, servers, steps)
+    write_distributions(report, servers, steps)
     write_footer(report, servers, machine_text)
 
 

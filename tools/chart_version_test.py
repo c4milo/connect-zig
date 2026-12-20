@@ -45,7 +45,7 @@ def drawers():
     call = call_chart_test.read(call_chart.read, call_chart_test.table_text(call_chart_test.rows))
     routes, _ = routes_chart_test.read(routes_chart.read, routes_chart_test.table_text(routes_chart_test.every_row()))
     times, _ = validate_chart_test.read(validate_chart_test.table)
-    held, steps, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
+    held, calls, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
     pressed, peak, _ = compression_chart_test.read(compression_chart_test.wide_log())
     transcoding = transcoding_chart_test.read(transcoding_chart_test.report_text())
 
@@ -60,7 +60,7 @@ def drawers():
         "call": lambda v: call_chart.draw(*call[:3], machine, "2", commit, v, call_chart_test.versions),
         "routes": lambda v: routes_chart.draw(routes, machine, "2", commit, v),
         "validate": validate,
-        "fullstack": lambda v: fullstack_chart.draw("validate", held, steps, machine, "2", commit, v),
+        "fullstack": lambda v: fullstack_chart.draw("validate", held, calls, machine, "2", commit, v),
         "compression": lambda v: compression_chart.draw("tls", pressed, peak, machine, "2", commit, v),
         "transcoding": lambda v: transcoding_chart.draw(transcoding, "2", commit, v),
     }

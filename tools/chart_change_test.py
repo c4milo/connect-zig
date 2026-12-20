@@ -161,8 +161,8 @@ class ChartsTest(unittest.TestCase):
         self.check(draw)
 
     def test_fullstack(self):
-        held, steps, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
-        self.check(lambda change: fullstack_chart.draw("validate", held, steps, machine, "2", "b", "v0.9.2", change))
+        held, calls, _ = fullstack_chart_test.read(fullstack_chart_test.validate_log, validate=True)
+        self.check(lambda change: fullstack_chart.draw("validate", held, calls, machine, "2", "b", "v0.9.2", change))
 
     def test_compression(self):
         held, peak, _ = compression_chart_test.read(compression_chart_test.wide_log())

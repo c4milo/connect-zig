@@ -54,6 +54,8 @@ search_halvings=4
 # `connection_streams` calls in flight on each connection, which a core answers in under a second.
 rest_seconds=3
 step_seconds=10
+# The figures that start a step's line of tools/fullstack/production_step.py, before its bins.
+step_figures=8
 # The step at half a rate held before, which warms a new process before a search or the long
 # step. It also gives each coding of a server one rate in common, where their CPU compares.
 warm_seconds=5
@@ -156,8 +158,9 @@ production_load() {
 }
 
 # One step of the server at a rate, for `step_seconds` or the seconds of the third argument: a
-# line of its results. It adds the spans the server took to `sent`, and sets `verdict`. It fails
-# when the load ends.
+# line of its results, which ends with the step's calls by their time, as
+# tools/fullstack/production_step.py counts them. It adds the spans the server took to `sent`, and
+# sets `verdict`. It fails when the load ends.
 production_step() {
     step_rate="$2" step_length="${3:-${step_seconds}}"
     echo "fullstack: production, ${transport}, $1, ${step_kind} ${round}, ${step_rate} a connection a second" >&2
@@ -172,10 +175,14 @@ production_step() {
     set -- $(python3 tools/fullstack/production_step.py "${work}" "${step_length}" \
         "${p99_limit_ms}" "${step_rate}" "${load_before}" "${load_after}" ${production_classes})
     sent=$((sent + $1))
-    # The step's wall time, in milliseconds, over which the server's CPU ticks count, the
-    # connections the load opened again before it, and the round.
-    echo "${step_kind} ${transport} ${server} ${step_rate} $* $((after - before)) $(((ended_ns - started_ns) / 1000000)) ${reopened} ${round}"
     verdict="$7"
+    # The step's eight figures, then its wall time, in milliseconds, over which the server's CPU
+    # ticks count, the connections the load opened again before it, and the round. The words left
+    # after the figures are the first bin of the calls' times and each bin's calls, which end the
+    # line: tools/fullstack/climb.py reads the fields before them by their place.
+    figures="$1 $2 $3 $4 $5 $6 $7 $8"
+    shift "${step_figures}"
+    echo "${step_kind} ${transport} ${server} ${step_rate} ${figures} $((after - before)) $(((ended_ns - started_ns) / 1000000)) ${reopened} ${round} $*"
 }
 
 # One step that moves `passed` or `failed`, for `step_seconds` or the seconds of the second

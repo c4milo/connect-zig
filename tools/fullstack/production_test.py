@@ -7,8 +7,14 @@ the round halved."""
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
+# The module that reads a step's line; the name `climb` is this file's function.
+import climb as climb_reader
 
 root = pathlib.Path(__file__).resolve().parents[2]
 # The stub's step: a line of the server, the rate, and the verdict, as production_climb's callers
@@ -52,6 +58,59 @@ def bracket(steps, round_number):
     passed = max(rate for rate, verdict in rates if verdict == "pass")
     failed = min((rate for rate, verdict in rates if verdict != "pass" and rate > passed), default=None)
     return passed, failed
+
+
+# What stands in for the server and the load around the real `production_step`: the server's CPU
+# ticks, no pinned core, and a load that writes nothing, since the test wrote the step's files.
+step_stub = """
+cpu_ticks() { echo 700; }
+load_ticks() { echo -; }
+production_load() { reopened=3; }
+server_pid=1 sent=5 step_kind=step round=2 transport=tls server=connect-zig p99_limit_ms=100
+production_step connect-zig 1
+echo "sent ${sent} verdict ${verdict}"
+"""
+
+
+class StepTest(unittest.TestCase):
+    def test_a_step_line_ends_with_the_bins_of_its_calls(self):
+        with tempfile.TemporaryDirectory() as work:
+            # Every call of each class takes 1 ms, but the last call of 512 spans, which takes 2 ms.
+            for spans, connections in ((16, 361), (128, 129), (512, 26)):
+                calls = ["0.000000,0.001000,200"] * (connections * 10)
+                if spans == 512:
+                    calls[-1] = "0.000000,0.002000,200"
+                pathlib.Path(work, f"step-{spans}.csv").write_text(
+                    "request-start,request-duration,status\n" + "\n".join(calls) + "\n"
+                )
+            script = f". tools/fullstack/servers.sh\n. tools/fullstack/production.sh\n{step_stub}"
+            done = subprocess.run(
+                ["sh", "-c", script],
+                cwd=root,
+                env=dict(os.environ, work=work),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            line, state = done.stdout.splitlines()
+            results = pathlib.Path(work, "results")
+            results.write_text(line + "\n")
+            step = climb_reader.read(results, "tls", 100, 10)[1]["connect-zig"][0]
+        fields = line.split()
+        # The kind, the transport, the server, the rate, and the eight figures of the step's script.
+        self.assertEqual(fields[:4], ["step", "tls", "connect-zig", "1"])
+        self.assertEqual(fields[4:12], ["356000", "516", "35600", "1.00", "1.00", "0", "pass", "-1.000"])
+        # The server's CPU ticks, which the stub holds still, then the wall time, the connections
+        # opened again, and the round.
+        self.assertEqual((fields[12], fields[14], fields[15]), ("0", "3", "2"))
+        # Bin 60 holds the calls of 1 ms, and bin 66 the call of 2 ms.
+        self.assertEqual(fields[16:], ["60", "5159", "0", "0", "0", "0", "0", "1"])
+        self.assertEqual(state, "sent 356005 verdict pass")
+        # tools/fullstack/climb.py reads the line's figures by their place, and its bins after them.
+        self.assertEqual(
+            (step["rate"], step["p99"], step["verdict"], step["reopened"], step["round"]), (1, 1, "pass", 3, 2)
+        )
+        self.assertEqual(step["bins"], (60, [5159, 0, 0, 0, 0, 0, 1]))
 
 
 class FirstRoundTest(unittest.TestCase):

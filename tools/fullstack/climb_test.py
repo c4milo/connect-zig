@@ -36,7 +36,7 @@ class ReadTest(unittest.TestCase):
     def test_reads_the_fields_of_each_step_and_the_peak_memory(self):
         lines = [
             "suite tls connect-zig TLS_AES_128_GCM_SHA256",
-            "step tls connect-zig 1 356000 516 35600 1.20 3.50 0 pass 0.250 300 10500 2 1",
+            "step tls connect-zig 1 356000 516 35600 1.20 3.50 0 pass 0.250 300 10500 2 1 58 7 0 3",
             "step cleartext connect-zig 2 712000 1032 71200 1.20 3.50 0 pass 0.250 300 10500 0 1",
             "step tls collector 1 300000 400 30000 9.00 150.00 4 refused -1 900 10000 0 2",
             "memory tls connect-zig 2048",
@@ -61,8 +61,14 @@ class ReadTest(unittest.TestCase):
         self.assertAlmostEqual(first["busy"], 300 / 100 / 10.5)
         # 3 s of CPU over 356,000 spans, in microseconds.
         self.assertAlmostEqual(first["cpu"], 300 * 1_000_000 / 100 / 356000)
+        # The line's end: the first bin that holds a call, and each bin's calls from it.
+        self.assertEqual(first["bins"], (58, [7, 0, 3]))
         refused = steps["collector"][0]
         self.assertEqual((refused["verdict"], refused["refused"], refused["round"]), ("refused", 4, 2))
+        # A line that ends at its round kept no call's time.
+        self.assertIsNone(refused["bins"])
+        # A step with no call answered ends with bin 0 and no count.
+        self.assertEqual(climb.bins_of(["0"]), (0, []))
         # A step shorter than its nominal seconds counts over those seconds.
         self.assertAlmostEqual(refused["busy"], 900 / 100 / 10)
         self.assertEqual([item["rate"] for item in confirms["connect-zig"]], [1.0])
@@ -89,6 +95,22 @@ class HeldTest(unittest.TestCase):
     def test_a_climb_that_passed_nothing_holds_no_step(self):
         best, above, verdict = climb.held(climb_of(1, [], [1], "refused"))
         self.assertEqual((best, above["rate"], verdict), (None, 1, "refused"))
+
+
+class LadderTest(unittest.TestCase):
+    def test_the_ladder_ends_at_the_first_step_that_failed(self):
+        # The first round steps up to 4, which fails, then halves the gap; the second round
+        # searches.
+        steps = climb_of(1, [1, 2, 3], [4]) + climb_of(1, [3.5], [3.75]) + climb_of(2, [1.5, 2.8], [4.2])
+        self.assertEqual(
+            [(item["rate"], item["verdict"]) for item in climb.ladder(steps)][-2:], [(3, "pass"), (4, "p99")]
+        )
+        self.assertEqual(len(climb.ladder(steps)), 4)
+
+    def test_a_climb_that_never_failed_is_all_ladder(self):
+        steps = climb_of(1, [1, 2, 3], []) + climb_of(2, [2.4], [3.6])
+        self.assertEqual([item["rate"] for item in climb.ladder(steps)], [1, 2, 3])
+        self.assertEqual(climb.ladder([]), [])
 
 
 class SummaryTest(unittest.TestCase):

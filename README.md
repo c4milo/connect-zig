@@ -393,9 +393,10 @@ const Auth = oidc.Interceptor(Values, .{ .exclude = &.{AccountService.status.pat
 
 The benchmark loads an OpenTelemetry (OTLP) receiver on one core, over TLS and h2, with a gateway
 core's traffic for 33,000 servers. Each bar is the highest rate held with p99 under 100 ms, the
-median of three rounds:
+median of three rounds. The row beside a bar is that server's latency distribution at the highest
+rate that every server held:
 
-![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and lines of p99 as the rate climbs, on arm64, for connect-zig, connect-go, connect-rust, the OpenTelemetry Collector, and Vector](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-arm64.svg)
+![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and each server's latency distribution at the highest rate that every server held, on arm64, for connect-zig, connect-go, connect-rust, the OpenTelemetry Collector, and Vector](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-arm64.svg)
 
 CI runs the benchmarks on each tag and attaches the charts to the tag's
 [release](https://github.com/c4milo/connect-zig/releases). Each chart names its run, and the version and the commit it measured.

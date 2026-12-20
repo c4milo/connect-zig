@@ -926,6 +926,24 @@ Each step names the check that proves it. A step is done when its check passes i
     No new public name. Check: the tests of `page/timeline.js` and of the script in
     `demo_test.py`, their mutations, and a recorded run in which no call fails.
 
+71. **Each full-stack chart draws latency as distributions** (decision 44 as amended on
+    2026-12-20). The right panel of `tools/fullstack_chart.py` drew each step's p99 against the
+    rate, a line for each server. colibri's WebSocket latency chart draws each server's
+    distribution at one rate (colibri's design §8 step 131), and the owner asked on 2026-12-20
+    for the same form here.
+    - `tools/fullstack/production_step.py` counts each call of a step in a bin of 1/20 of a
+      decade of its time, from 1 µs. It reads the time that the load writes to the microsecond.
+      The step's line ends with the bins, and `tools/fullstack/climb.py` reads them.
+    - The report gains a table of the first round's calls by their time: a row for each step
+      of a server's climb, up to its first that failed.
+    - `tools/fullstack_chart_latency.py` draws the rows of one rate, a row for each server
+      beside its bar: the highest rate at which every server of the chart held its step, or
+      the lowest rate where there is none.
+    - No measurement is new. Only the first round's steps fall on the same rates for every
+      server, so a row is one step of 10 s, and its p99 has no range over the rounds.
+    No public name. Check: the tests of the step, the climb, the report, and the chart, their
+    mutations, and each chart drawn from the log of a real climb.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each

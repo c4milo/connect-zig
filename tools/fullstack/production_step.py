@@ -14,6 +14,12 @@ cores that was busy, from <load_before> and <load_after>, each `<busy>:<total>` 
 /proc/stat, or `-` when no core is pinned. The load runs on those cores alone, and the server on
 another; the share counts all their work, the kernel's for the traffic the load sends included.
 
+The line ends with the calls answered 200 by their time: the first bin that holds a call, then
+the calls of each bin from it to the last that holds one. Bin b holds the calls that took from
+10^(b/20) µs up to 10^((b+1)/20) µs, so a decade of time holds 20 bins. Each call counts in the
+bin of its own time, which the load writes to the microsecond. A step with no call answered 200
+ends with bin 0 and no count.
+
 The verdict is "pass", or names what failed: "refused", "p99" past <limit_ms>, or "rate" when the
 spans fall short of 95% of the step's. A step that fails while its load's cores were 90% busy or
 more is "load" instead: the load counts a call's latency from the instant its schedule set, so a
@@ -24,7 +30,9 @@ no TLS handshake and every call counts: a server that refuses one, as connect-zi
 the calls its routes hold, fails the step (decision 44 as amended).
 """
 
+import collections
 import csv
+import math
 import os
 import sys
 
@@ -34,6 +42,10 @@ reach = 0.95
 load_full = 0.9
 milliseconds = 1000
 p50_share, p99_share = 0.5, 0.99
+# The bins of a decade of a call's time, which tools/fullstack/production_report.py states and
+# tools/fullstack_chart.py draws, and the microseconds of a millisecond.
+bins_per_decade = 20
+microseconds_per_millisecond = 1000
 
 
 def load_busy(load_before, load_after):
@@ -71,6 +83,23 @@ def read(work, classes, rate):
     return taken, calls, refused, latencies, target
 
 
+def bin_of(latency_ms):
+    """The bin of a call's time: bin b holds the times from 10^(b/20) µs up to 10^((b+1)/20) µs.
+    The load writes a time to the microsecond, and a time it writes as 0 counts in bin 0."""
+    time = round(latency_ms * microseconds_per_millisecond)
+    return math.floor(math.log10(time) * bins_per_decade) if time >= 1 else 0
+
+
+def bins_of(latencies):
+    """The calls by their time: the first bin that holds a call, and the calls of each bin from it
+    to the last that holds one. Bin 0 and no count when there is no call."""
+    counts = collections.Counter(bin_of(latency) for latency in latencies)
+    if not counts:
+        return 0, []
+    first = min(counts)
+    return first, [counts.get(index, 0) for index in range(first, max(counts) + 1)]
+
+
 def judge(refused, p99, limit_ms, spans_per_second, target, busy):
     """The step's verdict: "pass", or what failed, and "load" for a failed step whose load's cores
     were full."""
@@ -93,7 +122,9 @@ def step_line(work, seconds, limit_ms, rate, load_before, load_after, classes):
     spans_per_second = taken / seconds
     busy = load_busy(load_before, load_after)
     verdict = judge(refused, p99, limit_ms, spans_per_second, target, busy)
-    return f"{taken} {calls / seconds:.0f} {spans_per_second:.0f} {p50:.2f} {p99:.2f} {refused} {verdict} {busy:.3f}"
+    line = f"{taken} {calls / seconds:.0f} {spans_per_second:.0f} {p50:.2f} {p99:.2f} {refused} {verdict} {busy:.3f}"
+    first, counts = bins_of(latencies)
+    return " ".join([line, str(first), *(str(count) for count in counts)])
 
 
 def main():

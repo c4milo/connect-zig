@@ -5,9 +5,10 @@ the exports a connection a second, the spans of the calls answered 200, the call
 spans a second, p50 and p99 in milliseconds, the calls refused, the verdict, the share of the
 load's cores that was busy, -1 with no core pinned, the server's CPU ticks over the step, the
 step's wall time in milliseconds, the connections the load opened again before the step because
-the server had closed them, and the round. A line "memory" gives the transport, the server and
-its peak memory in KiB, and a line "suite" the transport, the server and the TLS 1.3 suite its
-connections ran.
+the server had closed them, and the round. The line ends with the step's calls by their time, as
+tools/fullstack/production_step.py counts them: the first bin that holds a call, then the calls
+of each bin from it. A line "memory" gives the transport, the server and its peak memory in KiB,
+and a line "suite" the transport, the server and the TLS 1.3 suite its connections ran.
 
 Each server runs in rounds. The first climbs from the lowest rate, and each later one searches
 near the rate an earlier one held, so only the first round's steps fall on the same rates for
@@ -20,6 +21,8 @@ import sys
 microseconds = 1_000_000
 milliseconds = 1000
 kib = 1024
+# The fields of a step's line before its calls by their time.
+step_fields = 16
 
 
 def read(path, transport, ticks, seconds, kind="step"):
@@ -41,7 +44,7 @@ def read(path, transport, ticks, seconds, kind="step"):
             if fields[0] != kind:
                 continue
             rate, taken, calls, spans, p50, p99, refused, verdict, load, cpu, wall_ms, reopened, round_number = fields[
-                3:16
+                3:step_fields
             ]
             steps.setdefault(server, []).append(
                 {
@@ -60,9 +63,19 @@ def read(path, transport, ticks, seconds, kind="step"):
                     # seconds by the load's start and the calls still in flight at its end.
                     "busy": int(cpu) / ticks / max(int(wall_ms) / milliseconds, seconds),
                     "cpu": int(cpu) * microseconds / ticks / max(int(taken), 1),
+                    "bins": bins_of(fields[step_fields:]),
                 }
             )
     return servers, steps, memory
+
+
+def bins_of(fields):
+    """A step's calls by their time, from the end of its line: the first bin that holds a call,
+    and the calls of each bin from it. None for a line that ends at its round, which a run before
+    the steps kept their calls' times wrote."""
+    if not fields:
+        return None
+    return int(fields[0]), [int(count) for count in fields[1:]]
 
 
 def suites(path, transport):
@@ -96,6 +109,18 @@ def held(steps):
 def first_round(steps):
     """The first round's steps: the climb from the lowest rate, whose rates every server shares."""
     return [step for step in steps if step["round"] == 1]
+
+
+def ladder(steps):
+    """The first round's steps up to its first that failed, in their order: the rates every
+    server climbs from the lowest. The steps after the first that failed halve a gap, at rates
+    of the server's own."""
+    climbed = []
+    for step in first_round(steps):
+        climbed.append(step)
+        if step["verdict"] != "pass":
+            break
+    return climbed
 
 
 def rounds(steps):

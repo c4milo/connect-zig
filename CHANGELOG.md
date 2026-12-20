@@ -119,6 +119,13 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   client's datagrams set a room in which the server halted at an assertion. A program that serves
   h3 should take this change.
 
+### Charts
+
+- The full-stack charts draw latency as distributions. The row beside each server's bar counts
+  its calls by their time at the highest rate that every server held, with a line at its p50 and
+  at its p99. Before, the right panel drew a line of p99 as the rate climbed
+  ([decision 44](docs/decisions.md) as amended on 2026-12-20).
+
 ## v0.12.0 (2026-12-08)
 
 connect-zig v0.12.0 serves a `google.api.HttpBody` as a raw body in HTTP transcoding, and moves

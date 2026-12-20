@@ -43,12 +43,12 @@ segment, so connect-zig's call grows with the table. The run's summary holds tho
 An OTLP receiver on one core, over TLS and h2, takes the traffic of one gateway core for 33,000
 servers.
 
-![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and lines of p99 as the rate climbs, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-arm64.svg)
+![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and each server's latency distribution at the highest rate that every server held, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-arm64.svg)
 
 <details>
 <summary>The same on x86-64.</summary>
 
-![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and lines of p99 as the rate climbs, on x86-64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack.svg)
+![Bars of the spans a second one core holds with p99 under 100 ms over TLS, the median of three rounds with their range, and each server's latency distribution at the highest rate that every server held, on x86-64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack.svg)
 
 </details>
 
@@ -73,6 +73,14 @@ climbs until p99 passes 100 ms, a call is refused, or the server takes less than
 Each server runs three rounds on new processes, in a rotated order. A bar is the median round, and
 its whisker spans the three rounds.
 
+The row beside a bar is that server's latency distribution at one rate: the highest rate at which
+every server of the chart held its step. The first round alone climbs every server through the
+same rates, so a row counts the calls of one step of that round. Each call counts in a bin of 1/20
+of a decade of its time, and a bin is as high as its share of the row's calls. A solid line stands
+at the row's p50, a dotted line at its p99, and a dashed line at the limit of 100 ms. `core` is the
+share of its core that the server ran in that step. Where no rate is one that every server held,
+the chart draws the lowest rate of the climb and says so.
+
 The run's summary also gives the highest rate each server held with p99 at or under 10 ms, the
 CPU time a span and the peak memory, the climbs in cleartext h2 beside Rotel
 (`fullstack-cleartext`), and the calls a second of `fullstack-peak`, which loads each server over
@@ -87,6 +95,10 @@ The limits of these measurements:
 - On x86-64 the server's CPU shares its physical core with the CPU that runs the scripts.
 - A rate held lasts 10 s. The run's summary says whether each server held its median rate for a
   step of 60 s.
+- A latency distribution is one step of 10 s of the first round, so its p99 has no range over the
+  rounds. The slowest server of a chart sets the rate, so the other rows show servers far under the
+  rates they hold. The run's summary gives the same counts for each step of each server's first
+  climb.
 - connect-zig's sink holds 64 calls at once and answers 503 past them. More connections or exports
   over 256 KiB need larger limits.
 - Vector and Rotel do not set `TCP_NODELAY`, so their p99 stays near 40 ms at low rates. The climb
@@ -97,7 +109,7 @@ The limits of these measurements:
 Each Connect receiver runs again over TLS and checks every span against OTLP's span rules, in
 `tools/fullstack/validate`, two of them CEL.
 
-![Bars of the spans a second one core holds over TLS with p99 under 100 ms, for each Connect receiver without and with protovalidate, the median of three rounds, and lines of p99 as the rate climbs, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-validate-arm64.svg)
+![Bars of the spans a second one core holds over TLS with p99 under 100 ms, for each Connect receiver without and with protovalidate, the median of three rounds, and each receiver's latency distribution at the highest rate that every receiver held, on arm64](https://raw.githubusercontent.com/c4milo/connect-zig/charts/fullstack-validate-arm64.svg)
 
 connect-zig uses `protovalidate.Interceptor` (`zig build otlp-sink-validate`), connect-go
 [protovalidate-go](https://github.com/bufbuild/protovalidate-go) v1.4.1, and connect-rust

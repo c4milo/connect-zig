@@ -87,9 +87,22 @@ def title_of(held, servers, validate):
     return title
 
 
-def subtitle_of(held, validate, over):
-    """The subtitle's lines, which say what a whisker spans when a bar has one, and what each mark of
-    a label means when a label carries it."""
+def rows_text(sustained):
+    """The lines that say what a row of the right panel counts, and at which rate. None for a
+    panel with no rate, which draws no row."""
+    if sustained is None:
+        return []
+    rate_text = "the highest rate that every server here held" if sustained else "the lowest rate of the climb"
+    return [
+        "Each row on the right counts a server's calls by their time, from the instant a call's schedule set, in one step",
+        f"of its first round, at {rate_text}. core is the share of its core that a server ran.",
+    ]
+
+
+def subtitle_of(held, validate, over, sustained):
+    """The subtitle's lines, which say what a whisker spans when a bar has one, what a row of the
+    right panel counts, and what each mark of a label means when a label carries it. `sustained`
+    is whether every server held the right panel's rate, or None when the panel has no rate."""
     subtitle = [
         f"Each server holds 516 connections {over}, as one core of a 64-core gateway for 33,000 servers, and",
         f"takes gzip OTLP exports of 16, 128 and 512 spans. The rate climbs until p99 passes {limit_ms} ms or a call is refused.",
@@ -104,14 +117,10 @@ def subtitle_of(held, validate, over):
         else "A whisker reaches the step that failed, so the rate a core holds lies inside it."
     )
     if validate:
-        subtitle.append(
-            "Each share is a receiver's spans a second with protovalidate over its own without. A dashed line is a"
-        )
-        subtitle.append("receiver that validates." + (f" {whisker_text}" if whiskers else ""))
-    elif whiskers:
+        subtitle.append("Each share is a receiver's spans a second with protovalidate over its own without.")
+    if whiskers:
         subtitle.append(whisker_text)
-    if ranges:
-        subtitle.append("The right panel gives each server's first round, which climbs from the lowest rate.")
+    subtitle.extend(rows_text(sustained))
     # Each mark a label can carry, explained on a line of its own only when a label carries it.
     marks = marks_of(held, validate)
     subtitle.extend(mark_lines[mark] for mark in ("≥", "≤", "?") if mark in marks)
