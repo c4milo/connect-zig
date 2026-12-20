@@ -24,6 +24,12 @@ pub const request_header_bytes = 4096;
 /// The octets of the request header names a client call writes in lowercase: those a program or
 /// its interceptors gave with an uppercase letter. A name already in lowercase takes none.
 pub const client_header_name_bytes = 1024;
+/// The spans into which a WebSocket client call cuts its idle timeout (decision 61 as amended on
+/// 2026-12-20). The call reads no clock, so it counts the server's silence in whole spans of
+/// its timer: a span in which an octet of the server's arrived counts none. The call so fails at
+/// most one span, the timeout over this count rounded up, after the timeout has passed, and
+/// never before. More spans make that bound tighter and wake the program more often.
+pub const websocket_idle_spans = 4;
 /// The request headers a route copies at its head, at most.
 pub const request_headers_max = 32;
 /// The octets of a GET's query a route copies at its head: the request-line length RFC 9110 §4.1

@@ -15,6 +15,7 @@ const connect = @import("connect");
 const websocket = @import("colibri").websocket;
 const send_file = @import("client_websocket_send.zig");
 const room_file = @import("client_websocket_room.zig");
+const timer_file = @import("client_websocket_timer.zig");
 const constants = @import("constants.zig");
 
 const marker_len = connect.constants.protocol.websocket.marker_len;
@@ -140,6 +141,7 @@ pub fn on_headers(call: anytype) void {
     if (refusal) |found| return refuse_upgrade(call, found);
     // The program canceled the call before the 101.
     if (tunnel.canceled) return send_file.close(call, .normal, "");
+    timer_file.start(call);
     // A piece that the pool refuses ends the exchange, which its `finished` event reports.
     send_file.pump(call) catch {};
 }
@@ -189,6 +191,7 @@ pub fn on_body(call: anytype, len: usize) void {
         .open => {
             // The reader ends at the S message, and the call closes when that message arrives.
             assert(!call.reader.done);
+            if (len > 0) timer_file.hear(call);
             call.inbox.compact(call.reader.reader.position);
             return room_file.finish(call, room_file.take_rest(call, 0, len));
         },

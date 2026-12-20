@@ -996,7 +996,8 @@ Each step names the check that proves it. A step is done when its check passes i
 
 73. **The WebSocket client's keepalive, compression, and back-pressure** (decision 61 as
     amended on 2026-12-20). Step 69's client failed a call whose program read later than its
-    response buffer filled, and the owner asked on 2026-12-20 for a wait in its place.
+    response buffer filled, and wrote no Ping. The owner asked on 2026-12-20 for a wait in place
+    of the failure, a Ping, and an idle timeout.
     - A message that the response buffer holds, but not in the room that the unread messages
       leave, waits. The call holds the pool's piece that carries it, so colibri reads no more
       of the connection, and takes the piece again at `on_read`, which the program calls once
@@ -1004,9 +1005,19 @@ Each step names the check that proves it. A step is done when its check passes i
       `resource_exhausted` and 1009.
     - A message whose start arrives while the unread messages leave less than the room of its
       envelope's prefix no longer moves octets past the buffer's end once the program read.
+    - `ClientWebSocketOptions` names a Ping interval and an idle timeout, each null by default.
+      The call reads no clock: it names the span of its one timer with `timer_ns`, and the
+      program calls `on_timer` when that span passed. At each interval a masked Ping with no
+      payload leaves. A server that sends nothing for the timeout fails the call with
+      `unavailable` and 3102, at most a quarter of the timeout late
+      (`constants.websocket_idle_spans`).
     New public names: `ClientWebSocketCall.on_read`, which a program needs to take a message
-    that waited for room.
-    Check: the tests of `client_websocket_room_test.zig`, their mutations against
+    that waited for room; `connect_colibri.ClientWebSocketOptions`, with `ping_interval_ns` and
+    `idle_ns`, which `init` takes after `connect.client.Options`; `ClientWebSocketCall.timer_ns`
+    and `on_timer`, which a program that sets either option needs; and
+    `constants.websocket_idle_spans`.
+    Check: the tests of `client_websocket_room_test.zig` and `client_websocket_timer_test.zig`,
+    their mutations against
     `zig build test-connect-colibri`, the streaming example's check, and the conformance
     runner's WebSocket cases in client mode.
 
@@ -4269,7 +4280,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
   handler with `next`, and the POST route's `on_finish` for a client that goes away in the
   middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
-  Not built for a client: permessage-deflate, a Ping, and an idle timeout (decision 61).
+  Not built for a client: permessage-deflate (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

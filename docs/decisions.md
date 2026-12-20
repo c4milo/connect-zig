@@ -1587,8 +1587,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       `connect-timeout-ms` for the server.
     - The call offers no permessage-deflate. A 101 that accepts an extension fails the call
       with `internal` and a Close frame with 3102, whose reason names it.
-    - Not built: a Ping of the client's and an idle timeout, which need a clock; and
-      compression.
+    - Not built: compression.
     - Beaten: a mode of `ClientCall`, which would add a tunnel's state and a branch for it to
       each call over HTTP. Beaten: a random source inside the call, which non-negotiable 4
       refuses. Beaten: the `M` message with the handshake, which colibri refuses before the
@@ -1624,6 +1623,34 @@ first. Cite an entry by number in code and commits ("decision 6").
         program reads a moment late. Beaten: a copy of the waiting octets into storage of the
         call's own, which the held piece makes needless. Beaten: a take of the part of a
         frame's octets that fits, which gives the program no message sooner.
+    - Amended on 2026-12-20, on the owner's request: a Ping of the client's and an idle timeout
+      (design §8 step 73).
+      - `ClientWebSocketOptions` names both, and `init` takes it after
+        `connect.client.Options`. `ping_interval_ns` and `idle_ns` are null by default: the
+        owner has ruled no default for either. A call with neither asks for no timer.
+      - The call reads no clock. It asks for one timer, as a route of colibri does (colibri
+        decision 192): `timer_ns` names the span after which it wants `on_timer`, and the call
+        adds up the spans that passed. The program arms its own timer with each span.
+      - At each interval the call writes a masked Ping with no payload, since the protocol
+        forbids application data in one. A Ping that the request buffer has no room for
+        waits, and may leave between the fragments of a message (RFC 6455 §5.4).
+      - The call counts the server's silence in whole spans: a span in which an octet of the
+        server's arrived counts none. A span is at most the timeout over
+        `constants.websocket_idle_spans`, 4, rounded up, and the last span of a silence ends at
+        the timeout. So a server that sends nothing fails the call with `unavailable` and a
+        Close frame with 3102 at most a quarter of the timeout late, beside the program's own
+        lateness in calling `on_timer`, and never early. A call that waits for room reads
+        nothing, and counts no silence.
+      - The protocol counts frames, and the call counts octets. So a frame whose octets arrive
+        over a longer time than the timeout keeps the call alive.
+      - What it costs: a program that sets either option keeps a timer for each call, which
+        fires up to four times in each timeout. Each Ping takes 6 octets of the request
+        buffer.
+      - Beaten: a clock read in the call, which non-negotiable 4 refuses. Beaten: an instant
+        that the program passes with each event, which each event of the pool would then
+        carry. Beaten: one span of the whole timeout, which fails up to twice the timeout
+        after the server's last octet. Beaten: a default interval, which the owner has not
+        ruled.
 
 ## Validation
 

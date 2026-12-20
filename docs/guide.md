@@ -598,13 +598,14 @@ the same way, and gets a full-duplex stream over h11. `rpc.ClientWebSocketCall` 
 const Call = rpc.ClientWebSocketCall(streaming.StreamingService.chat, .{});
 ```
 
-`init` takes the call's memory, and the program's random source: a cryptographically secure
-one, since the library reads no random source. The call takes the nonce of its handshake and
-the masking key of each frame from it.
+`init` takes the options of the call's tunnel, the call's memory, and the program's random
+source: a cryptographically secure one, since the library reads no random source. The call
+takes the nonce of its handshake and the masking key of each frame from it. The options,
+`rpc.ClientWebSocketOptions`, name a Ping interval and an idle timeout, each off by default.
 
 ```zig
 const random: rpc.ClientWebSocketRandom = .{ .context = chat, .fill_fn = fill_random };
-try chat.call.init(shared, {}, &.{ .codec = .json }, random, &.{
+try chat.call.init(shared, {}, &.{ .codec = .json }, &.{}, random, &.{
     .request = .{
         .body = &chat.request_frames,
         .scratch = .{ .message = &chat.request_message, .work = &chat.request_work, .tokens = &.{} },
@@ -649,10 +650,13 @@ arrived, and its trailers are in the response's `metadata`.
 > [!IMPORTANT]
 > `send` before the `headers` event returns `TunnelNotOpen`. `cancel` ends a call that runs,
 > with the error that the program names: `canceled`, or `deadline_exceeded` for a deadline that
-> the program's own timer keeps, since the call reads no clock. The call offers no compression
-> and sends no Ping. An answer that the response buffer has no room for waits, and colibri reads
-> no more of the connection until the program read and called `on_read`. An answer longer than
-> the whole buffer fails the call with `resource_exhausted`.
+> the program's own timer keeps, since the call reads no clock. With a Ping interval or an idle
+> timeout, the program arms a timer with the span that `timer_ns` names, from the `headers`
+> event on, and calls `on_timer` when it fires. A server that sends nothing for the idle
+> timeout fails the call with `unavailable`. The call offers no compression. An answer that the
+> response buffer has no room for waits, and colibri reads no more of the connection until the
+> program read and called `on_read`. An answer longer than the whole buffer fails the call with
+> `resource_exhausted`.
 > [examples/streaming](../examples/streaming) calls Chat this way.
 
 ## Protobuf editions

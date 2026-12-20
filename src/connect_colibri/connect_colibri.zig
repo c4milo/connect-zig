@@ -17,6 +17,8 @@ const files = struct {
     pub const client_websocket_send = @import("client_websocket_send.zig");
     pub const client_websocket_receive = @import("client_websocket_receive.zig");
     pub const client_websocket_room = @import("client_websocket_room.zig");
+    pub const client_websocket_timer = @import("client_websocket_timer.zig");
+    pub const client_websocket_options = @import("client_websocket_options.zig");
     pub const dispatch = @import("dispatch.zig");
     pub const pull = @import("pull.zig");
     pub const websocket_route = @import("websocket_route.zig");
@@ -64,19 +66,20 @@ pub const failure_of = files.client_call.failure_of;
 /// What a streamed call's `Sender` returns, and whether a stream over a protocol is full-duplex.
 pub const ClientSendError = files.client_call.SendError;
 pub const full_duplex = files.client_stream.full_duplex;
-/// A client call over one WebSocket connection of colibri's pool, its buffers, and the source of
-/// its random octets (decision 61).
+/// A client call over one WebSocket connection of colibri's pool, its buffers, the source of its
+/// random octets, and the options of its tunnel (decision 61).
 pub const ClientWebSocketCall = files.client_websocket.ClientWebSocketCall;
 pub const ClientWebSocketBuffers = files.client_websocket.Buffers;
 pub const ClientWebSocketRandom = files.client_websocket.Random;
+pub const ClientWebSocketOptions = files.client_websocket.Options;
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",           "Route",                  "RouteOptions",          "Codings",           "post",              "get",
-        "Refusals",            "Context",                "Request",               "RequestStream",     "Response",          "ResponseStream",
-        "AnyRequest",          "AnyResponse",            "ClientCall",            "ClientCallOptions", "ClientCallBuffers", "failure_of",
-        "ClientSendError",     "full_duplex",            "Next",                  "http",              "websocket",         "WebSocket",
-        "ClientWebSocketCall", "ClientWebSocketBuffers", "ClientWebSocketRandom",
+        "constants",           "Route",                  "RouteOptions",          "Codings",                "post",              "get",
+        "Refusals",            "Context",                "Request",               "RequestStream",          "Response",          "ResponseStream",
+        "AnyRequest",          "AnyResponse",            "ClientCall",            "ClientCallOptions",      "ClientCallBuffers", "failure_of",
+        "ClientSendError",     "full_duplex",            "Next",                  "http",                   "websocket",         "WebSocket",
+        "ClientWebSocketCall", "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions",
     });
 }
 
@@ -87,6 +90,7 @@ test {
     _ = @import("client_websocket_test.zig");
     _ = @import("client_websocket_errors_test.zig");
     _ = @import("client_websocket_room_test.zig");
+    _ = @import("client_websocket_timer_test.zig");
     _ = @import("pull_test.zig");
     _ = @import("values_test.zig");
     _ = @import("context_test.zig");

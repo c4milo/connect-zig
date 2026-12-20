@@ -1,7 +1,8 @@
 //! What a client call writes into its WebSocket tunnel (decision 61): the M message with the
 //! request's headers, each B message, the C message that ends the client's stream, the Pong of
-//! each Ping, and the Close frame (Connect protocol, "WebSocket-Request" and "Connection
-//! Closure"). `client_websocket_receive.zig` reads the server's half.
+//! each Ping, the Ping of its own timer, and the Close frame (Connect protocol,
+//! "WebSocket-Request", "Deadlines and Keepalive", and "Connection Closure").
+//! `client_websocket_receive.zig` reads the server's half.
 //!
 //! colibri's pool holds one piece of a request body at a time, until its `body_taken` event. The
 //! call writes each frame into its request buffer after the piece the pool holds, and hands
@@ -110,7 +111,8 @@ pub fn hang_up(call: anytype) void {
 
 /// Writes each frame the tunnel owes while the request buffer holds it, and hands them to the
 /// pool when it holds no piece: the Pong of a Ping and the Close that answers the server's (RFC
-/// 6455 §5.5.2, §5.5.1), this side's Close frame, the message that waits, and the C message.
+/// 6455 §5.5.2, §5.5.1), this side's Close frame, the Ping of the call's timer, the message that
+/// waits, and the C message.
 pub fn pump(call: anytype) client_call.SendError!void {
     // Bounded: each pass writes one frame, and a frame takes two octets of the buffer at least.
     for (0..constants.websocket_frames_per_callback_max) |_| {
@@ -147,6 +149,8 @@ fn write_next(call: anytype, room: []u8) ?usize {
     const tunnel = &call.tunnel;
     if (call.connection.owes()) return call.connection.write_pending(room, mask_key(call));
     if (tunnel.close_code != null) return write_close(call, room);
+    // RFC 6455 §5.4: a control frame may go between the fragments of a message.
+    if (tunnel.timing.ping_owed) return write_ping(call, room);
     if (tunnel.unsent != null) return write_piece(call, room);
     if (!tunnel.end_owed) return null;
     // Connect protocol, "WebSocket-Message": C is a text frame with no payload after its marker.
@@ -177,6 +181,21 @@ fn write_piece(call: anytype, room: []u8) usize {
     };
     tunnel.unsent = if (sent.ended) null else payload[sent.consumed..];
     return sent.written;
+}
+
+/// Writes the Ping that the call's timer owes.
+fn write_ping(call: anytype, room: []u8) usize {
+    // A tunnel that closes owes a Close frame, which leaves before a Ping and ends the body.
+    assert(call.tunnel.phase == .open);
+    // Connect protocol, "Deadlines and Keepalive": implementations MUST NOT place application
+    // data in PING frames.
+    const written = call.connection.write_ping(room, "", mask_key(call)) catch |failure| switch (failure) {
+        error.NoSpaceLeft => return 0,
+        // The payload is empty, and the tunnel is open, so the connection takes a Ping.
+        else => unreachable,
+    };
+    call.tunnel.timing.ping_owed = false;
+    return written;
 }
 
 /// Writes this side's Close frame with the tunnel's status code and reason.

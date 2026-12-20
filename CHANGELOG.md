@@ -54,7 +54,12 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   [docs/guide.md](docs/guide.md#calling-over-websocket) shows a call.
   - `init` takes a `connect_colibri.ClientWebSocketRandom`, your cryptographically secure
     random source, for the handshake's nonce and each frame's masking key. It takes the call's
-    memory as a `connect_colibri.ClientWebSocketBuffers`.
+    memory as a `connect_colibri.ClientWebSocketBuffers`, and the options of its tunnel as a
+    `connect_colibri.ClientWebSocketOptions`.
+  - `ClientWebSocketOptions` names a Ping interval and an idle timeout, each off by default.
+    The call reads no clock: arm a timer with the span that `timer_ns` names, and call
+    `on_timer` when it fires. A server that sends nothing for the idle timeout fails the call
+    with `unavailable`, at most a quarter of the timeout late.
   - `cancel` ends a call that runs, with the error you name: `canceled`, or `deadline_exceeded`
     for a deadline that your own timer keeps, since the call reads no clock.
   - `connect.client.Response` has a new field, `end_failure`: what a body that ends with no end
@@ -63,7 +68,7 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     so colibri reads no more of the connection, until you read and call `on_read`, which takes
     it and returns true. An answer longer than the whole buffer fails the call with
     `resource_exhausted`.
-  - Not yet: permessage-deflate, a Ping of the client's, and an idle timeout.
+  - Not yet: permessage-deflate.
   - [examples/streaming](examples/streaming) calls Chat that way.
 - **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
   example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,

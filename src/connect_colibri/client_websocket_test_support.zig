@@ -144,6 +144,8 @@ pub fn Fixture(comptime method: connect.Method) type {
         pub const Call = rpc.ClientWebSocketCall(method, .{ .interceptors = &.{Watch}, .Context = *Seen, .pool = Pool });
 
         call: Call = undefined,
+        /// The options of the call's tunnel.
+        tunnel_options: rpc.ClientWebSocketOptions = .{},
         pool: Pool = .{},
         seen: Seen = .{},
         dice: Dice = .{},
@@ -153,6 +155,8 @@ pub fn Fixture(comptime method: connect.Method) type {
         frames: [frames_max]Frame = undefined,
         sent: [sent_len]u8 = undefined,
         sent_used: usize = 0,
+        /// What the server's connection read of a message that the next frames may end.
+        reading: SentFrames = .{},
         wire: [wire_len]u8 = undefined,
         request_body: [request_len]u8 = undefined,
         request_message: [buffer_len]u8 = undefined,
@@ -181,7 +185,7 @@ pub fn Fixture(comptime method: connect.Method) type {
 
         /// Builds the call and hands it to the pool.
         pub fn start(fixture: *Self, options: *const connect.client.Options) !void {
-            try fixture.call.init(&pull_support.client, &fixture.seen, options, fixture.dice.random(), &.{
+            try fixture.call.init(&pull_support.client, &fixture.seen, options, &fixture.tunnel_options, fixture.dice.random(), &.{
                 .request = .{
                     .body = &fixture.request_body,
                     .scratch = .{ .message = &fixture.request_message, .work = &fixture.request_work, .tokens = &.{} },
@@ -315,21 +319,26 @@ const events_per_octet_max = 2;
 
 /// What the server's connection read of the frames that the client sent.
 const SentFrames = struct {
+    /// The frames that the last `read_sent` read.
     count: usize = 0,
-    /// Where the message being read starts in the fixture's `sent`.
+    /// Where the message being read starts in the fixture's `sent`, and its kind. Its fragments
+    /// may arrive over several calls of `read_sent`, and a control frame may go between them
+    /// (RFC 6455 §5.4).
     message_start: usize = 0,
+    message_kind: @FieldType(Frame, "kind") = .text,
 };
 
 fn read_sent_frames(fixture: anytype) ![]const Frame {
     const input = fixture.pool.log[fixture.read_len..fixture.pool.log_len];
     fixture.read_len = fixture.pool.log_len;
-    var frames: SentFrames = .{ .message_start = fixture.sent_used };
+    const frames = &fixture.reading;
+    frames.count = 0;
     var offset: usize = 0;
     for (0..input.len * events_per_octet_max + 1) |_| {
         const received = try fixture.server.receive(input[offset..], &.{});
         offset += received.consumed;
         if (received.event) |event| {
-            keep_event(fixture, &frames, event);
+            keep_event(fixture, frames, event);
         } else if (received.consumed == 0) break;
     }
     // The client sent whole frames.
@@ -343,14 +352,14 @@ fn keep_event(fixture: anytype, frames: *SentFrames, event: websocket.Connection
     switch (event) {
         .message => |kind| {
             frames.message_start = fixture.sent_used;
-            next.* = .{ .kind = if (kind == .text) .text else .binary };
+            frames.message_kind = if (kind == .text) .text else .binary;
             return;
         },
         .data => |bytes| {
             _ = keep(fixture, bytes);
             return;
         },
-        .end => next.payload = fixture.sent[frames.message_start..fixture.sent_used],
+        .end => next.* = .{ .kind = frames.message_kind, .payload = fixture.sent[frames.message_start..fixture.sent_used] },
         .ping => |bytes| next.* = .{ .kind = .ping, .payload = keep(fixture, bytes) },
         .pong => |bytes| next.* = .{ .kind = .pong, .payload = keep(fixture, bytes) },
         .close => |close| next.* = .{ .kind = .close, .payload = keep(fixture, close.reason), .code = close.code },

@@ -57,7 +57,7 @@ pub const Chat = struct {
         chat.closed = false;
         chat.ended = false;
         const random: rpc.ClientWebSocketRandom = .{ .context = chat, .fill_fn = fill_random };
-        try chat.call.init(shared, {}, &.{ .codec = .json }, random, &.{
+        try chat.call.init(shared, {}, &.{ .codec = .json }, &.{}, random, &.{
             .request = .{
                 .body = &chat.request_frames,
                 .scratch = .{ .message = &chat.request_message, .work = &chat.request_work, .tokens = &.{} },

@@ -238,7 +238,7 @@ fn run_stream(self: anytype) StartError!void {
 /// the steps of `run_stream`, once the handshake's response arrived.
 fn run_websocket(self: anytype) StartError!void {
     const random: rpc.ClientWebSocketRandom = .{ .context = self.transport, .fill_fn = fill_random };
-    try self.call.init(&self.plan.client, {}, &self.plan.options, random, &self.buffers.websocket_call());
+    try self.call.init(&self.plan.client, {}, &self.plan.options, &.{}, random, &self.buffers.websocket_call());
     try self.call.start(self.transport.pool_of());
     listen(self);
     // Colibri decision 191: the tunnel takes no message before the handshake's response.

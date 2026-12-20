@@ -12,8 +12,9 @@
 //! `body` to `on_body`, and `body_taken` to `on_body_taken`. From the `headers` event on it
 //! writes each message with the call's `Sender`, and reads each answer with `reader.next`. Once
 //! it read, it calls `on_read`: a message that the response buffer had no room for then arrives.
-//! The response's headers are in `metadata` once the server's M message arrived. After the
-//! `finished` event, `read` gives the outcome.
+//! With a Ping interval or an idle timeout, it arms a timer with `timer_ns` and calls `on_timer`
+//! when the timer fires. The response's headers are in `metadata` once the server's M message
+//! arrived. After the `finished` event, `read` gives the outcome.
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
@@ -25,44 +26,14 @@ const client_stream = @import("client_stream.zig");
 const send_file = @import("client_websocket_send.zig");
 const receive_file = @import("client_websocket_receive.zig");
 const room_file = @import("client_websocket_room.zig");
+const timer_file = @import("client_websocket_timer.zig");
+const options_file = @import("client_websocket_options.zig");
 const constants = @import("constants.zig");
 
-/// The source of a call's random octets: the nonce of its handshake (RFC 6455 §4.1) and the
-/// masking key of each frame it writes (§5.3). The program gives a cryptographically secure
-/// one, since §10.3 asks for keys that the peer's data cannot predict. The module reads no
-/// random source itself (CLAUDE.md, non-negotiable 4).
-pub const Random = struct {
-    context: *anyopaque,
-    fill_fn: *const fn (context: *anyopaque, octets: []u8) void,
-
-    /// Writes random octets over `octets`.
-    pub fn fill(random: Random, octets: []u8) void {
-        random.fill_fn(random.context, octets);
-    }
-};
-
-pub const Buffers = struct {
-    /// What the call writes. `body` holds the frames that wait for the pool: a frame's header and
-    /// one octet at least, and a message longer than it leaves as fragments. `scratch.message`
-    /// holds the message being written: the M message, then each B message. `values` holds the
-    /// handshake's target.
-    request: connect.client.Buffers,
-    /// The header section of the handshake's response, each line's name and value and four
-    /// octets (colibri decision 152).
-    headers: []u8,
-    /// The response's messages that the program has not read, each in an envelope, and the body
-    /// of a response that refused the handshake. It holds the longest message the call reads
-    /// and an envelope's prefix. A message that arrives while the program's unread messages
-    /// leave it too little room waits until the program read.
-    body: []u8,
-    /// Where colibri writes each piece of the tunnel, which the call reads and gives back at
-    /// once.
-    piece: []u8,
-    /// The names and the values of the response's headers, from the server's M message.
-    metadata: []u8,
-    /// One entry for each value of the response's headers.
-    metadata_entries: []connect.Header,
-};
+/// The program's random source, the call's memory, and its options of the tunnel.
+pub const Random = options_file.Random;
+pub const Buffers = options_file.Buffers;
+pub const Options = options_file.Options;
 
 /// What `init` returns: a request that does not build, or headers that an M message does not
 /// hold (Connect protocol, "WebSocket-Metadata" and "Request Metadata and Allow List").
@@ -117,6 +88,8 @@ pub const Tunnel = struct {
     input_len: usize = 0,
     /// The piece that the call holds while it waits for room in the response buffer.
     hold: room_file.Hold = .{},
+    /// The Ping interval and the idle timeout, which the call's timer counts.
+    timing: timer_file.Timing = .{},
 };
 
 /// The header lines of the handshake that the call writes: its version, its key and its
@@ -142,6 +115,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         /// A copy of the program's client: its CPU features and its codecs.
         client: connect.Client,
         options: connect.client.Options,
+        tunnel_options: Options,
         /// What the interceptors' hooks get first, from `init` until the call ends.
         context: call_options.Context,
         /// The handshake as an interceptor's `on_request` sees it: the GET's target, and the
@@ -193,17 +167,21 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         /// `options` names the codec, the timeout that the handshake's query carries, and the
         /// request's headers, which the M message carries with those the interceptors add.
         /// Connect over WebSocket has no compression of a message, so `request_coding` is
-        /// identity. `random` gives the handshake's nonce and each frame's masking key.
-        pub fn init(self: *Self, shared: *const connect.Client, context: call_options.Context, options: *const connect.client.Options, random: Random, buffers: *const Buffers) InitError!void {
+        /// identity. `tunnel_options` names the tunnel's Ping interval and idle timeout. `random`
+        /// gives the handshake's nonce and each frame's masking key.
+        pub fn init(self: *Self, shared: *const connect.Client, context: call_options.Context, options: *const connect.client.Options, tunnel_options: *const Options, random: Random, buffers: *const Buffers) InitError!void {
             // Connect protocol, "Compression and Size Limits": there is no message-level
             // compression, and "WebSocket-Request": the handshake is no Unary-Get-Request.
             assert(options.protocol == .connect);
             assert(options.request_coding == .identity);
             assert(!options.use_get);
             assert(buffers.piece.len > 0);
+            // A timer of no span would fire at once, again and again.
+            assert(tunnel_options.ping_interval_ns != 0 and tunnel_options.idle_ns != 0);
             self.client = shared.*;
             self.context = context;
             self.options = options.*;
+            self.tunnel_options = tunnel_options.*;
             self.random = random;
             const speaks: connect.Speaks = .{ .protocol = .connect, .codec = options.codec, .enveloped = true, .stream_type = method.stream_type };
             self.call = .{ .speaks = speaks, .http_method = "GET", .target = try target_of(comptime method.path(), options.timeout_ns, buffers.request.values), .body = "" };
@@ -289,6 +267,22 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         pub fn on_read(self: *Self) bool {
             assert(self.tunnel.headers_seen);
             return room_file.on_read(self);
+        }
+
+        /// The span in nanoseconds after which the call wants `on_timer`, or null when it wants
+        /// none: before the 101, once the tunnel closes, and with no Ping interval and no idle
+        /// timeout. The program arms its timer with it after `on_headers`, and again after each
+        /// `on_timer`. The call reads no clock, and takes each span as passed when `on_timer`
+        /// runs (colibri decision 192).
+        pub fn timer_ns(self: *const Self) ?u64 {
+            return timer_file.timer_ns(self);
+        }
+
+        /// The span that `timer_ns` named passed: a Ping that falls due leaves, and a server
+        /// that sent nothing for the idle timeout ends the call with `unavailable` and a Close
+        /// frame with 3102. A call that asked for no timer does nothing.
+        pub fn on_timer(self: *Self) void {
+            timer_file.on_timer(self);
         }
 
         /// Ends a call that runs, with `failure` for its outcome: `canceled`, or
