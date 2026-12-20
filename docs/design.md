@@ -4166,6 +4166,19 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`. No check records: the rates of a shared runner differ from run to
     run, and the page's own numbers are what the tests hold.
 
+- **Step 71, each full-stack chart's latency as distributions** (decision 44 as amended on
+  2026-12-20). Run 422 of `.github/workflows/main.yml` with the input `benchmarks`, at commit
+  `d4527d0`, on 2026-12-20, passed each of its checks.
+  - `fullstack` drew its charts on an Intel Xeon Platinum 8573C and on a Neoverse-N2, each of 4
+    CPUs, and `fullstack-cleartext` drew its chart on an Intel Xeon 6975P-C. Each chart drew a row
+    of each server's calls by their time, at the highest rate that every server held in its
+    first round: 71,200 spans a second over TLS on both runners, and 213,600 in cleartext. The
+    charts with protovalidate drew theirs at 53,400 and 35,600, the rates that connect-go with
+    protovalidate-go held.
+  - At 71,200 over TLS, connect-zig's calls had a p50 of 1.2 ms and a p99 of 2.4 ms on both
+    runners, on 12% and 14% of its core. Vector's calls fell in two groups, and the Collector's
+    in two groups in cleartext, which a p99 alone did not show.
+
 - **Step 72, the WebSocket route's idle timeout** (decision 60 as amended on 2026-12-20). The
   checks ran on Linux x86-64 with Zig 0.16.0, on 2026-12-20, at colibri commit `d6356367`, on a
   machine of 4 cores. Step 71 records no check here.
