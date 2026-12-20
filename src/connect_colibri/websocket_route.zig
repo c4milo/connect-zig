@@ -121,7 +121,8 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
         }
 
         /// The request's timer passed (colibri decision 192): the call's deadline, the instant
-        /// of a Ping, or the end of the wait for the client's Close frame.
+        /// of a Ping, a check of the idle timeout, or the end of the wait for the client's Close
+        /// frame.
         pub fn on_timer(app: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
             return websocket_serve.timed(spec, handler, app, ctx, state, response);
         }
@@ -195,6 +196,7 @@ fn begin(comptime spec: route.RouteSpec, app: anytype, ctx: *server.RequestConte
         // handshake.
         .deadline_left_ns = @min(accepted.timeout_ns orelse settings.deadline_ns, settings.deadline_ns),
         .ping_interval_ns = settings.ping_interval_ns,
+        .idle_ns = settings.idle_ns,
         .close_wait_ns = settings.close_wait_ns,
     });
     state.call = .{

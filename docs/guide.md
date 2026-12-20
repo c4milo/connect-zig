@@ -568,6 +568,10 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
   shorter of it and of the client's.
 - `ping_interval_ns` is the interval of the Ping frames that keep an idle connection open, 30
   seconds by default, or null for none.
+- `idle_ns` is a call's idle timeout, null by default for none. When no byte of the client's
+  arrives for that long, the route cancels the call and closes with 1011, with no end of the
+  stream. The route reads no clock, so it closes a quarter of `idle_ns` late at most. A
+  `ping_interval_ns` under it keeps a client that answers each Ping open.
 - `close_wait_ns` is how long a route waits for the client's Close frame after its own, 5
   seconds by default.
 

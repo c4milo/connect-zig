@@ -943,6 +943,26 @@ Each step names the check that proves it. A step is done when its check passes i
       server, so a row is one step of 10 s, and its p99 has no range over the rounds.
     No public name. Check: the tests of the step, the climb, the report, and the chart, their
     mutations, and each chart drawn from the log of a real climb.
+72. **The WebSocket route's idle timeout** (decision 60 as amended on 2026-12-20). Decision 60
+    left it out, and the owner asked for it on 2026-12-20. Connect's protocol lets a peer
+    configure one: with no frame of any kind for that long, a server cancels the call and closes
+    with 1011 ("Deadlines and Keepalive").
+    - `websocket_timing.zig` holds `Timing`, which moved out of `websocket_tunnel.zig`: the
+      spans of the route's one timer, and what the route counts of them. `span` gives the
+      soonest of the deadline, the next Ping, and the next check of the idle timeout. `pass`
+      counts the timer that passed, and names what it ended. A Ping now leaves when its own
+      interval passed, and not at each timer.
+    - `websocket_serve.zig` marks each piece of the tunnel as an arrival, and cancels the call
+      when `pass` names its idle timeout.
+    - `websocket_tunnel.zig` gains `cancel`: it drops the messages that no frame holds yet,
+      and owes the Close frame with 1011, with no `S`.
+    - The tests' `fill_with_pongs` and `fill_mixed` moved from `websocket_room_test.zig` to the
+      shared support, for the new tests.
+    New public name: the field `connect_colibri.WebSocket.idle_ns`, which a program needs to
+    close a call whose client went silent. New limit in `connect_colibri/constants.zig`:
+    `websocket_idle_checks`. Check: the tests of `websocket_timing.zig` and of
+    `websocket_idle_test.zig`, each named for its section of the protocol, and their mutations
+    against `zig build test-connect-colibri`.
 74. **The plugin writes the WebSocket routes** (decision 60 as amended on 2026-12-20). A
     program named each WebSocket route by hand, and the owner asked on 2026-12-20 for the
     plugin to write them.
@@ -4132,6 +4152,30 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`. No check records: the rates of a shared runner differ from run to
     run, and the page's own numbers are what the tests hold.
 
+- **Step 72, the WebSocket route's idle timeout** (decision 60 as amended on 2026-12-20). The
+  checks ran on Linux x86-64 with Zig 0.16.0, on 2026-12-20, at colibri commit `d6356367`, on a
+  machine of 4 cores. Step 71 records no check here.
+  - `zig build test` passed 200 of 200 steps and 1002 tests, with the lint, every module's
+    tests, the examples, and the check of the generated code. `zig build test-connect-colibri`
+    passed 257 tests.
+  - `zig build lint` scored 4519 functions, the highest at 15. `python3 tools/doc_snippets.py`
+    and `tools/citations_check.sh` passed.
+  - The tests of `websocket_idle_test.zig` hold a silent client closed with 1011 after exactly
+    `idle_ns`, from the 101 and from its last octet, with no `S` and no `on_finish`. A client
+    that answers each Ping stays open for ten timeouts, and so does one that sends one octet
+    of a Ping frame in each span. With no `idle_ns`, a silent client gets Pings alone. The
+    deadline still ends a call at its time, and a deadline that passes with the idle timeout
+    gives `S` and 1000. The idle timeout drops an `M` and a `B` that wait, and gives back the
+    encoder of a compressed message that waits.
+  - Mutations, 26, each `CAUGHT`, against `zig build test-connect-colibri`:
+    `websocket_timing.zig` 13, `websocket_tunnel.zig` 6, `websocket_serve.zig` 4, and
+    `websocket_route.zig`, `route_app.zig`, and `constants.zig` 1 each. One of them, a span
+    that ignores what is left of the timeout, only the unit tests of `websocket_timing.zig`
+    catch. Some fail a test through an assertion and not through an expectation.
+  - Not mutated: the assertions.
+  - Not run: `tools/ci.sh`, the conformance runner, the interop checks, the fuzzer, and
+    `tools/perf_check.sh`.
+
 - **Step 74, the WebSocket routes that the plugin writes** (decision 60 as amended on
   2026-12-20). The checks ran on 2026-12-20.
   - `zig build test-plugin` passed its 41 tests. The new one holds a service's list to each
@@ -4157,8 +4201,8 @@ ran on Linux x86-64 with Zig 0.16.0.
 
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
-  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: an idle
-  timeout, and a handler with `next` (decision 60).
+  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
+  handler with `next` (decision 60).
   Not built for a client: permessage-deflate, a Ping, an idle timeout, and a wait for room in
   the response buffer (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the

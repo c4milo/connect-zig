@@ -15,6 +15,7 @@ const websocket = @import("colibri").websocket;
 const constants = @import("constants.zig");
 const call_file = @import("call.zig");
 const route_app = @import("route_app.zig");
+const websocket_timing = @import("websocket_timing.zig");
 const Call = call_file.Call;
 
 const marker_len = connect.constants.protocol.websocket.marker_len;
@@ -72,22 +73,7 @@ pub const Tunnel = struct {
     /// The spans of the request's timer (colibri decision 192).
     timing: Timing,
 
-    /// What the route's one timer counts. A route reads no clock, so it subtracts the span of
-    /// each timer that passed from what is left of the call's deadline.
-    pub const Timing = struct {
-        /// What is left of the call's deadline, in nanoseconds: the shorter of the server's and
-        /// of the client's (Connect protocol, "Deadlines and Keepalive"), less the timers that
-        /// passed.
-        deadline_left_ns: u64,
-        /// The span of the timer that the route set last while the call runs.
-        span_ns: u64 = 0,
-        /// The interval of the route's Ping frames, or null to send none.
-        ping_interval_ns: ?u64,
-        /// The time limit of the wait for the client's Close frame after this side's.
-        close_wait_ns: u64,
-        /// The route set the timer of that wait.
-        close_timed: bool = false,
-    };
+    pub const Timing = websocket_timing.Timing;
 
     pub const Phase = enum {
         /// The call runs.
@@ -101,9 +87,10 @@ pub const Tunnel = struct {
     /// Starts the tunnel of a handshake the route answered with 101.
     pub fn init(tunnel: *Tunnel, options: websocket.Connection.Options, encoder: ?*route_app.WebSocket.Encoder, timing: Timing) void {
         assert(options.role == .server);
-        // A Ping at an interval of 0 would pass at each of colibri's polls.
-        assert(timing.ping_interval_ns == null or timing.ping_interval_ns.? > 0);
-        assert(timing.span_ns == 0 and !timing.close_timed);
+        // A Ping at an interval of 0 would pass at each of colibri's polls, and an idle timeout
+        // of 0 would close each call at its 101.
+        assert(timing.ping_interval_ns != 0 and timing.idle_ns != 0);
+        assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.silence_ns == 0 and !timing.heard and !timing.close_timed);
         // An agreed extension compresses with the program's encoder.
         assert((options.deflate == null) == (encoder == null));
         tunnel.connection.init(options);
@@ -221,6 +208,22 @@ pub fn reject(call: *Call, tunnel: *Tunnel, failure: connect.RpcError) void {
     assert(tunnel.phase == .open and !call.head_written);
     assert(call.room.response_header_count == 0 and call.room.metadata_count == 0);
     finish(call, tunnel, failure);
+}
+
+/// Cancels the call with no S message, and owes the Close frame with `code`. The messages that
+/// no frame holds yet are dropped: no message of a canceled call leaves. The frame that waits for
+/// room leaves first, since the connection wrote it.
+pub fn cancel(tunnel: *Tunnel, code: connect.websocket.CloseCode) void {
+    // The route cancels a call from its timer, while the tunnel is open, and the S message and
+    // the Close frame wait from the call's end alone.
+    assert(tunnel.phase == .open);
+    assert(tunnel.end_unsent == null and !tunnel.close_unsent);
+    tunnel.metadata_unsent = null;
+    tunnel.body_unsent = null;
+    tunnel.release_encoder();
+    tunnel.close_code = code;
+    tunnel.phase = .closing;
+    tunnel.close_unsent = true;
 }
 
 /// Writes each frame the tunnel owes while the response memory takes it: the messages that

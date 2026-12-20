@@ -34,6 +34,9 @@ pub fn serve(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
     // Bounded: each piece holds one new octet at least.
     for (0..constants.pieces_per_data_max) |_| {
         const piece = body.next() orelse break;
+        // Connect protocol, "Deadlines and Keepalive": a frame of any kind keeps the call from
+        // its idle timeout. The route sees no frame's instant, so each octet counts.
+        state.tunnel.timing.heard = true;
         try take_piece(spec, handler, app, state, piece);
     }
     // The handler's end runs once, after each octet that arrived with the client's C message,
@@ -80,13 +83,14 @@ pub fn settle(state: anytype) !void {
     return state.call.response.end();
 }
 
-/// Sets the request's timer while the call runs: the sooner of what is left of its deadline and
-/// of the next Ping (Connect protocol, "Deadlines and Keepalive"). The span counts from the
-/// instant of the event that colibri's callback handles (colibri decision 192).
+/// Sets the request's timer while the call runs: the soonest of what is left of its deadline, of
+/// the next Ping, and of the next check of its idle timeout (Connect protocol, "Deadlines and
+/// Keepalive"). The span counts from the instant of the event that colibri's callback handles
+/// (colibri decision 192).
 pub fn time_call(state: anytype) void {
     const timing = &state.tunnel.timing;
     assert(state.tunnel.phase == .open);
-    timing.span_ns = @min(timing.deadline_left_ns, timing.ping_interval_ns orelse timing.deadline_left_ns);
+    timing.span_ns = timing.span();
     state.call.response.set_timer(timing.span_ns);
 }
 
@@ -100,8 +104,9 @@ pub fn time_close(state: anytype) void {
     state.call.response.set_timer(tunnel.timing.close_wait_ns);
 }
 
-/// The request's timer passed. While the call runs, it is the call's deadline or the instant of
-/// a Ping. Once the tunnel closes, it ends the wait for the client's Close frame.
+/// The request's timer passed. While the call runs, it is the call's deadline, the instant of a
+/// Ping, or a check of the idle timeout. Once the tunnel closes, it ends the wait for the
+/// client's Close frame.
 pub fn timed(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: anytype, response: *server.Response) !void {
     // The route sets a timer only after its 101.
     assert(state.upgraded);
@@ -122,17 +127,22 @@ pub fn timed(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
     return settle(state);
 }
 
-/// A timer of the call that runs passed: its deadline when nothing is left of it, and else the
-/// instant of a Ping.
+/// A timer of the call that runs passed: its deadline when nothing is left of it, its idle
+/// timeout when the client sent nothing for that long, and else the instant of a Ping or a check.
 fn tick(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, state: anytype) !void {
-    const timing = &state.tunnel.timing;
-    assert(timing.span_ns <= timing.deadline_left_ns);
-    timing.deadline_left_ns -= timing.span_ns;
-    // Connect protocol, "Deadlines and Keepalive": when the server's deadline expires, the
-    // server MUST send M (if not yet sent), send S with code `deadline_exceeded`, and close with
-    // 1000. This applies even if the client's M has not yet arrived.
-    if (timing.deadline_left_ns == 0) return stop(spec, handler, app, state, deadline_passed);
-    websocket_tunnel.ping(&state.tunnel);
+    switch (state.tunnel.timing.pass()) {
+        // Connect protocol, "Deadlines and Keepalive": when the server's deadline expires, the
+        // server MUST send M (if not yet sent), send S with code `deadline_exceeded`, and close
+        // with 1000. This applies even if the client's M has not yet arrived.
+        .deadline => return stop(spec, handler, app, state, deadline_passed),
+        // Connect protocol, "Deadlines and Keepalive": when no frame arrives within its idle
+        // timeout, a server cancels the RPC and closes with 1011 ("Connection Closure": no S).
+        // The handler's end and the interceptors' `on_finish` do not run, as for a connection
+        // that closes before S.
+        .idle => return websocket_tunnel.cancel(&state.tunnel, .internal_error),
+        .ping => websocket_tunnel.ping(&state.tunnel),
+        .none => {},
+    }
     time_call(state);
 }
 

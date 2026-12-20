@@ -37,23 +37,6 @@ fn start() *Fixture {
     return &fixture;
 }
 
-/// Sends Pings whose Pongs take `len` octets of the response memory: each Pong is its Ping's
-/// payload after a header of two octets (RFC 6455 §5.5.3).
-fn fill_with_pongs(fx: *Fixture, len: usize) void {
-    const payload: [websocket.constants.protocol.control_payload_len_max]u8 = @splat('p');
-    const pong_len_max = payload.len + header_len_short;
-    var left = len;
-    // Bounded: each Pong takes two octets at least.
-    for (0..len) |_| {
-        if (left == 0) return;
-        var take = @min(left, pong_len_max);
-        // No Pong takes the one octet that would stay.
-        if (left - take == 1) take -= header_len_short;
-        fx.send_ping(payload[0 .. take - header_len_short]);
-        left -= take;
-    }
-}
-
 /// What the frames of one message are: how many, the octets of the longest, and whether the
 /// message is compressed (RFC 7692 §6: the first frame has RSV1 set).
 const Frames = struct { count: usize, longest: usize, compressed: bool };
@@ -79,18 +62,12 @@ fn frames_of(octets: []const u8) !Frames {
     return error.TestFramesUnread;
 }
 
-/// Text that deflate shortens little: each octet a letter that a checksum of its place chooses.
-fn fill_mixed(text: []u8) void {
-    const letters = 'z' - 'a' + 1;
-    for (text, 0..) |*octet, at| octet.* = 'a' + @as(u8, @intCast(std.hash.Crc32.hash(std.mem.asBytes(&at)) % letters));
-}
-
 test "RFC 6455 §5.4: a message longer than the tunnel's frame leaves as fragments, and the client reads it whole" {
     const fx = start();
     fx.shake(.{ .path = chat_path });
     fx.send_text("M[]");
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     fx.send_note(.json, &text);
     try fx.expect_text("M[]");
     const from = fx.read_len;
@@ -111,7 +88,7 @@ test "RFC 7692 §7.2.1: a compressed message longer than the tunnel's frame leav
     fx.shake(.{ .path = chat_path, .extensions = websocket.deflate.offer });
     fx.send_text("M[]");
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     fx.send_note(.json, &text);
     try fx.expect_text("M[]");
     const from = fx.read_len;
@@ -131,10 +108,10 @@ test "decision 60: a compressed message keeps the loop's encoder until its last 
     fx.engine.window = 0;
     // The response memory has room for the M message alone, so the echo's first frame waits in
     // the tunnel's frame, and the rest of the message in the reply's scratch.
-    fill_with_pongs(fx, fx.tunnel_bytes() - metadata_frame_len);
+    fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     fx.send_note(.json, &text);
     try testing.expect(fx.encoder_busy());
     fx.engine.window = window_open;
@@ -158,7 +135,7 @@ test "RFC 6455 §7.1.1: the server's Close frame that waits for room leaves befo
     // The response memory has room for the M message and the S message alone, so the server's
     // Close frame waits in the tunnel's frame.
     const end_text = "S{\"metadata\":{\"x-count\":[\"0\"]}}";
-    fill_with_pongs(fx, fx.tunnel_bytes() - metadata_frame_len - (end_text.len + header_len_short));
+    fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len - (end_text.len + header_len_short));
     fx.send_text("M[]");
     fx.send_text("C");
     // The client closes without the server's Close frame, which it did not read. Both Close
@@ -199,13 +176,13 @@ test "RFC 7692 §6: a call that finds the loop's encoder busy sends its message 
 
 test "decision 60: a compressed message that never ends gives the loop's encoder back" {
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     // The transport closes while the message waits.
     var fx = start();
     fx.enable_deflate();
     fx.shake(.{ .path = chat_path, .extensions = websocket.deflate.offer });
     fx.engine.window = 0;
-    fill_with_pongs(fx, fx.tunnel_bytes() - metadata_frame_len);
+    fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");
     fx.send_note(.json, &text);
     try testing.expect(fx.encoder_busy());
@@ -217,7 +194,7 @@ test "decision 60: a compressed message that never ends gives the loop's encoder
     fx.enable_deflate();
     fx.shake(.{ .path = chat_path, .extensions = websocket.deflate.offer });
     fx.engine.window = 0;
-    fill_with_pongs(fx, fx.tunnel_bytes() - metadata_frame_len);
+    fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");
     fx.send_note(.json, &text);
     fx.send_close(.going_away);
@@ -239,7 +216,7 @@ test "decision 60: the messages that end a call wait for room in the response me
         // The engine takes no octet, so the response memory holds each frame.
         fx.engine.window = 0;
         const fill_len = fx.tunnel_bytes() - free_len;
-        fill_with_pongs(fx, fill_len);
+        fx.fill_with_pongs(fill_len);
         fx.send_text("M[]");
         fx.send_text("C");
         try testing.expectEqual(@as(usize, 0), fx.engine.taken);
@@ -294,7 +271,7 @@ test "decision 60: the rest of a long message waits in the reply's scratch, and 
     fx.engine.window = 0;
     fx.send_text("M[]");
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     // The response memory holds the echo's first frame, the tunnel's frame its second, and the
     // reply's scratch the rest. So the next echo fails its send.
     fx.send_note(.json, &text);
@@ -323,7 +300,7 @@ test "RFC 6455 §5.5.1: a client's Close frame drops each message that no frame 
     fx.engine.window = 0;
     // The response memory has no room: the M message waits in the tunnel's frame, and the S
     // message behind it in the call's room.
-    fill_with_pongs(fx, fx.tunnel_bytes());
+    fx.fill_with_pongs(fx.tunnel_bytes());
     fx.send_text("M[]");
     fx.send_text("C");
     fx.send_close(.going_away);
@@ -343,7 +320,7 @@ test "RFC 6455 §5.5.1: a client's Close frame drops each message that no frame 
     fx = start();
     fx.shake(.{ .path = chat_path });
     fx.engine.window = 0;
-    fill_with_pongs(fx, fx.tunnel_bytes() - metadata_frame_len);
+    fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");
     fx.send_text("C");
     fx.send_close(.going_away);
@@ -361,7 +338,7 @@ test "RFC 6455 §7.1.7: a connection that fails while the route's Close frame wa
     const fx = start();
     fx.shake(.{ .path = chat_path });
     fx.engine.window = 0;
-    fill_with_pongs(fx, fx.tunnel_bytes());
+    fx.fill_with_pongs(fx.tunnel_bytes());
     fx.send_text("M[]");
     fx.send_text("C");
     // RFC 6455 §5.1: a server fails the connection at a frame with no mask.
@@ -387,7 +364,7 @@ test "decision 60: a response memory that holds no whole frame after the 101's l
     try testing.expectEqual(@as(usize, constants.websocket_frame_bytes), least.tunnel_bytes());
     least.send_text("M[]");
     var text: [support.message_bytes - 32]u8 = undefined;
-    fill_mixed(&text);
+    support.fill_mixed(&text);
     least.send_note(.json, &text);
     least.send_text("C");
     try least.expect_text("M[]");

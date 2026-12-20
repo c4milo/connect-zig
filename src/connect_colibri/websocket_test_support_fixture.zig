@@ -29,6 +29,8 @@ const frame_room_per_message = 2;
 const frames_per_message_max = 4;
 /// The events one read of the tunnel takes at most.
 const events_max = 4096;
+/// RFC 6455 §5.2: a server's frame header takes two octets for a payload of 125 octets at most.
+const server_header_len_short = 2;
 /// The masking key of RFC 6455 §5.7's masked examples.
 const mask_key: websocket.frame.MaskKey = "\x37\xfa\x21\x3d".*;
 
@@ -260,6 +262,23 @@ pub const Fixture = struct {
     pub fn send_close(fixture: *Fixture, code: websocket.CloseCode) void {
         var frame: [frame_len_max]u8 = undefined;
         fixture.send_octets(frame[0 .. fixture.client.write_close(&frame, .{ .code = code }, mask_key) catch unreachable]);
+    }
+
+    /// Sends Pings whose Pongs take `len` octets of the response memory: each Pong is its Ping's
+    /// payload after a header of two octets (RFC 6455 §5.5.3).
+    pub fn fill_with_pongs(fixture: *Fixture, len: usize) void {
+        const payload: [websocket.constants.protocol.control_payload_len_max]u8 = @splat('p');
+        const pong_len_max = payload.len + server_header_len_short;
+        var left = len;
+        // Bounded: each Pong takes two octets at least.
+        for (0..len) |_| {
+            if (left == 0) return;
+            var take = @min(left, pong_len_max);
+            // No Pong takes the one octet that would stay.
+            if (left - take == 1) take -= server_header_len_short;
+            fixture.send_ping(payload[0 .. take - server_header_len_short]);
+            left -= take;
+        }
     }
 
     /// Writes the Close frame that answers the server's, as a client's endpoint does.

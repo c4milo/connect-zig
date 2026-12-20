@@ -1439,8 +1439,8 @@ first. Cite an entry by number in code and commits ("decision 6").
     - A method that is served as a GET keeps its path for that request, and its route answers
       a handshake with 400. A table with no WebSocket route answers a handshake as it answers
       any GET of that path: 405.
-    - Not built: a handler with `next`, which the build refuses for a WebSocket route; and an
-      idle timeout. The client, which waited for colibri's, is decision 61.
+    - Not built: a handler with `next`, which the build refuses for a WebSocket route. The
+      client, which waited for colibri's, is decision 61.
     - Beaten: a second handler shape for WebSocket, which would make each service twice.
       Beaten: a whole message in the response memory, written with one call. It was built
       first. It made the response memory hold the longest message, and it could not wait for
@@ -1452,22 +1452,54 @@ first. Cite an entry by number in code and commits ("decision 6").
       messages. One encoder for each loop means that a client that reads a compressed message
       slowly makes the other calls of its loop send uncompressed. A route cannot see a clock,
       so a callback that takes long makes the deadline late by that time.
+    - Amended on 2026-12-20, on the owner's request: a call may have an idle timeout,
+      `WebSocket.idle_ns`, in nanoseconds (design §8 step 72). Its default is null, no timeout,
+      since the protocol says a peer MAY configure one ("Deadlines and Keepalive"). The owner
+      has not ruled this default, nor those of the three times above.
+      - When no octet of the client's arrives for `idle_ns`, the route cancels the call. It
+        drops the messages that no frame holds yet, sends no `S`, and closes with 1011.
+        "Deadlines and Keepalive" says that a server cancels the RPC and closes with 1011, and
+        "Connection Closure" gives no `S` for an idle timeout. The handler's end and the
+        interceptors' `on_finish` do not run, as for a connection that closes before `S`. The
+        route then reads for the client's Close frame for `close_wait_ns`.
+      - Each octet counts: a data frame, a Ping, a Pong, or a part of a frame. So a Ping
+        interval under `idle_ns` keeps a client that answers each Ping open.
+      - The one timer serves a fourth time. The route sees whether an octet arrived while a
+        timer ran, and not when. So it adds the span of each timer in which none arrived, and
+        a timer in which one arrived starts the count again. While `idle_ns` is set, each span
+        is a quarter of `idle_ns` at most (`websocket_idle_checks`, 4), rounded up to a
+        nanosecond. The last span ends where the count reaches `idle_ns`.
+      - The bound: the route closes a silent call after `idle_ns` at least, and at most a
+        quarter of `idle_ns` past it, rounded up to a nanosecond. Both count from the callback
+        that gave the client's last octet, or from the 101. A timer that colibri reports late
+        makes the close late by that time too.
+      - The deadline still loses each span that passed, and it comes first. A deadline and an
+        idle timeout that pass at one timer end the call with `S` and `deadline_exceeded`.
+      - Beaten: a new timer at each arrival. The route sees no clock, so it cannot know how
+        much of the deadline's span passed before it set the new timer. Beaten: spans of
+        `idle_ns` itself, which can close a call up to twice `idle_ns` after its last octet.
+        Beaten: an `S` with `unavailable` before the 1011, which the protocol does not give.
+      - What it costs: a call with an idle timeout takes four timer callbacks in each
+        `idle_ns`, beside its Pings. Each call's timing holds 32 octets more. A program's
+        interceptors do not see a call that its idle timeout canceled.
     - Amended on 2026-12-20, on the owner's request (design §8 step 74): the plugin writes the
       WebSocket routes. Each generated `Routes` holds `websocket_routes`, an entry of
       `transport.websocket` for each method whose path serves no GET: each method but a unary
       method with no side effects. A unary call and a server stream among them answer the
       handshake with `unimplemented` in band, as above. A program joins the list to `routes`
       with `++`. Zig reads a declaration only where a program names it, so a transport with no
-      `websocket`, and a program that serves no WebSocket, compile as before. The eliza example
-      serves the generated list. The streaming example keeps its own list, since its Chat runs
-      behind an interceptor that its Sum does not, and `Routes` takes one set of options. The
-      conformance server keeps its own too: it serves no route on Unimplemented's path, so that
-      a POST there gets 404, and a WebSocket route on that path makes the POST a 405. Beaten: the WebSocket entries inside `routes`, which would serve
-      WebSocket in every program that serves a service, and which a transport with no
-      `websocket` could not compile. Beaten: entries for client streams and bidirectional
-      streams alone, which would answer a handshake for a unary method with 405, where the
-      conformance server answers it in band. What it costs: one more declaration in each
-      generated service.
+      `websocket`, and a program that serves no WebSocket, compile as before.
+      - The eliza example serves the generated list. The streaming example keeps its own list,
+        since its Chat runs behind an interceptor that its Sum does not, and `Routes` takes one
+        set of options. The conformance server keeps its own too: it serves no route on
+        Unimplemented's path, so that a POST there gets 404, and a WebSocket route on that path
+        makes the POST a 405.
+      - Beaten: the WebSocket entries inside `routes`, which would serve WebSocket in every
+        program that serves a service, and which a transport with no `websocket` could not
+        compile. Beaten: entries for client streams and bidirectional streams alone, which
+        would answer a handshake for a unary method with 405, where the protocol asks a server
+        that serves WebSocket to answer it in band.
+      - What it costs: one more declaration in each generated service.
 
 61. **A client call over WebSocket: a call type of its own, driven as a streamed `ClientCall`
     is.** colibri's pool asks the upgrade for a request that sets `websocket`, while its

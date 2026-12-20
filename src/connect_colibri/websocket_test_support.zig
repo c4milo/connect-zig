@@ -239,6 +239,12 @@ pub fn RouterOf(comptime memory_bytes: usize) type {
     }, .{ .requests = 1, .response_buffer_bytes = memory_bytes, .request_body_bytes = response_bytes, .request_header_bytes = 0 });
 }
 
+/// Text that deflate shortens little: each octet a letter that a checksum of its place chooses.
+pub fn fill_mixed(text: []u8) void {
+    const letters = 'z' - 'a' + 1;
+    for (text, 0..) |*octet, at| octet.* = 'a' + @as(u8, @intCast(std.hash.Crc32.hash(std.mem.asBytes(&at)) % letters));
+}
+
 const fixture_file = @import("websocket_test_support_fixture.zig");
 pub const Fixture = fixture_file.Fixture;
 pub const Routed = fixture_file.Routed;

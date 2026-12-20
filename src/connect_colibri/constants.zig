@@ -84,6 +84,12 @@ pub const websocket_close_wait_ns_default: u64 = 5 * connect.constants.protocol.
 /// nanoseconds: 30 seconds (Connect protocol, "Deadlines and Keepalive": a server sends them at
 /// an interval, so that intermediaries do not close an idle connection).
 pub const websocket_ping_interval_ns_default: u64 = 30 * connect.constants.protocol.nanos_per_second;
+/// The checks of a WebSocket call's idle timeout within one timeout. A route reads no clock, so
+/// it sees whether an octet of the client's arrived while a timer ran, and not when. It sets its
+/// timer to a quarter of the timeout at most, so it closes a silent call after the timeout at
+/// least, and at most a quarter of the timeout past it, rounded up to a nanosecond (decision 60
+/// as amended on 2026-12-20).
+pub const websocket_idle_checks = 4;
 /// RFC 9110 §15.5.1: Bad Request.
 pub const status_bad_request: http.Status = .bad_request;
 /// RFC 9110 §15.2.2: Switching Protocols.

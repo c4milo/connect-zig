@@ -42,6 +42,14 @@ pub const WebSocket = struct {
     /// The interval of the Ping frames that a route sends while its call runs, in nanoseconds
     /// and above 0, or null to send none (Connect protocol, "Deadlines and Keepalive").
     ping_interval_ns: ?u64 = constants.websocket_ping_interval_ns_default,
+    /// The idle timeout of a call, in nanoseconds and above 0, or null for none, the default
+    /// (Connect protocol, "Deadlines and Keepalive": a peer MAY configure one). When no octet
+    /// of the client's arrives for that long, the route cancels the call and closes with 1011,
+    /// with no S. The route reads no clock, so it checks `websocket_idle_checks` times in each
+    /// timeout: it closes after `idle_ns` at least, and at most a quarter of `idle_ns` past it,
+    /// rounded up to a nanosecond, plus the time by which colibri reports each timer late. A
+    /// Ping interval under it keeps a client that answers each Ping open.
+    idle_ns: ?u64 = null,
 
     pub const Deflate = struct {
         /// The pool of the decoders of compressed messages, which the program places and inits.

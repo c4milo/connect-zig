@@ -21,6 +21,7 @@ const files = struct {
     pub const websocket_route = @import("websocket_route.zig");
     pub const websocket_serve = @import("websocket_serve.zig");
     pub const websocket_tunnel = @import("websocket_tunnel.zig");
+    pub const websocket_timing = @import("websocket_timing.zig");
     pub const websocket_headers = @import("websocket_headers.zig");
     pub const transcoding = @import("transcoding/transcoding.zig");
     pub const transcoding_pattern = @import("transcoding/transcoding_pattern.zig");
@@ -98,6 +99,7 @@ test {
     _ = @import("websocket_errors_test.zig");
     _ = @import("websocket_room_test.zig");
     _ = @import("websocket_timer_test.zig");
+    _ = @import("websocket_idle_test.zig");
     _ = @import("transcoding/transcoding_test.zig");
     _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");
