@@ -10,8 +10,9 @@
 //! The program drives the call as it drives a streamed `ClientCall`. It hands the call to the
 //! pool with `start`, and passes each event of the exchange on: `headers` to `on_headers`,
 //! `body` to `on_body`, and `body_taken` to `on_body_taken`. From the `headers` event on it
-//! writes each message with the call's `Sender`, and reads each answer with `reader.next`. The
-//! response's headers are in `metadata` once the server's M message arrived. After the
+//! writes each message with the call's `Sender`, and reads each answer with `reader.next`. Once
+//! it read, it calls `on_read`: a message that the response buffer had no room for then arrives.
+//! The response's headers are in `metadata` once the server's M message arrived. After the
 //! `finished` event, `read` gives the outcome.
 const std = @import("std");
 const assert = std.debug.assert;
@@ -23,6 +24,7 @@ const client_call = @import("client_call.zig");
 const client_stream = @import("client_stream.zig");
 const send_file = @import("client_websocket_send.zig");
 const receive_file = @import("client_websocket_receive.zig");
+const room_file = @import("client_websocket_room.zig");
 const constants = @import("constants.zig");
 
 /// The source of a call's random octets: the nonce of its handshake (RFC 6455 §4.1) and the
@@ -49,8 +51,9 @@ pub const Buffers = struct {
     /// octets (colibri decision 152).
     headers: []u8,
     /// The response's messages that the program has not read, each in an envelope, and the body
-    /// of a response that refused the handshake. It holds the longest message the call reads,
-    /// an envelope's prefix, and the messages that arrive before the program reads.
+    /// of a response that refused the handshake. It holds the longest message the call reads
+    /// and an envelope's prefix. A message that arrives while the program's unread messages
+    /// leave it too little room waits until the program read.
     body: []u8,
     /// Where colibri writes each piece of the tunnel, which the call reads and gives back at
     /// once.
@@ -108,9 +111,12 @@ pub const Tunnel = struct {
     headers_seen: bool = false,
     /// The interceptors' `on_response` ran.
     response_seen: bool = false,
-    /// The octets of the tunnel that wait for the rest of a frame's header or of a control frame.
+    /// The octets of the tunnel that wait for the rest of a frame's header or of a control
+    /// frame, or for room in the response buffer.
     input: [constants.websocket_input_bytes]u8 = undefined,
     input_len: usize = 0,
+    /// The piece that the call holds while it waits for room in the response buffer.
+    hold: room_file.Hold = .{},
 };
 
 /// The header lines of the handshake that the call writes: its version, its key and its
@@ -265,20 +271,33 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         }
 
         /// The pool's `body` event for the call: a piece of `len` octets of the tunnel. The
-        /// call reads its frames, and gives the piece back to the pool. A message `reader.next`
-        /// returned before it stays valid until the next `on_body`.
+        /// call reads its frames, and gives the piece back to the pool. A message that its
+        /// response buffer has no room for waits: the call holds the piece, so the pool reads no
+        /// more, until the program read and called `on_read`. A message `reader.next` returned
+        /// before it stays valid until the next `on_body` or `on_read`.
         pub fn on_body(self: *Self, len: usize) void {
             assert(self.tunnel.headers_seen);
             receive_file.on_body(self, len);
         }
 
+        /// Tells the call that the program read messages with `reader.next`. A call that waits
+        /// for room takes the octets it holds once they fit, gives the piece back to the pool,
+        /// and returns true: `reader.next` may then give more messages, and the program calls
+        /// `on_read` again after it read them. A call that holds no piece returns false. A
+        /// program that calls it outside an event of the pool turns the pool after it, as after
+        /// any `release_body`.
+        pub fn on_read(self: *Self) bool {
+            assert(self.tunnel.headers_seen);
+            return room_file.on_read(self);
+        }
+
         /// Ends a call that runs, with `failure` for its outcome: `canceled`, or
-        /// `deadline_exceeded` for a deadline that the program's own timer keeps. The Close
-        /// frame with 1000 leaves, and colibri then closes the connection (Connect protocol,
-        /// "Connection Closure"). A call whose S message arrived closed already, and keeps that
-        /// outcome. Before the `headers` event no frame can leave: the call closes at that
-        /// event, and a program that does not wait for it cancels the exchange with the pool's
-        /// `cancel`.
+        /// `deadline_exceeded` for a deadline that the program's own timer keeps. A piece that
+        /// the call holds goes back to the pool. The Close frame with 1000 leaves, and colibri
+        /// then closes the connection (Connect protocol, "Connection Closure"). A call whose S
+        /// message arrived closed already, and keeps that outcome. Before the `headers` event
+        /// no frame can leave: the call closes at that event, and a program that does not wait
+        /// for it cancels the exchange with the pool's `cancel`.
         pub fn cancel(self: *Self, failure: connect.RpcError) void {
             cancel_call(self, failure);
         }
@@ -346,7 +365,10 @@ fn cancel_call(self: anytype, failure: connect.RpcError) void {
     receive_file.fail(self, failure);
     switch (self.tunnel.phase) {
         .handshake => self.tunnel.canceled = true,
-        .open => send_file.close(self, .normal, ""),
+        .open => {
+            room_file.release_held(self);
+            send_file.close(self, .normal, "");
+        },
         .closing, .refused => {},
     }
 }

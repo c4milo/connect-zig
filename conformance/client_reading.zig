@@ -9,10 +9,21 @@ const invoke = @import("client_invoke.zig");
 const out_of_room: connect.RpcError = .{ .code = .internal, .message = "the client's result ran out of room" };
 
 /// Reads each message of a streamed response that arrived whole. A unary-response call reads
-/// none until it ended.
+/// none until it ended. A call over WebSocket then takes a piece that it held while its response
+/// buffer had no room, and the messages it brings are read too (decision 61).
 pub fn read_arrived(self: anytype) void {
     const Self = @TypeOf(self.*);
     if (Self.single_response) return;
+    // Bounded: each pass after the first follows a piece that the call held and took.
+    for (0..constants.client_responses_max) |_| {
+        read_whole(self);
+        if (!Self.websocket or self.stopped or !self.call.on_read()) return;
+    }
+}
+
+/// Reads each message that the reader holds whole.
+fn read_whole(self: anytype) void {
+    const Self = @TypeOf(self.*);
     for (0..constants.client_responses_max) |_| {
         if (self.stopped) return;
         const message = self.call.reader.next(Self.rpc_method.Response) catch |failure| {

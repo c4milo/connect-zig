@@ -49,8 +49,9 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   `connect_colibri.ClientWebSocketCall(method, options)` is the call, on a pool whose protocols
   are h11 alone. So a program whose network carries HTTP/1.1 alone gets a full-duplex stream.
   You drive it as a streamed `ClientCall`: pass colibri's `headers`, `body` and `body_taken`
-  events on, write each message with its `Sender` from the `headers` event on, and read each
-  answer with `reader.next`. [docs/guide.md](docs/guide.md#calling-over-websocket) shows a call.
+  events on, write each message with its `Sender` from the `headers` event on, read each answer
+  with `reader.next`, and call `on_read` once you read.
+  [docs/guide.md](docs/guide.md#calling-over-websocket) shows a call.
   - `init` takes a `connect_colibri.ClientWebSocketRandom`, your cryptographically secure
     random source, for the handshake's nonce and each frame's masking key. It takes the call's
     memory as a `connect_colibri.ClientWebSocketBuffers`.
@@ -58,9 +59,11 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     for a deadline that your own timer keeps, since the call reads no clock.
   - `connect.client.Response` has a new field, `end_failure`: what a body that ends with no end
     of its stream fails with. A transport that knows why the body ended sets it.
-  - Not yet: permessage-deflate, a Ping of the client's, and an idle timeout. The response
-    buffer holds each message that you have not read, and a message past it fails the call
-    with `resource_exhausted`.
+  - An answer that the response buffer has no room for waits: the call holds colibri's piece,
+    so colibri reads no more of the connection, until you read and call `on_read`, which takes
+    it and returns true. An answer longer than the whole buffer fails the call with
+    `resource_exhausted`.
+  - Not yet: permessage-deflate, a Ping of the client's, and an idle timeout.
   - [examples/streaming](examples/streaming) calls Chat that way.
 - **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
   example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,

@@ -1564,7 +1564,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       that wait for the pool, and a message longer than it leaves as fragments. The response
       buffer holds each `B` message and the `S` message as an envelope, so the reader of a
       streamed `ClientCall` reads them, with the `S` message as Connect's end-stream message.
-      The call copies each piece of the tunnel and gives it back to the pool at once.
+      The call copies each piece of the tunnel and gives it back to the pool at once, but for a
+      piece that waits for room (the amendment of 2026-12-20 below).
     - One limit bounds the `M`, `B` and `S` messages that the call reads: the length of the
       reader's message scratch. The marker does not count. A longer message fails the call
       with `resource_exhausted`, and the client closes with 1009.
@@ -1586,9 +1587,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       `connect-timeout-ms` for the server.
     - The call offers no permessage-deflate. A 101 that accepts an extension fails the call
       with `internal` and a Close frame with 3102, whose reason names it.
-    - Not built: a Ping of the client's and an idle timeout, which need a clock; compression;
-      and a wait for room in the response buffer, so a program that does not read fills it,
-      and the call then fails with `resource_exhausted`.
+    - Not built: a Ping of the client's and an idle timeout, which need a clock; and
+      compression.
     - Beaten: a mode of `ClientCall`, which would add a tunnel's state and a branch for it to
       each call over HTTP. Beaten: a random source inside the call, which non-negotiable 4
       refuses. Beaten: the `M` message with the handshake, which colibri refuses before the
@@ -1601,6 +1601,29 @@ first. Cite an entry by number in code and commits ("decision 6").
       there to the response buffer, and each `B` message is decoded twice. The pool of a
       WebSocket call speaks h11 alone, so a program that also calls over h2 or h3 keeps a
       second pool. A connection carries one call, and no pool keeps it for the next.
+    - Amended on 2026-12-20, on the owner's request: a message waits for room in the response
+      buffer (design §8 step 73).
+      - A message that the buffer holds, but not in the room that the program's unread
+        messages leave, waits. The call holds the pool's piece that carries it and does not
+        give it back, so colibri reads no more of the connection. The server's writes then
+        wait on TCP's flow control.
+      - The octets that colibri's connection gave stay at the start of the call's input, and
+        the rest of the piece stays in the pool's piece, which the pool does not write while
+        the call holds it.
+      - The program calls `on_read` once it read with `reader.next`. The call takes the octets
+        once they fit, gives the piece back, and returns true, and the program reads again. A
+        call that holds no piece returns false. `cancel` gives a held piece back.
+      - A message longer than the whole buffer fails the call with `resource_exhausted` and
+        1009, as before, since no read makes room for it.
+      - What it costs: a program that never reads waits until its own deadline cancels the
+        call, where the call failed before. A call that waits reads no Ping and no Close frame
+        of the server's until the program read. A message that `reader.next` returned is valid
+        until the next `on_body` or `on_read`, since `on_read` moves the unread messages to the
+        buffer's start.
+      - Beaten: a failure at the first message that does not fit, which ends a call whose
+        program reads a moment late. Beaten: a copy of the waiting octets into storage of the
+        call's own, which the held piece makes needless. Beaten: a take of the part of a
+        frame's octets that fits, which gives the program no message sooner.
 
 ## Validation
 

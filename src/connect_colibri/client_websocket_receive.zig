@@ -14,6 +14,7 @@ const assert = std.debug.assert;
 const connect = @import("connect");
 const websocket = @import("colibri").websocket;
 const send_file = @import("client_websocket_send.zig");
+const room_file = @import("client_websocket_room.zig");
 const constants = @import("constants.zig");
 
 const marker_len = connect.constants.protocol.websocket.marker_len;
@@ -47,12 +48,21 @@ pub const Inbox = struct {
         return inbox.body[start..][0..inbox.message_len];
     }
 
+    /// Whether the buffer holds `len` octets more of the message being read once the program
+    /// read every envelope.
+    pub fn holds(inbox: *const Inbox, len: usize) bool {
+        return marker_at + inbox.message_len + len <= inbox.body.len;
+    }
+
     /// Moves the octets from `read_position` on to the buffer's start: the envelopes that the
     /// reader has not read, and the message being read.
     pub fn compact(inbox: *Inbox, read_position: usize) void {
         assert(read_position <= inbox.envelopes_len);
         if (read_position == 0) return;
-        const end = if (inbox.message_type == null) inbox.envelopes_len else inbox.envelopes_len + marker_at + inbox.message_len;
+        // A message that started and has no octet yet takes no room, and its marker's room may
+        // pass the buffer's end.
+        const reading = inbox.message_type != null and inbox.message_len > 0;
+        const end = if (reading) inbox.envelopes_len + marker_at + inbox.message_len else inbox.envelopes_len;
         const kept = inbox.body[read_position..end];
         @memmove(inbox.body[0..kept.len], kept);
         inbox.envelopes_len -= read_position;
@@ -163,32 +173,32 @@ fn handshake_refusal(call: anytype) ?Refusal {
 }
 
 /// Reads a piece of `len` octets of the tunnel, or of the body of a response that refused the
-/// handshake, and gives the piece back to the pool.
+/// handshake, and gives the piece back to the pool. A call that waits for room in its response
+/// buffer holds the piece until the program read (`client_websocket_room.zig`).
 pub fn on_body(call: anytype, len: usize) void {
     const tunnel = &call.tunnel;
-    const piece = call.response.body[0..len];
-    // The call copied the piece, so the pool reads on at once.
-    defer call.pool.release_body(call.id);
+    // The pool reports no piece while the call holds one.
+    assert(!tunnel.hold.waiting);
     switch (tunnel.phase) {
         // colibri reports a response's head before a piece of its body.
         .handshake => unreachable,
-        .refused => return keep_refusal(call, piece),
+        .refused => keep_refusal(call, call.response.body[0..len]),
         // RFC 6455 §5.5.1, §7.1.7: after its Close frame, or after the server's, the client
         // reads no message.
-        .closing => return,
-        .open => {},
+        .closing => {},
+        .open => {
+            // The reader ends at the S message, and the call closes when that message arrives.
+            assert(!call.reader.done);
+            call.inbox.compact(call.reader.reader.position);
+            return room_file.finish(call, room_file.take_rest(call, 0, len));
+        },
     }
-    // The reader ends at the S message, and the call closes when that message arrives.
-    assert(!call.reader.done);
-    call.inbox.compact(call.reader.reader.position);
-    take_piece(call, piece);
-    feed(call);
-    // The Pong of a Ping leaves with what waits (RFC 6455 §5.5.2).
-    send_file.pump(call) catch {};
+    // The call copied the piece, so the pool reads on at once.
+    call.pool.release_body(call.id);
 }
 
 /// Gives the reader the whole envelopes it has not read, from the buffer's start.
-fn feed(call: anytype) void {
+pub fn feed(call: anytype) void {
     const inbox = &call.inbox;
     // The call wrote each envelope whole, with a payload of the reader's limit at most.
     const whole_len = call.reader.feed(inbox.body[0..inbox.envelopes_len]) catch unreachable;
@@ -211,26 +221,29 @@ comptime {
     assert(constants.websocket_input_bytes > websocket.constants.protocol.frame_header_len_max + websocket.constants.protocol.control_payload_len_max);
 }
 
-/// Copies `piece` into the tunnel's input, as much as fits at a time, and reads its frames.
-fn take_piece(call: anytype, piece: []const u8) void {
+/// Copies `piece` into the tunnel's input, as much as fits at a time, and reads its frames, until
+/// the call closes or waits for room. Returns the octets it copied.
+pub fn take_piece(call: anytype, piece: []const u8) usize {
     const tunnel = &call.tunnel;
-    var rest = piece;
+    var copied: usize = 0;
     // Bounded: each pass copies one octet at least.
     for (0..piece.len) |_| {
-        if (rest.len == 0 or tunnel.phase != .open) return;
+        if (copied == piece.len or tunnel.phase != .open or tunnel.hold.waiting) break;
         const room = tunnel.input[tunnel.input_len..];
         // The frames read before left less than a frame's header, or than a control frame.
         assert(room.len > 0);
-        const len = @min(room.len, rest.len);
-        @memcpy(room[0..len], rest[0..len]);
+        const len = @min(room.len, piece.len - copied);
+        @memcpy(room[0..len], piece[copied..][0..len]);
         tunnel.input_len += len;
-        rest = rest[len..];
+        copied += len;
         read_frames(call);
     }
+    return copied;
 }
 
-/// Reads each event the tunnel's input makes, and keeps the octets of a cut frame.
-fn read_frames(call: anytype) void {
+/// Reads each event the tunnel's input makes, and keeps the octets of a cut frame and the octets
+/// that wait for room.
+pub fn read_frames(call: anytype) void {
     const tunnel = &call.tunnel;
     var offset: usize = 0;
     // Bounded: each pass reads an octet, or one of the two events of a message's ends.
@@ -246,6 +259,11 @@ fn read_frames(call: anytype) void {
             continue;
         };
         take_event(call, event);
+        // The event's octets end where the connection stopped, and stay in the input.
+        if (tunnel.hold.waiting) {
+            offset -= tunnel.hold.pending_len;
+            break;
+        }
     } else return fail_frames(call);
     const left = tunnel.input_len - offset;
     @memmove(tunnel.input[0..left], tunnel.input[offset..tunnel.input_len]);
@@ -262,7 +280,7 @@ fn fail_frames(call: anytype) void {
 /// Connect protocol, "Compression and Size Limits": a client rejecting an oversized server
 /// message fails the RPC with `resource_exhausted`, and a client that is no browser closes with
 /// 1009.
-fn refuse_too_large(call: anytype) void {
+pub fn refuse_too_large(call: anytype) void {
     fail(call, too_large);
     send_file.close(call, .message_too_big, "");
 }
@@ -292,21 +310,12 @@ fn take_event(call: anytype, event: websocket.Connection.Event) void {
             };
             inbox.message_len = 0;
         },
-        .data => |bytes| keep(call, bytes),
+        .data => |bytes| room_file.keep(call, bytes),
         .end => take_message(call),
         // RFC 6455 §5.5.2, §5.5.3: the connection owes the Pong of a Ping, and a Pong asks none.
         .ping, .pong => {},
         .close => |frame| server_closed(call, frame),
     }
-}
-
-/// Keeps octets of the message being read.
-fn keep(call: anytype, bytes: []const u8) void {
-    const inbox = &call.inbox;
-    const room = inbox.room();
-    if (bytes.len > room.len) return refuse_too_large(call);
-    @memcpy(room[0..bytes.len], bytes);
-    inbox.message_len += bytes.len;
 }
 
 /// The server's Close frame arrived (RFC 6455 §5.5.1): the connection owes the Close frame that

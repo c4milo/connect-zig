@@ -315,18 +315,28 @@ test "the marker does not count toward the longest message, and one octet more c
     try expect_closed(&fixture, .resource_exhausted, .message_too_big);
 }
 
-test "messages that the program does not read fill the response buffer, and the call closes with 1009" {
-    var fixture: Chat = .{};
-    try opened(&fixture);
-    var texts: [support.inbox_len]u8 = @splat(0);
-    fixture.metadata_arrives();
-    const text = "n" ** 40;
-    for (0..3) |_| fixture.note_arrives(text);
-    try testing.expectEqual(@as(usize, 0), (try fixture.read_sent()).len);
-    fixture.note_arrives(text);
-    // The messages that arrived whole stay readable.
-    try testing.expectEqualStrings(text ** 3, try fixture.read_notes(&texts));
-    try expect_closed(&fixture, .resource_exhausted, .message_too_big);
+test "a message longer than the whole response buffer fails the call, which closes with 1009" {
+    // The response buffer holds the envelope of a note of 25 octets of text, a shorter message
+    // than the longest that the reader takes.
+    const buffer_len = 32;
+    const prefix_len = connect.constants.protocol.envelope_prefix_len;
+    const marker_len = connect.constants.protocol.websocket.marker_len;
+    const longest = "n" ** (buffer_len - prefix_len - (support.note_prefix_len - marker_len) + 1);
+    for ([_][]const u8{ longest[1..], longest }) |text| {
+        var fixture: Chat = .{ .inbox_used = buffer_len };
+        try opened(&fixture);
+        fixture.metadata_arrives();
+        fixture.note_arrives(text);
+        if (text.len < longest.len) {
+            var texts: [buffer_len]u8 = @splat(0);
+            try testing.expectEqualStrings(text, try fixture.read_notes(&texts));
+            continue;
+        }
+        // Connect protocol, "Compression and Size Limits": `resource_exhausted`, and 1009. No
+        // read of the program makes room for it, so the call does not wait.
+        try testing.expect(!fixture.holding);
+        try expect_closed(&fixture, .resource_exhausted, .message_too_big);
+    }
 }
 
 test "a text message that is not UTF-8 is internal, and the connection closes with 1007" {

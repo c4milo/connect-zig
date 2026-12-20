@@ -163,6 +163,13 @@ pub fn Fixture(comptime method: connect.Method) type {
         headers: [buffer_len]u8 = undefined,
         piece: [piece_len]u8 = undefined,
         inbox: [inbox_len]u8 = undefined,
+        /// The octets of `inbox` that the call gets for its response buffer.
+        inbox_used: usize = inbox_len,
+        /// The call holds the piece that arrived last, and the octets after it wait here, as a
+        /// pool keeps them until the piece comes back.
+        holding: bool = false,
+        backlog: [wire_len]u8 = undefined,
+        backlog_len: usize = 0,
         metadata_octets: [buffer_len]u8 = undefined,
         metadata_entries: [entries_max]connect.Header = undefined,
         message: [message_len_max]u8 = undefined,
@@ -181,7 +188,7 @@ pub fn Fixture(comptime method: connect.Method) type {
                     .values = fixture.values[0..fixture.values_len],
                 },
                 .headers = &fixture.headers,
-                .body = &fixture.inbox,
+                .body = fixture.inbox[0..fixture.inbox_used],
                 .piece = &fixture.piece,
                 .metadata = &fixture.metadata_octets,
                 .metadata_entries = &fixture.metadata_entries,
@@ -216,8 +223,22 @@ pub fn Fixture(comptime method: connect.Method) type {
         }
 
         /// Octets of the response's body arrive, in pieces of the response's piece at most.
+        /// While the call holds a piece, they wait behind it.
         pub fn arrive(fixture: *Self, octets: []const u8) void {
-            arrive_in_pieces(&fixture.call, octets);
+            arrive_in_pieces(fixture, octets);
+        }
+
+        /// The program read: the call's `on_read`, whose result it returns. Once the call gives
+        /// its piece back, the octets that waited behind it arrive.
+        pub fn read_on(fixture: *Self) bool {
+            const released = fixture.pool.released;
+            const took = fixture.call.on_read();
+            if (fixture.pool.released == released) return took;
+            fixture.holding = false;
+            const len = fixture.backlog_len;
+            fixture.backlog_len = 0;
+            fixture.arrive(fixture.backlog[0..len]);
+            return took;
         }
 
         /// A whole frame of the server arrives: `opcode` with `payload`, and no mask (RFC 6455
@@ -265,16 +286,27 @@ pub fn Fixture(comptime method: connect.Method) type {
     };
 }
 
-/// Gives `call` the octets of its response's body, in pieces of the response's piece at most.
-fn arrive_in_pieces(call: anytype, octets: []const u8) void {
+/// Gives the fixture's call the octets of its response's body, in pieces of the response's piece
+/// at most. A piece that the call does not give back holds the octets after it.
+fn arrive_in_pieces(fixture: anytype, octets: []const u8) void {
+    const call = &fixture.call;
     var offset: usize = 0;
     for (0..octets.len) |_| {
         if (offset == octets.len) break;
+        if (fixture.holding) return wait_behind(fixture, octets[offset..]);
         const len = @min(call.response.body.len, octets.len - offset);
         @memcpy(call.response.body[0..len], octets[offset..][0..len]);
         offset += len;
+        const released = fixture.pool.released;
         call.on_body(len);
+        fixture.holding = fixture.pool.released == released;
     }
+}
+
+/// Keeps `octets` in the backlog, which they may come from.
+fn wait_behind(fixture: anytype, octets: []const u8) void {
+    @memmove(fixture.backlog[fixture.backlog_len..][0..octets.len], octets);
+    fixture.backlog_len += octets.len;
 }
 
 /// The most events that one octet of the client's frames makes: the end of a message with no
@@ -345,7 +377,7 @@ fn read_note_texts(call: anytype, texts: []u8) ![]const u8 {
 }
 
 /// The tag of `Note.text` on the wire: field 1, a length-delimited value.
-const note_tag = 0x0a;
+pub const note_tag = 0x0a;
 /// A B message's marker, the tag and the length of a short text.
 pub const note_prefix_len = 3;
 

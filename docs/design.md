@@ -994,6 +994,22 @@ Each step names the check that proves it. A step is done when its check passes i
     their mutations against `zig build test-connect-colibri`, and the conformance runner in
     server mode.
 
+73. **The WebSocket client's keepalive, compression, and back-pressure** (decision 61 as
+    amended on 2026-12-20). Step 69's client failed a call whose program read later than its
+    response buffer filled, and the owner asked on 2026-12-20 for a wait in its place.
+    - A message that the response buffer holds, but not in the room that the unread messages
+      leave, waits. The call holds the pool's piece that carries it, so colibri reads no more
+      of the connection, and takes the piece again at `on_read`, which the program calls once
+      it read. A message longer than the whole buffer still fails the call with
+      `resource_exhausted` and 1009.
+    - A message whose start arrives while the unread messages leave less than the room of its
+      envelope's prefix no longer moves octets past the buffer's end once the program read.
+    New public names: `ClientWebSocketCall.on_read`, which a program needs to take a message
+    that waited for room.
+    Check: the tests of `client_websocket_room_test.zig`, their mutations against
+    `zig build test-connect-colibri`, the streaming example's check, and the conformance
+    runner's WebSocket cases in client mode.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -4253,8 +4269,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
   handler with `next`, and the POST route's `on_finish` for a client that goes away in the
   middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
-  Not built for a client: permessage-deflate, a Ping, an idle timeout, and a wait for room in
-  the response buffer (decision 61).
+  Not built for a client: permessage-deflate, a Ping, and an idle timeout (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the
   Neoverse-N2, while connect-zig serves about 90% (step 54).
 - Why rest_over_grpc's extra system time a call, about 1 µs on the Neoverse-N2 and 0.5 to 0.9 µs

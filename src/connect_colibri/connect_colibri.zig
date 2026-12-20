@@ -16,6 +16,7 @@ const files = struct {
     pub const client_websocket = @import("client_websocket.zig");
     pub const client_websocket_send = @import("client_websocket_send.zig");
     pub const client_websocket_receive = @import("client_websocket_receive.zig");
+    pub const client_websocket_room = @import("client_websocket_room.zig");
     pub const dispatch = @import("dispatch.zig");
     pub const pull = @import("pull.zig");
     pub const websocket_route = @import("websocket_route.zig");

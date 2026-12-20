@@ -7,9 +7,9 @@
 //!
 //! The client is `rpc.ClientWebSocketCall` (decision 61). The program drives it as it drives a
 //! streamed `ClientCall`: it passes each event of the exchange on, sends each line with the
-//! call's `Sender` once the `headers` event arrived, and reads each answer as its piece arrives.
-//! Over h11 this stream is full-duplex: the client reads the answer to each line before it sends
-//! the next one, which a POST over h11 cannot do.
+//! call's `Sender` once the `headers` event arrived, and reads each answer as its piece arrives,
+//! with `on_read` after it read. Over h11 this stream is full-duplex: the client reads the answer
+//! to each line before it sends the next one, which a POST over h11 cannot do.
 const std = @import("std");
 const connect = @import("connect_zig").connect;
 const client = @import("connect_zig").colibri.client;
@@ -23,6 +23,8 @@ const lines = program.lines;
 const echoes = program.echoes;
 
 const Call = rpc.ClientWebSocketCall(streaming.StreamingService.chat, .{});
+/// The passes of `read_answers` for each answer: the read, and a piece that the call held.
+const reads_per_answer = 2;
 
 /// One Chat call over WebSocket and what it saw. The program keeps it in its state, so the call
 /// and its buffers stay in place until the round ends.
@@ -107,10 +109,16 @@ pub const Chat = struct {
         chat.sent += 1;
     }
 
-    /// Reads each answer that arrived whole. Each one lets the next line go.
+    /// Reads each answer that arrived whole. Each one lets the next line go. Once it read them,
+    /// the call takes a piece that it held while its response buffer had no room (decision 61).
     fn read_answers(chat: *Chat) !void {
-        for (0..echoes.len + 1) |_| {
-            const answer = try chat.call.reader.next(streaming.ChatMessage) orelse return;
+        // Bounded: each pass reads an answer, or the call takes a piece it held, once for each
+        // answer at most.
+        for (0..reads_per_answer * (echoes.len + 1)) |_| {
+            const answer = try chat.call.reader.next(streaming.ChatMessage) orelse {
+                if (chat.call.on_read()) continue;
+                return;
+            };
             if (chat.answered == echoes.len) return error.CallWrong;
             if (!std.mem.eql(u8, answer.text, echoes[chat.answered])) return error.CallWrong;
             chat.answered += 1;

@@ -621,7 +621,9 @@ try chat.call.start(rounds.pool());
 
 The program then passes each event of the exchange on, as for a streamed `ClientCall`. From
 the `headers` event on, the call's `Sender` writes each message, and `reader.next` reads each
-answer that arrived whole:
+answer that arrived whole. Once it read, the program calls `on_read`: an answer that the
+response buffer had no room for then arrives, and `on_read` returns true, so the program reads
+again.
 
 ```zig
 switch (event) {
@@ -648,8 +650,9 @@ arrived, and its trailers are in the response's `metadata`.
 > `send` before the `headers` event returns `TunnelNotOpen`. `cancel` ends a call that runs,
 > with the error that the program names: `canceled`, or `deadline_exceeded` for a deadline that
 > the program's own timer keeps, since the call reads no clock. The call offers no compression
-> and sends no Ping. Its response buffer holds each message that the program has not read, and
-> a message past it fails the call with `resource_exhausted`.
+> and sends no Ping. An answer that the response buffer has no room for waits, and colibri reads
+> no more of the connection until the program read and called `on_read`. An answer longer than
+> the whole buffer fails the call with `resource_exhausted`.
 > [examples/streaming](../examples/streaming) calls Chat this way.
 
 ## Protobuf editions
