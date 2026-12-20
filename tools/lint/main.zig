@@ -57,12 +57,26 @@ pub const layering = rules.forbidden_references.Rule(.{
     .reason = "the library runs on any event loop (docs/decisions.md entry 32)",
 });
 
-/// CLAUDE.md, Conventions: no clock and no randomness, anywhere in `src/`.
+/// Printed after each finding of `determinism`.
+const determinism_reason = "time is a value the caller passes (docs/decisions.md entry 3)";
+
+/// CLAUDE.md, Conventions: no clock and no randomness, anywhere in `src/`. The prefixes name the
+/// clocks and the generators, and `Io.` is the spelling behind `const Io = std.Io;`. A callee name
+/// is a `std.Io` method that reads the clock, its secure entropy source, or a call that reads the
+/// clock through libc, Linux, or Darwin, which no prefix names.
 pub const determinism = rules.forbidden_references.Rule(.{
     .name = "determinism",
     .scope = library_tree,
-    .prefixes = &.{ "std.time", "std.Random", "std.crypto.random", "std.Io.Clock" },
-    .reason = "time is a value the caller passes (docs/decisions.md entry 3)",
+    .prefixes = &.{
+        "std.time", "std.Random",           "std.crypto.random", "std.Io.Clock",
+        "Io.Clock", "std.Io.Timestamp.now", "Io.Timestamp.now",
+    },
+    .callee_names = &.{
+        "fromNow",       "untilNow",              "durationFromNow",   "toClock",
+        "toDeadline",    "toTimestamp",           "toDurationFromNow", "randomSecure",
+        "clock_gettime", "clock_gettime_nsec_np",
+    },
+    .reason = determinism_reason,
 });
 
 /// The owner's ruling of 2026-11-22 (https://github.com/c4milo/connect-zig/issues/14): `protobuf`,
@@ -294,6 +308,29 @@ test "the determinism rule refuses a clock read" {
     const source: [:0]const u8 = "const std = @import(\"std\");\nconst t = std.time.nanoTimestamp;\n";
     const findings = try harness.run(arena_state.allocator(), determinism, "src/connect/timeout.zig", source);
     try testing.expect(findings.len == 1);
+}
+
+test "the determinism rule refuses a clock read through std.Io, libc, Linux, or Darwin" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const findings = try harness.run(arena_state.allocator(), determinism, "src/connect/timeout.zig",
+        \\const a = Io.Clock.awake;
+        \\const b = std.Io.Timestamp.now(io, .awake);
+        \\const c = deadline.untilNow(io);
+        \\const d = std.c.clock_gettime(.MONOTONIC, &now);
+        \\const e = linux.clock_gettime(.MONOTONIC, &now);
+        \\const f = clock_gettime_nsec_np(.MONOTONIC_RAW);
+        \\const g = self.clock_gettime_calls;
+        \\const h = std.Io.Timestamp.zero;
+    );
+    try harness.expect_messages(findings, &.{
+        "reference to Io.Clock.awake: " ++ determinism_reason,
+        "reference to std.Io.Timestamp.now: " ++ determinism_reason,
+        "reference to deadline.untilNow: " ++ determinism_reason,
+        "reference to std.c.clock_gettime: " ++ determinism_reason,
+        "reference to linux.clock_gettime: " ++ determinism_reason,
+        "reference to clock_gettime_nsec_np: " ++ determinism_reason,
+    });
 }
 
 test "undefined-fill reports a large local array and passes the copy of colibri's link" {
