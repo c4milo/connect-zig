@@ -4238,7 +4238,8 @@ ran on Linux x86-64 with Zig 0.16.0.
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
-  handler with `next` (decision 60).
+  handler with `next`, and the POST route's `on_finish` for a client that goes away in the
+  middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
   Not built for a client: permessage-deflate, a Ping, an idle timeout, and a wait for room in
   the response buffer (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the

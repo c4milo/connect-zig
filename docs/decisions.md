@@ -1513,7 +1513,9 @@ first. Cite an entry by number in code and commits ("decision 6").
         connection's memory that long. What it costs: a call takes four checks in each
         90 seconds beside its three Pings. A route that turns its Pings off and keeps the
         default closes a quiet client after 90 seconds, so such a program sets `idle_ns` to
-        null too.
+        null too. The owner ruled on 2026-12-20 to keep the default apart from the Pings.
+        Beaten: a default that turns off with the Pings, which needs the route to tell a value
+        the program set from the default.
       - The interceptors' `on_finish` runs for a call that ends with no `S`, once, and only
         when their `on_call` ran. The idle timeout gives it `unavailable`, the code that a
         client reads for a close with 1011 and no `S` ("Connection Closure"). The client's
@@ -1521,8 +1523,8 @@ first. Cite an entry by number in code and commits ("decision 6").
         ("End of Stream and Cancellation": the call is canceled). A connection that failed at
         a rule of RFC 6455 or RFC 7692 gives it the code of the `S` that the route sends for
         the same fault when it finds it itself: `resource_exhausted` for a message past the
-        limit, and `internal` for each other fault. The protocol names no such call, so this
-        is connect-zig's own. Nothing goes on the wire: the outcome that `on_finish` returns,
+        limit, and `internal` for each other fault. The protocol names no such call, and the
+        owner ruled this case on 2026-12-20. Nothing goes on the wire: the outcome that `on_finish` returns,
         and each trailer that it adds, are dropped. A function handler's interceptors run with
         its whole request, at the client's `C`, so they see no call that ends before it.
       - Beaten: no `on_finish` for such a call, which an interceptor that counts calls or
@@ -1533,7 +1535,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       - What it costs: `on_finish` runs where the call has no response to change, so an
         interceptor that turns an outcome into an error changes nothing there. The POST route
         runs no `on_finish` for a client that goes away in the middle of a stream, so the two
-        routes differ there.
+        routes differ there. The owner ruled on 2026-12-20 that the POST route matches, in a
+        step of its own.
 
 61. **A client call over WebSocket
 : a call type of its own, driven as a streamed `ClientCall`
