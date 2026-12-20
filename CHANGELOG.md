@@ -10,15 +10,15 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
-connect-zig moves to colibri at commit `d6356367`, after
-[colibri v0.28.3](https://github.com/c4milo/colibri/releases/tag/v0.28.3). No colibri release
-holds that commit yet. It adds the WebSocket upgrade over HTTP/1.1 for a server and for a
-client, the `websocket` module, and one timer for each request. It pins stdx at commit
-`7afb4cd0`, which numbers stdx 0.12.0, and through it
+connect-zig moves to [colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0).
+It adds the WebSocket upgrade over HTTP/1.1 for a server and for a client, the `websocket`
+module, and one timer for each request. It bounds a compressed WebSocket message's payload by
+the message limit and zlib's margin for bytes that do not compress, and it bounds the bytes
+after decompression by the limit. colibri v0.29.0 pins stdx at commit `7afb4cd0`, which numbers
+stdx 0.12.0, and through it
 [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links
 one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri at
-`d63563673efe999d57d93defd4a937ad5040119b` and stdx at
-`7afb4cd0e6554fe61a5882c7056d222935b922b8`.
+`v0.29.0` and stdx at `7afb4cd0e6554fe61a5882c7056d222935b922b8`.
 
 ### Added
 
