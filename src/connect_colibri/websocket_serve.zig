@@ -137,17 +137,71 @@ fn tick(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype,
         .deadline => return stop(spec, handler, app, state, deadline_passed),
         // Connect protocol, "Deadlines and Keepalive": when no frame arrives within its idle
         // timeout, a server cancels the RPC and closes with 1011 ("Connection Closure": no S).
-        // The handler's end and the interceptors' `on_finish` do not run, as for a connection
-        // that closes before S.
-        .idle => return websocket_tunnel.cancel(&state.tunnel, .internal_error),
+        // The handler's end does not run, as for a connection that closes before S.
+        .idle => {
+            finish_unended(spec, app, state, idle_passed);
+            return websocket_tunnel.cancel(&state.tunnel, .internal_error);
+        },
         .ping => websocket_tunnel.ping(&state.tunnel),
         .none => {},
     }
     time_call(state);
 }
 
+/// colibri finished the request. When the tunnel is still open, the client's connection closed
+/// before the server's S, and the call ends with no S (Connect protocol, "End of Stream and
+/// Cancellation": the call is canceled). colibri finishes a request once, and calls the route
+/// no more. Its router passes one context for each request, so the call's context is still the
+/// one of its last callback.
+pub fn finished(comptime spec: route.RouteSpec, app: anytype, state: anytype) void {
+    // The route's `on_finished` calls it for a tunnel that its 101 opened. A route that ended its
+    // response left `open` first.
+    assert(state.upgraded);
+    if (state.tunnel.phase != .open) return;
+    finish_unended(spec, app, state, connection_closed);
+}
+
+/// Runs the interceptors' `on_finish` for a call that ends with no S message, when their
+/// `on_call` ran. The tunnel leaves `open` after it, and each end of a call that sends S runs
+/// `on_finish` before its S and leaves `open` too, so `on_finish` runs once for each call. A
+/// function handler's interceptors run with its whole request, at the client's C message, and
+/// end with it. No S leaves, so the outcome that `on_finish` returns, and a trailer that it adds,
+/// are dropped. The protocol names no such call: connect-zig runs it so that an interceptor sees
+/// how each call that it let in ended (decision 60 as amended on 2026-12-20, the owner's ruling).
+fn finish_unended(comptime spec: route.RouteSpec, app: anytype, state: anytype, failure: connect.RpcError) void {
+    assert(state.tunnel.phase == .open);
+    if (!state.started) return;
+    const I = dispatch.Interceptors(spec.options.interceptors);
+    _ = I.on_finish(app, &state.call, failure);
+}
+
+/// Ends a call whose connection closes with no S message: `on_finish` sees `failure`, and the
+/// tunnel then owes the Close frame that colibri's connection writes.
+fn close_unended(comptime spec: route.RouteSpec, app: anytype, state: anytype, failure: connect.RpcError) void {
+    finish_unended(spec, app, state, failure);
+    state.tunnel.phase = .closing;
+}
+
 /// statuscodes.md, DEADLINE_EXCEEDED: the call's deadline passed before the call ended.
 const deadline_passed: connect.RpcError = .{ .code = .deadline_exceeded, .message = "the deadline passed" };
+/// statuscodes.md, UNAVAILABLE: what `on_finish` sees for a call that its idle timeout canceled.
+/// No S leaves, and a client reports `unavailable` for a close with 1011 and no S (Connect
+/// protocol, "Connection Closure"), so the interceptors read what the client reads.
+const idle_passed: connect.RpcError = .{ .code = .unavailable, .message = "the client sent nothing for the idle timeout" };
+/// statuscodes.md, CANCELLED: what `on_finish` sees for a call whose connection closed before the
+/// server's S: the client's Close frame arrived, or colibri finished the request (Connect
+/// protocol, "End of Stream and Cancellation": the call is canceled).
+const connection_closed: connect.RpcError = .{ .code = .canceled, .message = "the connection closed before the end of the stream" };
+/// What `on_finish` sees for a call whose client broke a rule of RFC 6455 or RFC 7692, so that
+/// the connection failed with no S: the code of the S message that the route sends for the same
+/// fault when it finds it itself. Connect protocol, "Compression and Size Limits": a message past
+/// the limit is `resource_exhausted`. "Protocol Errors": each other fault is `internal`.
+fn connection_failed(failure: websocket.Connection.Failure) connect.RpcError {
+    return switch (failure) {
+        error.MessageTooBig => .{ .code = .resource_exhausted, .message = "request larger than the server reads" },
+        else => .{ .code = .internal, .message = "the websocket connection failed" },
+    };
+}
 
 /// Whether a tunnel whose own Close frame left still reads. Connect protocol, "Connection
 /// Closure": after its Close frame a server reads and discards until the client's Close frame or
@@ -193,7 +247,7 @@ fn read_frames(comptime spec: route.RouteSpec, comptime handler: anytype, app: a
         // A message that fills the storage leaves an inflater no room, and it would wait.
         if (tunnel.message_type != null and message_room(state).len == 0) try stop_too_large(spec, handler, app, state);
         const received = tunnel.connection.receive(tunnel.input[offset..tunnel.input_len], message_room(state)) catch {
-            fail_connection(state);
+            fail_connection(spec, app, state);
             offset = tunnel.input_len;
             break;
         };
@@ -223,8 +277,10 @@ fn message_room(state: anytype) []u8 {
 /// it owes a Close frame with the rule's status code. Connect protocol, "Protocol Errors": text
 /// that is not UTF-8 ends the stream with 1007 and a message past the limit with 1009, each
 /// with no S message.
-fn fail_connection(state: anytype) void {
-    if (state.tunnel.phase == .open) state.tunnel.phase = .closing;
+fn fail_connection(comptime spec: route.RouteSpec, app: anytype, state: anytype) void {
+    if (state.tunnel.phase != .open) return;
+    // colibri's connection names the rule of each failure (`websocket.Connection.failure`).
+    close_unended(spec, app, state, connection_failed(state.tunnel.connection.failure.?));
 }
 
 fn take_event(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, state: anytype, event: websocket.Connection.Event) !void {
@@ -252,7 +308,7 @@ fn take_event(comptime spec: route.RouteSpec, comptime handler: anytype, app: an
             // Connect protocol, "End of Stream and Cancellation": a connection that closes before
             // the server's S cancels the call, and the server does not attempt to send S. The
             // connection owes the Close frame that answers the client's (RFC 6455 §5.5.1).
-            if (tunnel.phase == .open) tunnel.phase = .closing;
+            if (tunnel.phase == .open) close_unended(spec, app, state, connection_closed);
         },
     }
 }

@@ -127,10 +127,12 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
             return websocket_serve.timed(spec, handler, app, ctx, state, response);
         }
 
-        /// The connection closed. A message that was being inflated gives its decoder back, and
-        /// a compressed message that waited gives the loop's encoder back.
-        pub fn on_finished(_: *App, _: *server.RequestContext, state: *State, _: server.Result) void {
+        /// The request finished. A call whose tunnel is still open ends with no S, and its
+        /// interceptors' `on_finish` sees `canceled`. A message that was being inflated gives
+        /// its decoder back, and a compressed message that waited gives the loop's encoder back.
+        pub fn on_finished(app: *App, _: *server.RequestContext, state: *State, _: server.Result) void {
             if (!state.upgraded) return;
+            websocket_serve.finished(spec, app, state);
             _ = state.tunnel.connection.transport_closed();
             state.tunnel.release_encoder();
         }

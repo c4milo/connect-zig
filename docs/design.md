@@ -979,6 +979,20 @@ Each step names the check that proves it. A step is done when its check passes i
     program that serves a service's streams to a browser needs. Check: the plugin's test of
     the list, its mutations against `zig build test-plugin`, `tools/generate_check.sh`, the
     eliza example's check, and a WebSocket call of Converse against its server.
+75. **The owner's rulings on the WebSocket route's times and interceptors** (decision 60 as
+    amended on 2026-12-20). The owner ruled three points on 2026-12-20.
+    - The defaults of `deadline_ns`, `ping_interval_ns`, and `close_wait_ns` stand, and their
+      doc comments say that the owner ruled them.
+    - `idle_ns` is 90 seconds by default, three Ping intervals: `websocket_idle_ns_default`.
+      The tests of a deadline alone, and of Pings alone, set it to null.
+    - The interceptors' `on_finish` runs once for a call that ends with no `S`, when their
+      `on_call` ran: `websocket_serve.zig` runs it at the idle timeout, at the client's Close
+      frame, at a failed connection, and at colibri's `on_finished` while the tunnel is open.
+      `websocket_finish_test.zig` holds the tests.
+    New public name: none. The default of the field `connect_colibri.WebSocket.idle_ns` changes.
+    New limit in `connect_colibri/constants.zig`: `websocket_idle_ns_default`. Check: the tests,
+    their mutations against `zig build test-connect-colibri`, and the conformance runner in
+    server mode.
 
 ### Step records
 
@@ -4196,6 +4210,28 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Mutations, each `CAUGHT` against `zig build test-plugin`: entries for the GET methods
     alone, an entry for every method, entries for client streams alone, and an empty list
     written as a tuple of no lines.
+
+- **Step 75, the owner's rulings on the WebSocket route's times and interceptors** (decision 60
+  as amended on 2026-12-20). The checks ran on Linux x86-64 with Zig 0.16.0, on 2026-12-20, at
+  colibri commit `d6356367`, on a machine of 4 cores.
+  - `zig build test` passed 200 of 200 steps and 1011 tests, with the lint, every module's
+    tests, the examples, and the check of the generated code. `zig build test-connect-colibri`
+    passed 265 tests.
+  - With the default of 90 seconds alone, three tests of `websocket_timer_test.zig` and the
+    test of the old default failed: a deadline alone and Pings alone. They set `idle_ns` to
+    null now. The streaming example and the conformance server rely on no silence of 90
+    seconds.
+  - Runner v1.0.8 in server mode, with 16 calls at once, passed 3989 of 3989 cases.
+  - `zig build lint` scored 4535 functions, the highest at 15. `python3 tools/doc_snippets.py`
+    and `tools/citations_check.sh` passed.
+  - Mutations, 16, each `CAUGHT` against `zig build test-connect-colibri`: the default back to
+    null, and 60 seconds in its place; `on_finish` that does not run at the idle timeout, at
+    colibri's `on_finished`, at the client's Close frame, or at a failed connection; that runs
+    again at colibri's `on_finished` after a Close frame, or after a Close frame that leaves
+    the tunnel open; that runs before `on_call`; and seven wrong codes on the four paths. The
+    first forms of two did not compile, and were written again. One fails a test through an
+    assertion and not through an expectation.
+  - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
 
 ### Work not done yet
 

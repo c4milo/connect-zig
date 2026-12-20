@@ -48,6 +48,9 @@ const ping_frame_len = header_len_short + mask_key_len + ping_payload.len;
 const control_frame_len_max = websocket.constants.protocol.frame_header_len_max + websocket.constants.protocol.control_payload_len_max;
 /// An engine's window that takes each octet a test's server writes.
 const window_open = support.stream_len_max;
+/// The default idle timeout, which the owner ruled on 2026-12-20: three Ping intervals.
+const default_idle_s = 90;
+const default_pings_per_idle = 3;
 
 /// The fixture is too large for a test's stack.
 threadlocal var fixture: Fixture align(@alignOf(Fixture)) = undefined;
@@ -85,14 +88,14 @@ fn expect_error(fx: *Fixture, comptime code: []const u8) !void {
     try testing.expectStringStartsWith(message.text, "S{\"error\":{\"code\":\"" ++ code ++ "\"");
 }
 
-/// Requires the route's Close frame with 1011 after its Pongs, and nothing else, and that the
-/// route waits for the client's Close frame and cancels nothing. A client that read a Close frame
-/// reads nothing after it, so the Pongs are read here.
+/// Requires the route's Close frame with 1011 after its Pings and Pongs, and nothing else, and
+/// that the route waits for the client's Close frame and cancels nothing. A client that read a
+/// Close frame reads nothing after it, so the Pings and Pongs are read here.
 fn expect_closed_idle(fx: *Fixture) !void {
     // Bounded by the octets of the tunnel.
     for (0..support.stream_len_max) |_| {
         const message = (try fx.next()) orelse return error.TestExpectedClose;
-        if (message == .pong) continue;
+        if (message == .pong or message == .ping) continue;
         try testing.expect(message == .close);
         try testing.expectEqual(@as(?u16, close_idle), if (message.close.code) |code| @intFromEnum(code) else null);
         break;
@@ -117,6 +120,8 @@ test "Connect protocol, \"Deadlines and Keepalive\": a client silent since the 1
     // The handshake is the client's last octet, and the silence counts from it.
     try testing.expectEqual(@as(u64, idle_ns), silent_ns);
     try expect_closed_idle(fx);
+    // No M message started the call, so the interceptors saw none, and see no end of one.
+    try testing.expectEqual(@as(usize, 0), fx.app.calls + fx.app.finishes);
 }
 
 test "Connect protocol, \"Deadlines and Keepalive\": a silent client is closed after its idle timeout, a quarter of it past at most, with no S" {
@@ -138,9 +143,16 @@ test "Connect protocol, \"Deadlines and Keepalive\": a silent client is closed a
     // Connect protocol, "Connection Closure": an idle timeout closes with 1011, and no S message
     // comes before it.
     try expect_closed_idle(fx);
-    // The call is canceled: the handler's end and the interceptors' `on_finish` did not run.
+    // The call is canceled: the handler's end did not run, and the interceptors' `on_finish`
+    // saw `unavailable`, as the client reads it (decision 60 as amended on 2026-12-20).
     try testing.expectEqual(@as(usize, 1), fx.app.calls);
-    try testing.expectEqual(@as(usize, 0), fx.app.ends + fx.app.finishes);
+    try testing.expectEqual(@as(usize, 0), fx.app.ends);
+    try testing.expectEqual(@as(usize, 1), fx.app.finishes);
+    try testing.expectEqual(@as(?connect.Code, .unavailable), fx.app.outcome);
+    try testing.expectEqual(@as(u32, 1), fx.app.received);
+    // The close of the connection that follows runs no second `on_finish`.
+    fx.finish(.sent);
+    try testing.expectEqual(@as(usize, 1), fx.app.finishes);
 }
 
 test "Connect protocol, \"Deadlines and Keepalive\": a client that answers each Ping with a Pong stays open" {
@@ -188,12 +200,33 @@ test "Connect protocol, \"Deadlines and Keepalive\": a client that sends one oct
     try testing.expectEqual(@as(?u64, check_ns), fx.engine.timer_ns);
 }
 
-test "decision 60: with no idle timeout, the default, a silent client gets Pings alone" {
+test "decision 60: the default idle timeout is 90 s, three Ping intervals, and closes a silent client" {
     const settings: rpc.WebSocket = .{};
-    try testing.expectEqual(@as(?u64, null), settings.idle_ns);
+    try testing.expectEqual(@as(?u64, constants.websocket_idle_ns_default), settings.idle_ns);
+    try testing.expectEqual(@as(u64, default_idle_s * ns_per_s), constants.websocket_idle_ns_default);
+    try testing.expectEqual(@as(u64, default_pings_per_idle * settings.ping_interval_ns.?), settings.idle_ns.?);
+    fixture = .{};
+    const fx = &fixture;
+    fx.shake(.{ .path = chat_path });
+    fx.send_text("M[]");
+    // The M message arrived in the first span, so the silence counts from its end.
+    try testing.expect(pass_timers(fx, 1) <= constants.websocket_idle_ns_default / late_parts);
+    // Bounded: each span lasts several seconds. The client answers no Ping.
+    var silent_ns: u64 = 0;
+    for (0..timers_max) |_| {
+        if (fx.app.finishes != 0) break;
+        silent_ns += pass_timers(fx, 1);
+    } else return error.TestTimersExceeded;
+    try testing.expectEqual(@as(u64, constants.websocket_idle_ns_default), silent_ns);
+    try expect_closed_idle(fx);
+    try testing.expectEqual(@as(?connect.Code, .unavailable), fx.app.outcome);
+}
+
+test "decision 60: with no idle timeout, a silent client gets Pings alone" {
     fixture = .{};
     const fx = &fixture;
     fx.app.websocket.ping_interval_ns = ping_interval_ns;
+    fx.app.websocket.idle_ns = null;
     fx.shake(.{ .path = chat_path });
     fx.send_text("M[]");
     // Silence longer than the test's idle timeouts: each timer is the Ping's interval.

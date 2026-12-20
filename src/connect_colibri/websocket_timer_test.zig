@@ -35,10 +35,12 @@ const window_open = support.stream_len_max;
 /// The fixture is too large for a test's stack.
 threadlocal var fixture: Fixture align(@alignOf(Fixture)) = undefined;
 
-/// A fixture whose routes send no Ping, so that a test reads a call's deadline alone.
+/// A fixture whose routes send no Ping and have no idle timeout, so that a test reads a call's
+/// deadline alone. `websocket_idle_test.zig` holds the tests of the idle timeout.
 fn start() *Fixture {
     fixture = .{};
     fixture.app.websocket.ping_interval_ns = null;
+    fixture.app.websocket.idle_ns = null;
     return &fixture;
 }
 

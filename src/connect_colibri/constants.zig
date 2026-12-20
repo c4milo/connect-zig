@@ -1,5 +1,7 @@
 //! The connect_colibri module's named sizes.
 
+const std = @import("std");
+const assert = std.debug.assert;
 const connect = @import("connect");
 const http = @import("colibri").http;
 
@@ -74,16 +76,27 @@ pub const websocket_refusal_message_bytes = 128;
 /// The longest a WebSocket call runs by default, in nanoseconds: one hour (Connect protocol,
 /// "Deadlines and Keepalive": a server imposes a maximum deadline of its own, generously
 /// defaulted, so a peer that upgrades and never sends its M message holds no connection with no
-/// end).
+/// end). The owner ruled it on 2026-12-20 (decision 60).
 pub const websocket_deadline_ns_default: u64 = connect.constants.protocol.nanos_per_hour;
 /// How long a route reads after its own Close frame for the client's by default, in
 /// nanoseconds: five seconds (Connect protocol, "Connection Closure": a time limit). Past it
-/// the route closes the connection.
+/// the route closes the connection. The owner ruled it on 2026-12-20 (decision 60).
 pub const websocket_close_wait_ns_default: u64 = 5 * connect.constants.protocol.nanos_per_second;
 /// The interval of the Ping frames that a route sends while its call runs by default, in
 /// nanoseconds: 30 seconds (Connect protocol, "Deadlines and Keepalive": a server sends them at
-/// an interval, so that intermediaries do not close an idle connection).
+/// an interval, so that intermediaries do not close an idle connection). The owner ruled it on
+/// 2026-12-20 (decision 60).
 pub const websocket_ping_interval_ns_default: u64 = 30 * connect.constants.protocol.nanos_per_second;
+/// A WebSocket call's idle timeout by default, in nanoseconds: 90 seconds, three Ping intervals
+/// (Connect protocol, "Deadlines and Keepalive": a peer MAY configure one). The owner ruled it on
+/// 2026-12-20 (decision 60 as amended that day). A client that lives answers each Ping in time,
+/// so it stays open. A dead or half-open connection sends nothing, and the route closes it after
+/// 90 to 113 seconds, and not at the deadline an hour after its 101.
+pub const websocket_idle_ns_default: u64 = 90 * connect.constants.protocol.nanos_per_second;
+comptime {
+    // A client that answers each Ping by default sends an octet in each idle timeout.
+    assert(websocket_idle_ns_default > websocket_ping_interval_ns_default);
+}
 /// The checks of a WebSocket call's idle timeout within one timeout. A route reads no clock, so
 /// it sees whether an octet of the client's arrived while a timer ran, and not when. It sets its
 /// timer to a quarter of the timeout at most, so it closes a silent call after the timeout at

@@ -568,12 +568,20 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
   shorter of it and of the client's.
 - `ping_interval_ns` is the interval of the Ping frames that keep an idle connection open, 30
   seconds by default, or null for none.
-- `idle_ns` is a call's idle timeout, null by default for none. When no byte of the client's
-  arrives for that long, the route cancels the call and closes with 1011, with no end of the
-  stream. The route reads no clock, so it closes a quarter of `idle_ns` late at most. A
-  `ping_interval_ns` under it keeps a client that answers each Ping open.
+- `idle_ns` is a call's idle timeout, 90 seconds by default, three Ping intervals, or null for
+  none. When no byte of the client's arrives for that long, the route cancels the call and
+  closes with 1011, with no end of the stream. The route reads no clock, so it closes a quarter
+  of `idle_ns` late at most. A `ping_interval_ns` under it keeps a client that answers each Ping
+  open. A route with no Pings and the default closes a quiet client after 90 seconds, so set
+  both to null for a call whose client may say nothing for longer.
 - `close_wait_ns` is how long a route waits for the client's Close frame after its own, 5
   seconds by default.
+
+A call over WebSocket can end with no end of the stream: its idle timeout passes, the client
+closes the connection, or the client breaks a rule of RFC 6455. The interceptors' `on_finish`
+still runs once, when their `on_call` ran, with `unavailable`, `canceled`, or the error of the
+broken rule. Nothing goes to the client then, so the outcome it returns and the trailers it adds
+are dropped.
 
 > [!IMPORTANT]
 > A WebSocket connection opens over h11 alone, and carries one call. The router's

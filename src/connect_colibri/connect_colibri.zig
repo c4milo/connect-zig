@@ -100,6 +100,7 @@ test {
     _ = @import("websocket_room_test.zig");
     _ = @import("websocket_timer_test.zig");
     _ = @import("websocket_idle_test.zig");
+    _ = @import("websocket_finish_test.zig");
     _ = @import("transcoding/transcoding_test.zig");
     _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");

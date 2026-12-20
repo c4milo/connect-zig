@@ -1422,7 +1422,7 @@ first. Cite an entry by number in code and commits ("decision 6").
         no payload at each interval while the call runs.
       - `close_wait_ns`, 5 seconds by default: after its own Close frame the route reads and
         drops up to 64 KiB for that long, and then closes the connection.
-      The owner has not ruled the three defaults.
+      The owner ruled the three defaults on 2026-12-20.
     - The handler's end runs after each octet that arrived with the client's `C` message. A
       message among them is a protocol error: `S` with `internal`, and a Close frame with 1002.
       A Ping among them gets its Pong first. A message that arrives after the server's `S` is
@@ -1453,15 +1453,17 @@ first. Cite an entry by number in code and commits ("decision 6").
       slowly makes the other calls of its loop send uncompressed. A route cannot see a clock,
       so a callback that takes long makes the deadline late by that time.
     - Amended on 2026-12-20, on the owner's request: a call may have an idle timeout,
-      `WebSocket.idle_ns`, in nanoseconds (design §8 step 72). Its default is null, no timeout,
+      `WebSocket.idle_ns`, in nanoseconds (design §8 step 72). Its default was null, no timeout,
       since the protocol says a peer MAY configure one ("Deadlines and Keepalive"). The owner
-      has not ruled this default, nor those of the three times above.
+      ruled 90 seconds in its place on 2026-12-20, below, and the three times above the same
+      day.
       - When no octet of the client's arrives for `idle_ns`, the route cancels the call. It
         drops the messages that no frame holds yet, sends no `S`, and closes with 1011.
         "Deadlines and Keepalive" says that a server cancels the RPC and closes with 1011, and
-        "Connection Closure" gives no `S` for an idle timeout. The handler's end and the
-        interceptors' `on_finish` do not run, as for a connection that closes before `S`. The
-        route then reads for the client's Close frame for `close_wait_ns`.
+        "Connection Closure" gives no `S` for an idle timeout. The handler's end does not run,
+        as for a connection that closes before `S`. The interceptors' `on_finish` did not run
+        either, until the owner's ruling below. The route then reads for the client's Close
+        frame for `close_wait_ns`.
       - Each octet counts: a data frame, a Ping, a Pong, or a part of a frame. So a Ping
         interval under `idle_ns` keeps a client that answers each Ping open.
       - The one timer serves a fourth time. The route sees whether an octet arrived while a
@@ -1480,8 +1482,7 @@ first. Cite an entry by number in code and commits ("decision 6").
         `idle_ns` itself, which can close a call up to twice `idle_ns` after its last octet.
         Beaten: an `S` with `unavailable` before the 1011, which the protocol does not give.
       - What it costs: a call with an idle timeout takes four timer callbacks in each
-        `idle_ns`, beside its Pings. Each call's timing holds 32 octets more. A program's
-        interceptors do not see a call that its idle timeout canceled.
+        `idle_ns`, beside its Pings. Each call's timing holds 32 octets more.
     - Amended on 2026-12-20, on the owner's request (design §8 step 74): the plugin writes the
       WebSocket routes. Each generated `Routes` holds `websocket_routes`, an entry of
       `transport.websocket` for each method whose path serves no GET: each method but a unary
@@ -1500,8 +1501,42 @@ first. Cite an entry by number in code and commits ("decision 6").
         would answer a handshake for a unary method with 405, where the protocol asks a server
         that serves WebSocket to answer it in band.
       - What it costs: one more declaration in each generated service.
+    - Amended on 2026-12-20, on the owner's rulings (design §8 step 75):
+      - The owner ruled the defaults of the three times: `deadline_ns` one hour,
+        `ping_interval_ns` 30 seconds, and `close_wait_ns` 5 seconds.
+      - `idle_ns` is 90 seconds by default, three Ping intervals
+        (`websocket_idle_ns_default`). A client that lives answers each Ping in time, so it
+        stays open. A dead or half-open connection sends nothing, and the route closes it after
+        90 to 113 seconds, and not at the deadline an hour after its 101. Beaten: null, which
+        held such a connection for the hour. Beaten: two intervals, 60 seconds, which closes a
+        client whose answer to one Ping comes late. Beaten: minutes, which hold a dead
+        connection's memory that long. What it costs: a call takes four checks in each
+        90 seconds beside its three Pings. A route that turns its Pings off and keeps the
+        default closes a quiet client after 90 seconds, so such a program sets `idle_ns` to
+        null too.
+      - The interceptors' `on_finish` runs for a call that ends with no `S`, once, and only
+        when their `on_call` ran. The idle timeout gives it `unavailable`, the code that a
+        client reads for a close with 1011 and no `S` ("Connection Closure"). The client's
+        Close frame, and colibri's `on_finished` while the tunnel is open, give it `canceled`
+        ("End of Stream and Cancellation": the call is canceled). A connection that failed at
+        a rule of RFC 6455 or RFC 7692 gives it the code of the `S` that the route sends for
+        the same fault when it finds it itself: `resource_exhausted` for a message past the
+        limit, and `internal` for each other fault. The protocol names no such call, so this
+        is connect-zig's own. Nothing goes on the wire: the outcome that `on_finish` returns,
+        and each trailer that it adds, are dropped. A function handler's interceptors run with
+        its whole request, at the client's `C`, so they see no call that ends before it.
+      - Beaten: no `on_finish` for such a call, which an interceptor that counts calls or
+        records spans missed. Beaten: `unavailable` for a client that leaves, which names the
+        server's side for the client's choice. Beaten: `on_finish` at colibri's `on_finished`
+        alone, which runs it late for a Close frame, and only after the close wait for a
+        connection that failed.
+      - What it costs: `on_finish` runs where the call has no response to change, so an
+        interceptor that turns an outcome into an error changes nothing there. The POST route
+        runs no `on_finish` for a client that goes away in the middle of a stream, so the two
+        routes differ there.
 
-61. **A client call over WebSocket: a call type of its own, driven as a streamed `ClientCall`
+61. **A client call over WebSocket
+: a call type of its own, driven as a streamed `ClientCall`
     is.** colibri's pool asks the upgrade for a request that sets `websocket`, while its
     protocols are h11 alone, and gives the octets after the 101 as the request's body and the
     response's body (colibri's decision 191, design §8 step 124 there). Design §8 step 69
