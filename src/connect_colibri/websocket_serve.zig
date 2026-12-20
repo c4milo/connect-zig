@@ -135,6 +135,9 @@ fn tick(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype,
         // server MUST send M (if not yet sent), send S with code `deadline_exceeded`, and close
         // with 1000. This applies even if the client's M has not yet arrived.
         .deadline => return stop(spec, handler, app, state, deadline_passed),
+        // Decision 35 as amended on 2026-12-20: the time that an interceptor's `on_call` left
+        // the call passed, and the call ends as at its deadline, with the interceptor's error.
+        .limit => return stop(spec, handler, app, state, state.call.time_limit.?.failure),
         // Connect protocol, "Deadlines and Keepalive": when no frame arrives within its idle
         // timeout, a server cancels the RPC and closes with 1011 ("Connection Closure": no S).
         // The handler's end does not run, as for a connection that closes before S.
@@ -163,11 +166,10 @@ pub fn finished(comptime spec: route.RouteSpec, app: anytype, state: anytype) vo
 
 /// Runs the interceptors' `on_finish` for a call that ends with no S message, when their
 /// `on_call` ran. The tunnel leaves `open` after it, and each end of a call that sends S runs
-/// `on_finish` before its S and leaves `open` too, so `on_finish` runs once for each call. A
-/// function handler's interceptors run with its whole request, at the client's C message, and
-/// end with it. No S leaves, so the outcome that `on_finish` returns, and a trailer that it adds,
-/// are dropped. The protocol names no such call: connect-zig runs it so that an interceptor sees
-/// how each call that it let in ended (decision 60 as amended on 2026-12-20, the owner's ruling).
+/// `on_finish` before its S and leaves `open` too, so `on_finish` runs once for each call. No S
+/// leaves, so the outcome that `on_finish` returns, and a trailer that it adds, are dropped. The
+/// protocol names no such call: connect-zig runs it so that an interceptor sees how each call
+/// that it let in ended (decision 60 as amended on 2026-12-20, the owner's ruling).
 fn finish_unended(comptime spec: route.RouteSpec, app: anytype, state: anytype, failure: connect.RpcError) void {
     assert(state.tunnel.phase == .open);
     if (!state.started) return;
@@ -387,11 +389,19 @@ fn take_metadata(comptime spec: route.RouteSpec, comptime handler: anytype, app:
     if (connect.websocket.metadata.check_request(metadata, route_app.websocket_of(app).allowed_metadata)) |refusal|
         return stop_protocol_error(spec, handler, app, state, refusal.describe(&state.refusal));
     websocket_headers.merge(&state.headers, metadata) catch |failure| return stop_metadata(spec, handler, app, state, failure);
-    // A function handler takes its request whole, so its interceptors start with it.
-    if (comptime !dispatch.is_streaming(handler)) return;
+    // Connect protocol, "Request Metadata and Allow List": the effective headers are what
+    // interceptors see and what authentication MUST inspect. So `on_call` runs with them, at
+    // the M message, before any handler's message (decision 60 as amended on 2026-12-20).
     assert(!state.started);
     state.started = true;
+    // Connect protocol, "Handshake Failures and In-Band Rejections": a refusal ends the stream
+    // in band, with the server's M message, its S message and a Close frame.
     if (I.on_call(app, &state.call)) |refusal| return stop(spec, handler, app, state, refusal);
+    // The time that `on_call` left the call counts from this callback's event. The request's
+    // one timer starts again from there, so what ran of the timer before is not counted.
+    const limit = state.call.time_limit orelse return;
+    state.tunnel.timing.limit_left_ns = limit.span_ns;
+    time_call(state);
 }
 
 /// Makes an envelope of the B message that ended, and passes it on: to a type handler now, or
@@ -427,7 +437,8 @@ fn end_input(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
     assert(state.tunnel.phase == .open);
     if (comptime dispatch.is_streaming(handler)) return dispatch.end_stream(spec.method, handler, I, app, call, &state.handler_state);
     var messages = connect.server.Messages.init(&call.reply.accepted, state.gathered[0..state.gathered_len], &request_scratch(spec, handler, app, state), &.{});
-    return dispatch.whole(spec.method, handler, I, app, call, &messages, {});
+    // The interceptors' `on_call` let the call in at its M message.
+    return dispatch.answer(spec.method, handler, I, app, call, &messages, {});
 }
 
 /// The storage a request message is decoded with. A WebSocket message has no coding of its own,

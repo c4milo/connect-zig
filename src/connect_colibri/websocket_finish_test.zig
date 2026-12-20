@@ -76,14 +76,18 @@ test "decision 60: a connection that closes before the client's M runs no on_fin
     try testing.expectEqual(@as(usize, 0), fx.app.calls + fx.app.finishes);
 }
 
-test "decision 60: a function handler's interceptors see no call whose connection closes before its C" {
+test "decision 60 as amended: a function handler's interceptors see canceled for a call whose connection closes before its C" {
     fixture = .{};
     const fx = &fixture;
     fx.shake(.{ .path = sum_path });
+    // The interceptors' `on_call` runs at the M message, whatever the handler.
     fx.send_text("M[]");
+    try testing.expectEqual(@as(usize, 1), fx.app.calls);
     fx.send_note(.json, "one");
     fx.finish(.{ .cancelled = .closed });
-    try testing.expectEqual(@as(usize, 0), fx.app.calls + fx.app.finishes + fx.app.handled);
+    try testing.expectEqual(@as(usize, 1), fx.app.finishes);
+    try testing.expectEqual(@as(?connect.Code, .canceled), fx.app.outcome);
+    try testing.expectEqual(@as(usize, 0), fx.app.handled);
 }
 
 test "Connect protocol, \"End of Stream and Cancellation\": a call that ended with S runs no second on_finish when its connection closes" {

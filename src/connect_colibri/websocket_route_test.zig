@@ -263,10 +263,11 @@ test "decision 60: a function handler takes its whole request at the client's en
     const fx = start();
     fx.shake(.{ .path = sum_path });
     fx.send_text("M[]");
+    // Decision 60 as amended on 2026-12-20: the interceptors start at the M message, and the
+    // handler takes the whole request at the client's C.
+    try testing.expectEqual(@as(usize, 1), fx.app.calls);
     fx.send_note(.json, "a");
     fx.send_note(.json, "b");
-    // The interceptors start with the handler.
-    try testing.expectEqual(@as(usize, 0), fx.app.calls);
     try testing.expectEqual(@as(usize, 0), fx.app.handled);
     try fx.expect_quiet();
     fx.send_text("C");

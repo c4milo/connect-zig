@@ -152,6 +152,13 @@ end first: the client goes away, or one of colibri's timeouts ends it. `on_finis
 once then, with `canceled`, when `on_call` ran. Nothing goes to the client, so the outcome it
 returns and the trailers it adds are dropped.
 
+`on_call` may also cap the time that a stream runs: `ctx.end_after(span_ns, failure)` ends the
+call `span_ns` nanoseconds after the event that `on_call` runs in, with `failure`, unless it
+ended first. The route takes no clock, so the interceptor computes the span from yours. The
+stream's end carries `failure`: Connect's end-of-stream message, gRPC's trailers, or the `S`
+message over WebSocket. A unary call and a function handler's call end in the callback of
+their `on_call`, so the cap changes nothing for them. Of two caps the shorter stands.
+
 ```zig
 /// Writes the counts of messages the call read and wrote as trailers. The trailers go out as
 /// soon as `on_finish` returns, so one room serves every call.
@@ -564,7 +571,9 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
   any other origin gets 403.
 - `allowed_metadata` names each header that a call may send. It is empty by default, as the
   protocol requires: a browser cannot set the headers of a handshake, so a call's headers
-  arrive in its first message, and the server reads the keys it names alone.
+  arrive in its first message, and the server reads the keys it names alone. The interceptors'
+  `on_call` runs with them, at that first message, for every handler. A refusal there ends the
+  stream at once, before a message of the call reaches the handler.
 - `deflate` holds the storage of permessage-deflate, the one compression over WebSocket: a pool
   of decoders, and one encoder for each loop. With null, the routes compress nothing.
 - `deadline_ns` is the longest a call runs, one hour by default. A call's deadline is the

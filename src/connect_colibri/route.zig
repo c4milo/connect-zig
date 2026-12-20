@@ -151,6 +151,12 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     // its route needs no hook of its own at the request's end.
     if (comptime !dispatch.is_streaming(handler)) return Stream;
     const Ending = struct {
+        /// The request's timer passed (colibri decision 192): the time that an interceptor's
+        /// `on_call` left the call (`Context.end_after`).
+        pub fn on_timer(app: *App, ctx: *server.RequestContext, state: *Stream.State, response: *server.Response) !void {
+            return end_at_time_limit(dispatch.Interceptors(options.interceptors), app, ctx, state, response);
+        }
+
         /// The request finished (colibri decision 163). A call that its route did not end ran
         /// across callbacks, and the request ended with no reply that the route wrote: the
         /// client went away, reset the stream, or a timeout of colibri ended it.
@@ -164,12 +170,14 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
         pub const State = Stream.State;
         pub const on_request = Stream.on_request;
         pub const on_data = Stream.on_data;
+        pub const on_timer = Ending.on_timer;
         pub const on_finished = Ending.on_finished;
     };
     return struct {
         pub const State = Stream.State;
         pub const on_request = Stream.on_request;
         pub const on_data = Stream.on_data;
+        pub const on_timer = Ending.on_timer;
         pub const on_finished = Ending.on_finished;
 
         pub fn next(app: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
@@ -354,10 +362,27 @@ fn serve_writable(comptime spec: RouteSpec, comptime handler: anytype, app: anyt
 }
 
 /// Runs the interceptors' `on_call` before the handler first runs, and returns their refusal.
+/// The time that `on_call` left the call counts from the instant of this callback's event
+/// (colibri decision 192), and the request's one timer keeps it.
 fn start_once(comptime I: type, app: anytype, state: anytype) ?connect.RpcError {
     if (state.started) return null;
     state.started = true;
-    return I.on_call(app, &state.call);
+    if (I.on_call(app, &state.call)) |refusal| return refusal;
+    if (state.call.time_limit) |limit| state.call.response.set_timer(limit.span_ns);
+    return null;
+}
+
+/// Ends the call at the time that an interceptor's `on_call` left it, with the interceptor's
+/// error, unless the call ended first: its end then waits for room, and the timer changes
+/// nothing (decision 35 as amended on 2026-12-20).
+fn end_at_time_limit(comptime I: type, app: anytype, ctx: *server.RequestContext, state: anytype, response: *server.Response) !void {
+    // The route sets a timer only once `on_call` let the call in with a time limit.
+    assert(state.started);
+    const limit = state.call.time_limit.?;
+    if (state.call.stage == .finished) return;
+    state.call.response = response;
+    state.call.context = ctx;
+    return stop(I, app, state, limit.failure);
 }
 
 /// Ends the call with `failure`. A route with `next` may hold a message, and may have no room

@@ -42,12 +42,9 @@ const note_len_long = response_bytes + note_len;
 pub const note_len_exact = message_bytes - note_prefix_len;
 const note_prefix_len = 2;
 /// Octets of every response a test reads back, at most.
-const stream_len_max = 16384;
+pub const stream_len_max = 16384;
 /// The runs an engine that holds them keeps at most, as an h3 response does.
 const runs_max = 16;
-/// The `writable` events a test reports at most: two for each octet of the longest response.
-const rounds_max = rounds_per_octet * stream_len_max;
-const rounds_per_octet = 2;
 /// The base of the count a request's note names.
 const decimal = 10;
 /// Octets of a status or a message an engine reads from the trailers.
@@ -79,6 +76,8 @@ pub const App = struct {
     unsent: usize = 0,
     /// The interceptor refuses each call, with `permission_denied`.
     refuse_call: bool = false,
+    /// The time that the interceptor leaves each call (`Context.end_after`).
+    time_limit_ns: ?u64 = null,
     /// What the interceptor saw: the calls it let in, and each call's outcome.
     calls: usize = 0,
     finishes: usize = 0,
@@ -87,10 +86,15 @@ pub const App = struct {
     sent: u32 = 0,
 };
 
-/// An interceptor that counts the calls and records how each ended.
+/// The error of a call that ends at the time that the interceptor left it.
+pub const time_is_up: connect.RpcError = .{ .code = .unauthenticated, .message = "time is up" };
+
+/// An interceptor that counts the calls and records how each ended. It sets the time limit
+/// before it may refuse, so a test sees that a refused call keeps none.
 pub const Watch = struct {
-    pub fn on_call(app: *App, _: *rpc.Context, _: *const rpc.AnyRequest, _: *rpc.AnyResponse) ?connect.RpcError {
+    pub fn on_call(app: *App, ctx: *rpc.Context, _: *const rpc.AnyRequest, _: *rpc.AnyResponse) ?connect.RpcError {
         app.calls += 1;
+        if (app.time_limit_ns) |span_ns| ctx.end_after(span_ns, time_is_up);
         if (app.refuse_call) return .{ .code = .permission_denied, .message = "refused" };
         return null;
     }
@@ -215,6 +219,10 @@ pub const Engine = struct {
     message_len: usize = 0,
     /// The bytes of the request's body that the router told the engine to take, or null.
     expected_body_len: ?u64 = null,
+    /// The span of the request's timer, or null with none (colibri decision 192), and the
+    /// timers the route set.
+    timer_ns: ?u64 = null,
+    timers: usize = 0,
 
     pub fn respond(engine: *Engine, _: server.RequestId, response: server.ResponseHeader) server.SendError!void {
         engine.heads += 1;
@@ -261,6 +269,11 @@ pub const Engine = struct {
 
     pub fn set_user_data(engine: *Engine, _: server.RequestId, user_data: usize) error{RequestUnknown}!void {
         engine.user_data = user_data;
+    }
+
+    pub fn set_timer(engine: *Engine, _: server.RequestId, after_ns: ?u64) error{RequestUnknown}!void {
+        engine.timer_ns = after_ns;
+        engine.timers += @intFromBool(after_ns != null);
     }
 
     pub fn cancel(engine: *Engine, _: server.RequestId) void {
@@ -352,143 +365,6 @@ pub const Notes = struct {
     }
 };
 
-/// A request's header section; it is too large for a test's stack.
-threadlocal var test_section: http.FieldSection align(@alignOf(http.FieldSection)) = undefined;
-
-const request_id: server.RequestId = @bitCast(@as(u128, 1));
-const h2_major = 2;
-const h2_version: server.Version = .{ .major = h2_major, .minor = 0 };
-/// Octets of a request's note, which names a count, and of its envelope.
-const request_note_len = 16;
-const request_envelope_len = request_note_len + connect.constants.protocol.envelope_prefix_len;
-
-/// A router of another route table, which takes a fixture's events in place of its `pool`.
-pub const Routed = struct {
-    pool: *anyopaque,
-    /// Passes an event to the router, and returns whether the router took it.
-    handle: *const fn (pool: *anyopaque, app: *App, engine: *Engine, received: *const server.Event) bool,
-
-    pub fn init(comptime Pool: type, pool: *Pool) Routed {
-        const Typed = struct {
-            fn handle(untyped: *anyopaque, app: *App, engine: *Engine, received: *const server.Event) bool {
-                const typed: *Pool = @ptrCast(@alignCast(untyped));
-                return typed.handle(app, engine, received) == .taken;
-            }
-        };
-        return .{ .pool = pool, .handle = Typed.handle };
-    }
-};
-
-pub const Fixture = struct {
-    app: App = .{},
-    engine: Engine,
-    pool: Router = .{},
-    /// The router that takes the events in place of `pool`, when a test names one.
-    routed: ?Routed = null,
-
-    /// Sends a request to `path` whose first note names `total`, and ends the request when `end`.
-    pub fn call(fixture: *Fixture, path: []const u8, content_type: []const u8, total: u32, end: bool) void {
-        fixture.open(path, content_type);
-        var digits: [request_note_len]u8 = undefined;
-        fixture.send(std.fmt.bufPrint(&digits, "{d}", .{total}) catch unreachable, end);
-    }
-
-    /// Sends the head of a request to `path`, with no note yet.
-    pub fn open(fixture: *Fixture, path: []const u8, content_type: []const u8) void {
-        fixture.open_coded(path, content_type, null);
-    }
-
-    /// `open`, for a request whose messages are in `coding` when it is not null.
-    pub fn open_coded(fixture: *Fixture, path: []const u8, content_type: []const u8, coding: ?[]const u8) void {
-        test_section.init();
-        test_section.append("content-type", content_type) catch unreachable;
-        if (coding) |name| test_section.append("grpc-encoding", name) catch unreachable;
-        // colibri's `Headers` reads the lines through this slice while the router handles the head.
-        const lines = test_section.slice();
-        // The route reads its body through `on_data`, so the head's reader holds no octet.
-        var head_body: std.Io.Reader = .fixed(&.{});
-        fixture.handle(.{ .request = .{
-            .id = request_id,
-            .method = "POST",
-            .version = h2_version,
-            .target = path,
-            .scheme = "https",
-            .authority = "example.com",
-            .path = path,
-            .query = null,
-            .headers = .init(&lines),
-            .body = &head_body,
-            .end = false,
-        } });
-    }
-
-    /// Sends one more note of a request that `call` left open, and ends the request when `end`.
-    pub fn send(fixture: *Fixture, text: []const u8, end: bool) void {
-        var payload: [request_note_len]u8 = undefined;
-        const encoded = protobuf_encoder.encode(Note, &.{ .text = text }, &payload, .{ .format = .binary }) catch unreachable;
-        var envelope: [request_envelope_len]u8 = undefined;
-        const bytes = connect.envelope.write(.{}, encoded, &envelope) catch unreachable;
-        fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = bytes, .end = end } });
-    }
-
-    /// Sends the octets of one envelope a test built, and ends the request when `end`.
-    pub fn send_octets(fixture: *Fixture, bytes: []const u8, end: bool) void {
-        fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = bytes, .end = end } });
-    }
-
-    /// Ends a request that `call` left open.
-    pub fn end_request(fixture: *Fixture) void {
-        fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = "", .end = true } });
-    }
-
-    /// Reports the `writable` the engine owes, as a program passes it to the router.
-    pub fn writable(fixture: *Fixture) void {
-        fixture.engine.owed = false;
-        fixture.handle(.{ .writable = .{ .id = request_id, .user_data = fixture.engine.user_data } });
-    }
-
-    /// Ends the request as the engine does once the response is whole, or once the stream
-    /// closed.
-    pub fn finish(fixture: *Fixture, result: server.Result) void {
-        fixture.handle(.{ .finished = .{ .id = request_id, .user_data = fixture.engine.user_data, .result = result } });
-    }
-
-    fn handle(fixture: *Fixture, received: server.Event) void {
-        const taken = if (fixture.routed) |routed| routed.handle(routed.pool, &fixture.app, &fixture.engine, &received) else fixture.pool.handle(&fixture.app, &fixture.engine, &received) == .taken;
-        assert(taken);
-    }
-
-    /// Opens the engine's window by `window` octets and reports a `writable`, until the response
-    /// ends.
-    pub fn drain(fixture: *Fixture, window: usize) !void {
-        // Bounded: each round takes one octet at least, or the response ended.
-        for (0..rounds_max) |_| {
-            if (fixture.engine.ended) return;
-            if (!fixture.engine.owed) return error.TestExpectedWritable;
-            fixture.engine.window = window;
-            fixture.writable();
-        }
-        return error.TestExpectedEnd;
-    }
-
-    /// Acknowledges all of the oldest run but its last octet, then that octet, with a `writable`
-    /// after each, as an h3 peer's late acknowledgments free runs, until the response ends.
-    pub fn acknowledge_late(fixture: *Fixture) !void {
-        // Bounded: each round acknowledges one octet at least, or the response ended.
-        for (0..rounds_max) |_| {
-            if (fixture.engine.ended) return;
-            const oldest = fixture.engine.oldest_len();
-            if (oldest == 0) return error.TestExpectedHeldRun;
-            fixture.engine.acknowledge(oldest - 1);
-            if (fixture.engine.owed) fixture.writable();
-            fixture.engine.acknowledge(1);
-            if (fixture.engine.owed) fixture.writable();
-        }
-        return error.TestExpectedEnd;
-    }
-
-    /// The notes of the body the engine took so far.
-    pub fn notes(fixture: *const Fixture) Notes {
-        return .{ .reader = .{ .body = fixture.engine.stream[0..fixture.engine.taken], .payload_len_max = stream_len_max } };
-    }
-};
+const fixture_file = @import("pull_test_fixture.zig");
+pub const Fixture = fixture_file.Fixture;
+pub const Routed = fixture_file.Routed;

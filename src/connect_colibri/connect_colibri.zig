@@ -82,6 +82,7 @@ test "the root exports the names a program calls" {
         "ClientSendError",     "full_duplex",            "Next",                  "http",                   "websocket",         "WebSocket",
         "ClientWebSocketCall", "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions",
     });
+    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after" });
 }
 
 test {
@@ -96,6 +97,7 @@ test {
     _ = @import("pull_test.zig");
     _ = @import("route_test.zig");
     _ = @import("route_finish_test.zig");
+    _ = @import("route_limit_test.zig");
     _ = @import("values_test.zig");
     _ = @import("context_test.zig");
     _ = @import("message_hook_test.zig");
@@ -110,6 +112,7 @@ test {
     _ = @import("websocket_timer_test.zig");
     _ = @import("websocket_idle_test.zig");
     _ = @import("websocket_finish_test.zig");
+    _ = @import("websocket_limit_test.zig");
     _ = @import("transcoding/transcoding_test.zig");
     _ = @import("transcoding/transcoding_raw_test.zig");
     _ = @import("transcoding/transcoding_fuzz_test.zig");

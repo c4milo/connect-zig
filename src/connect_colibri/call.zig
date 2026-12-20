@@ -108,6 +108,9 @@ pub const Stage = enum {
     finished,
 };
 
+/// A span from the instant `on_call` ran, and the error that ends a call that runs past it.
+pub const TimeLimit = struct { span_ns: u64, failure: connect.RpcError };
+
 pub const Call = struct {
     reply: connect.server.Reply,
     response: *server.Response,
@@ -133,6 +136,9 @@ pub const Call = struct {
     websocket: ?*websocket_tunnel.Tunnel = null,
     /// Which of the interceptors' hooks ran for the call (`dispatch.Interceptors`).
     stage: Stage = .waiting,
+    /// The time that an interceptor's `on_call` left the call, and the error it ends with then,
+    /// or null (`Context.end_after`, decision 35 as amended on 2026-12-20).
+    time_limit: ?TimeLimit = null,
 
     /// The program's values for the call, of the type the route table's `.Values` names (decision
     /// 35). colibri halts a read with another type.

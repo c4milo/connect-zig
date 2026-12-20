@@ -1,7 +1,8 @@
 //! What a WebSocket route's one timer counts (decision 60; colibri decision 192): the call's
-//! deadline, the interval of its Ping frames, its idle timeout, and the wait for the client's
-//! Close frame. A route reads no clock, so it adds the span of each timer that passed. While the
-//! call runs, the route sets its timer to the soonest of the first three.
+//! deadline, the time that an interceptor left it, the interval of its Ping frames, its idle
+//! timeout, and the wait for the client's Close frame. A route reads no clock, so it adds the
+//! span of each timer that passed. While the call runs, the route sets its timer to the soonest
+//! of the first four.
 const std = @import("std");
 const assert = std.debug.assert;
 const constants = @import("constants.zig");
@@ -11,6 +12,9 @@ pub const Timing = struct {
     /// What is left of the call's deadline, in nanoseconds: the shorter of the server's and of
     /// the client's (Connect protocol, "Deadlines and Keepalive"), less the timers that passed.
     deadline_left_ns: u64,
+    /// What is left of the time that an interceptor's `on_call` left the call, or null for none
+    /// (`Context.end_after`, decision 35 as amended on 2026-12-20).
+    limit_left_ns: ?u64 = null,
     /// The span of the timer that the route set last while the call runs.
     span_ns: u64 = 0,
     /// The interval of the route's Ping frames, or null to send none.
@@ -29,21 +33,23 @@ pub const Timing = struct {
     /// The route set the timer of that wait.
     close_timed: bool = false,
 
-    /// What a timer that passed while the call ran ends: the call's deadline, its idle timeout,
-    /// the interval of a Ping, or none of them.
-    pub const Passed = enum { deadline, idle, ping, none };
+    /// What a timer that passed while the call ran ends: the call's deadline, an interceptor's
+    /// time limit, its idle timeout, the interval of a Ping, or none of them.
+    pub const Passed = enum { deadline, limit, idle, ping, none };
 
-    /// The span of the next timer while the call runs: the sooner of what is left of the
-    /// deadline and of the Ping's interval, and the next check of the idle timeout.
+    /// The span of the next timer while the call runs: the soonest of what is left of the
+    /// deadline, of the time limit and of the Ping's interval, and the next check of the idle
+    /// timeout.
     pub fn span(timing: *const Timing) u64 {
         var soonest = timing.deadline_left_ns;
+        if (timing.limit_left_ns) |left_ns| soonest = @min(soonest, left_ns);
         if (timing.ping_interval_ns) |interval| soonest = @min(soonest, interval - timing.ping_elapsed_ns);
         if (timing.idle_ns) |idle_ns| soonest = @min(soonest, idle_check_ns(idle_ns), idle_ns - timing.silence_ns);
         return soonest;
     }
 
     /// Counts the span of the timer that passed, and returns what it ends. The deadline comes
-    /// first: a call whose deadline passes ends with its S message.
+    /// first, then the time limit: a call that either ends closes with its S message.
     pub fn pass(timing: *Timing) Passed {
         // The route set the timer to `span`, which is what is left of the deadline at most.
         assert(timing.span_ns <= timing.deadline_left_ns);
@@ -51,6 +57,7 @@ pub const Timing = struct {
         // Connect protocol, "Deadlines and Keepalive": the deadline bounds the entire RPC, and a
         // receiver does not extend or reset it when a message arrives.
         if (timing.deadline_left_ns == 0) return .deadline;
+        if (count_limit(timing)) return .limit;
         if (timing.idle_ns) |idle_ns| {
             if (count_silence(timing, idle_ns)) return .idle;
         }
@@ -79,6 +86,16 @@ fn count_silence(timing: *Timing, idle_ns: u64) bool {
     // Connect protocol, "Deadlines and Keepalive": no frame of any kind, data message, Ping or
     // Pong, arrived within the idle timeout.
     return timing.silence_ns == idle_ns;
+}
+
+/// Takes the span of the timer that passed from the time limit, and returns whether none of it
+/// is left.
+fn count_limit(timing: *Timing) bool {
+    const left_ns = timing.limit_left_ns orelse return false;
+    // `span` keeps each timer within what is left of the time limit.
+    assert(timing.span_ns <= left_ns);
+    timing.limit_left_ns = left_ns - timing.span_ns;
+    return left_ns == timing.span_ns;
 }
 
 /// Adds the span of the timer that passed to the Ping's interval, and returns whether the
@@ -166,4 +183,18 @@ test "Connect protocol, \"Deadlines and Keepalive\": a Ping leaves at each inter
     // The deadline passed at its instant, after a Ping at each whole interval before it.
     try testing.expectEqual(@as(u64, test_deadline_ns), elapsed_ns);
     try testing.expectEqual(@as(usize, test_deadline_ns / test_interval_ns), pings);
+}
+
+test "decision 35 as amended: an interceptor's time limit ends the call at its instant, after the deadline" {
+    const limit_ns = test_interval_ns + test_idle_ns;
+    var timing: Timing = .{ .deadline_left_ns = test_deadline_ns, .limit_left_ns = limit_ns, .ping_interval_ns = test_interval_ns, .idle_ns = null, .close_wait_ns = 0 };
+    // The Ping's interval comes first, and the time limit loses its span.
+    try testing.expectEqual(Timing.Passed.ping, pass_span(&timing, false));
+    try testing.expectEqual(@as(?u64, test_idle_ns), timing.limit_left_ns);
+    try testing.expectEqual(@as(u64, test_idle_ns), timing.span());
+    try testing.expectEqual(Timing.Passed.limit, pass_span(&timing, false));
+    try testing.expectEqual(@as(u64, test_deadline_ns - limit_ns), timing.deadline_left_ns);
+    // A deadline that passes at the same instant ends the call first.
+    var both: Timing = .{ .deadline_left_ns = test_deadline_ns, .limit_left_ns = test_deadline_ns, .ping_interval_ns = null, .idle_ns = null, .close_wait_ns = 0 };
+    try testing.expectEqual(Timing.Passed.deadline, pass_span(&both, false));
 }

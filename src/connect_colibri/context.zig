@@ -56,6 +56,22 @@ pub const Context = struct {
     pub fn values(ctx: *const Context, comptime Values: type) *Values {
         return ctx.call.values(Values);
     }
+
+    /// Ends the call `span_ns` nanoseconds from now with `failure`, unless it ended first. Only
+    /// an interceptor's `on_call` calls it, and the span counts from the instant of the event
+    /// that `on_call` runs in (decision 35 as amended on 2026-12-20). The route's timer ends a
+    /// stream there: a POST stream's end carries `failure`, and so does a WebSocket call's `S`.
+    /// A call that ends in the callback of its `on_call`, such as a unary call, needs no timer.
+    /// Of two spans the shorter stands. `failure`'s strings last as long as the call.
+    pub fn end_after(ctx: *const Context, span_ns: u64, failure: connect.RpcError) void {
+        const call = ctx.call;
+        // The route reads the time limit once, when `on_call` returns.
+        assert(call.stage == .calling);
+        if (call.time_limit) |limit| {
+            if (limit.span_ns <= span_ns) return;
+        }
+        call.time_limit = .{ .span_ns = span_ns, .failure = failure };
+    }
 };
 
 /// The request with no message: its headers and its query.
@@ -209,4 +225,24 @@ pub fn ResponseStream(comptime T: type) type {
 comptime {
     // A view holds the call alone, so a callback's views cost a pointer each.
     assert(@sizeOf(Context) == @sizeOf(*Call));
+}
+
+const testing = std.testing;
+
+test "decision 35 as amended: of two time limits that on_call sets, the shorter stands" {
+    const headers: call_file.RequestHeaders = .{};
+    var call: Call = .{ .reply = undefined, .response = undefined, .room = undefined, .headers = &headers, .context = undefined, .path = "", .stage = .calling };
+    const ctx: Context = .{ .call = &call };
+    const first: connect.RpcError = .{ .code = .unauthenticated, .message = "first" };
+    const second: connect.RpcError = .{ .code = .permission_denied, .message = "second" };
+    const span_ns = 7;
+    ctx.end_after(span_ns, first);
+    // A longer span leaves the shorter one and its error.
+    ctx.end_after(span_ns + 1, second);
+    try testing.expectEqual(@as(u64, span_ns), call.time_limit.?.span_ns);
+    try testing.expectEqualStrings("first", call.time_limit.?.failure.message);
+    // A shorter span replaces it, error and all.
+    ctx.end_after(span_ns - 1, second);
+    try testing.expectEqual(@as(u64, span_ns - 1), call.time_limit.?.span_ns);
+    try testing.expectEqual(connect.Code.permission_denied, call.time_limit.?.failure.code);
 }

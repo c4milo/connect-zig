@@ -91,6 +91,7 @@ pub const Tunnel = struct {
         // of 0 would close each call at its 101.
         assert(timing.ping_interval_ns != 0 and timing.idle_ns != 0);
         assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.silence_ns == 0 and !timing.heard and !timing.close_timed);
+        assert(timing.limit_left_ns == null);
         // An agreed extension compresses with the program's encoder.
         assert((options.deflate == null) == (encoder == null));
         tunnel.connection.init(options);

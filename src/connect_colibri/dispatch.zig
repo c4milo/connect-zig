@@ -146,6 +146,14 @@ pub fn HandlerState(comptime handler: anytype) type {
 pub fn whole(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, transcoded: anytype) !void {
     comptime assert(!is_streaming(handler));
     if (I.on_call(app, call)) |refusal| return call_file.finish(call, I.on_finish(app, call, refusal));
+    return answer(method, handler, I, app, call, messages, transcoded);
+}
+
+/// Calls a function handler with its whole request once the interceptors' `on_call` let the
+/// call in, and ends the call. Inline, so a call over HTTP runs one function, as before the
+/// WebSocket route ran `on_call` at the client's M message (decision 60 as amended).
+pub inline fn answer(comptime method: connect.Method, comptime handler: anytype, comptime I: type, app: anytype, call: *Call, messages: *connect.server.Messages, transcoded: anytype) !void {
+    assert(call.stage == .running);
     switch (comptime method.stream_type) {
         .unary, .client_stream => {
             var response: Response(method.Response) = .{ .any = .{ .call = call } };

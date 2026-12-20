@@ -261,16 +261,16 @@ test "Connect protocol, \"End of Stream and Cancellation\": an error of the hand
     try expect_error(fx, "permission_denied", "not you");
     try fx.expect_close(1000);
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);
-    // The same for a function handler, whose interceptors start at the client's end of stream.
+    // Decision 60 as amended on 2026-12-20: the same for a function handler, whose interceptors
+    // start at the M message too, so the refusal leaves before the rest of the request.
     fx = start();
     fx.app.refuse_call = true;
     fx.shake(.{ .path = sum_path });
     fx.send_text("M[]");
-    try fx.expect_quiet();
-    fx.send_text("C");
     try fx.expect_text("M[]");
     try expect_error(fx, "permission_denied", "not you");
     try fx.expect_close(1000);
+    try testing.expectEqual(@as(usize, 1), fx.app.finishes);
     try testing.expectEqual(@as(usize, 0), fx.app.handled);
 }
 

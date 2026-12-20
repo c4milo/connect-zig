@@ -76,6 +76,8 @@ pub const App = struct {
     fail_at: ?u32 = null,
     /// The interceptor refuses the call.
     refuse_call: bool = false,
+    /// The time that the interceptor leaves a call it lets in (`Context.end_after`).
+    time_limit_ns: ?u64 = null,
     /// The handler adds a header, or a trailer, that a server never sends over WebSocket.
     reserved_header: bool = false,
     reserved_trailer: bool = false,
@@ -96,9 +98,14 @@ pub const App = struct {
     ends: usize = 0,
 };
 
+/// The error of a call that ends at the time that the interceptor left it.
+pub const time_is_up: connect.RpcError = .{ .code = .unauthenticated, .message = "time is up" };
+
 /// An interceptor that counts the calls and the messages, and records how each call ended.
 pub const Watch = struct {
     pub fn on_call(app: *App, ctx: *rpc.Context, _: *const rpc.AnyRequest, _: *rpc.AnyResponse) ?connect.RpcError {
+        // The time limit comes first, so a test sees that a refused call keeps none.
+        if (app.time_limit_ns) |span_ns| ctx.end_after(span_ns, time_is_up);
         if (app.refuse_call) return .{ .code = .permission_denied, .message = "not you" };
         app.calls += 1;
         app.timeout_ns = ctx.timeout_ns();

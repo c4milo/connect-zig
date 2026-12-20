@@ -845,6 +845,19 @@ first. Cite an entry by number in code and commits ("decision 6").
     type. `RouteOptions.Values` goes. A table names one type for all its routes, so a table that
     joins services declares one struct with the fields of each.
 
+    Amended on 2026-12-20, on the owner's ruling (design §8 step 78). An interceptor's `on_call`
+    may cap the time that its call runs, with `ctx.end_after(span_ns, failure)`. The span counts
+    from the instant of the event that `on_call` runs in, and the route ends the call there with
+    `failure`, unless the call ended first. Of two spans the shorter stands, with its error. The
+    call keeps the limit beside its values, and the route reads it once `on_call` returned. Time
+    stays a value: the interceptor computes the span from the program's clock (decision 3), as
+    `oidc.Interceptor` does from its verifier's time (decision 34 as amended on 2026-12-20). A
+    unary call, and every call of a function handler, ends in the callback of its `on_call`, so
+    its route sets no timer. Beaten: an instant in place of a span, which needs the route to
+    read a clock. Beaten: a limit that any callback may set, which the route reads again after
+    each one. Beaten: a field of the values that the route reads, which names the program's
+    type in the route.
+
 36. **A handler takes the call's context, its request, and its response.** Ruled by the owner on
     2026-11-11 ("ctx, request and response split is cleaner"), as connect-go splits a call
     into a `context.Context`, a `Request`, and a `Response`. `Call` goes; it held all three.
@@ -873,6 +886,9 @@ first. Cite an entry by number in code and commits ("decision 6").
     `HandlerContext`, which the owner found less clean; messages as plain parameters with the
     headers on two more, which gave a unary handler six parameters; and bare messages in a type
     handler's callbacks, which read headers another way than a function handler does.
+
+    Amended on 2026-12-20 (design §8 step 78): `Context` adds `end_after`, which an
+    interceptor's `on_call` alone calls (decision 35 as amended on 2026-12-20).
 
 37. **A second decode takes storage the caller owns, for the elements of repeated fields.**
     Ruled by the owner on 2026-11-13, after the owner wrote "we need to beat buffa on binary
@@ -1558,6 +1574,34 @@ first. Cite an entry by number in code and commits ("decision 6").
       - What it costs: three stores and a load for each call, in the interceptors' hooks. A
         call that failed at an error of the route, which colibri's error handler answered or
         cancelled, also reads `canceled`.
+    - Amended on 2026-12-20, on the owner's rulings (design §8 step 78):
+      - The WebSocket route runs the interceptors' `on_call` at the client's `M`, for a function
+        handler too. The effective headers are what interceptors see and what authentication
+        MUST inspect ("Request Metadata and Allow List"). A refusal ends the stream in band:
+        the server's `M`, `S` with the refusal, and a Close frame with 1000 ("Handshake
+        Failures and In-Band Rejections"). A function handler still takes its whole request at
+        `C`, where its interceptors' `on_message` run. So a function handler's call that closes
+        before `C` runs `on_finish` with `canceled`, as a type handler's does. Beaten: `on_call`
+        at `C`, which takes a whole request into the route's storage before the interceptors
+        judge its token.
+      - A call whose `on_call` set a time limit (decision 35 as amended on 2026-12-20) ends
+        there as at its deadline: `M` if it did not leave, `S` with the interceptor's error,
+        and a Close frame with 1000. The route's one timer counts the limit beside the
+        deadline, the Pings and the idle timeout. A deadline that passes at the same instant
+        ends the call first, with `deadline_exceeded`. The limit counts from the `M` message,
+        so the route sets its timer again there.
+      - A POST stream whose `on_call` set a time limit ends there through the request's one
+        timer: the route of a type handler declares colibri's `on_timer`. The stream ends with
+        the interceptor's error in Connect's end-of-stream message, in gRPC's trailers, or in
+        gRPC-Web's trailers frame. A call that ended first ignores the timer, its end that
+        waits for room included.
+      - Beaten: a time limit that the route reads from a token itself, which ties the route to
+        OpenID Connect. Beaten: a limit on the WebSocket route alone, which leaves a POST stream
+        open past its token.
+      - What it costs: over WebSocket, the timer that ran before `M` is not counted, so the
+        deadline, the Pings and the idle check pass late by that part, about a round trip after
+        the 101. The owner rules on it. Beaten: a limit counted from the running timer, which
+        ends the call early by the same part.
 
 61. **A client call over WebSocket
 : a call type of its own, driven as a streamed `ClientCall`

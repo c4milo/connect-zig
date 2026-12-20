@@ -99,9 +99,18 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   - `python3 tools/browser_demo/demo.py` records and renders it again, and its `serve` runs the
     page for your own browser. [tools/browser_demo](tools/browser_demo) says what each number
     counts.
+- **An interceptor caps the time that a stream runs, with `Context.end_after`.** Its `on_call`
+  passes a span in nanoseconds and an error, and the route ends the call there with that error:
+  in Connect's end-of-stream message, in gRPC's trailers, or in the `S` message over WebSocket.
+  The span counts from the event that `on_call` runs in, so your interceptor computes it from
+  your clock. Of two caps the shorter stands.
 
 ### Changed
 
+- **Over WebSocket, your interceptors' `on_call` runs at the call's first message, for a function
+  handler too.** It ran with a function handler's whole request, at the client's end of the
+  stream, before. A refusal now ends the stream at once with its `S` message, and a call that
+  closes before its end runs `on_finish` with `canceled`.
 - **Your interceptors' `on_finish` runs for a POST stream whose request ends first.** A call of
   a type handler runs across callbacks, so its client can go away, or reset its stream, before
   the route ends the call. A timeout of colibri can end the request too. `on_finish` now runs
