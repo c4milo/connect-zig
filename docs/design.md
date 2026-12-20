@@ -4325,6 +4325,18 @@ ran on Linux x86-64 with Zig 0.16.0.
     assertion and not through an expectation.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
 
+- **Step 76, the WebSocket client takes a route's times** (decision 61 as amended on
+  2026-12-20). The checks ran on Linux x86-64 with Zig 0.16.0, on 2026-12-20, at colibri commit
+  `d6356367`, on a machine of 4 cores, over the tree that holds steps 72 to 76.
+  - `zig build test` passed, with the lint, every module's tests, the examples, and the check of
+    the generated code. `zig build lint` scored 4617 functions, the highest at 15.
+    `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed.
+  - Runner v1.0.8 in server mode, with 16 calls at once, passed 3989 of 3989 cases, and in
+    client mode 11329 of 11329.
+  - Mutations, each `CAUGHT` against `zig build test-connect-colibri`: the Ping interval's
+    default back to null, and the idle timeout's default back to null.
+  - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
+
 ### Work not done yet
 
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
