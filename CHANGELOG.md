@@ -102,6 +102,11 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
 
 ### Changed
 
+- **Your interceptors' `on_finish` runs for a POST stream whose request ends first.** A call of
+  a type handler runs across callbacks, so its client can go away, or reset its stream, before
+  the route ends the call. A timeout of colibri can end the request too. `on_finish` now runs
+  once then, with `canceled`, when `on_call` ran, as it does over WebSocket. Nothing goes to the
+  client, so the outcome it returns and the trailers it adds are dropped.
 - **A `connect-timeout-ms` of 0 fails the call with `deadline_exceeded`.** The server ran such
   a call with no deadline before. connectrpc's conformance suite v1.0.8 checks it.
 - **A Connect request in JSON whose charset is not UTF-8 gets 415.** A `content-type` such as

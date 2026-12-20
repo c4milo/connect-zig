@@ -94,6 +94,20 @@ pub const Room = struct {
     prefixed: [constants.trailer_bytes]u8 = undefined,
 };
 
+/// Where a call stands with its interceptors. `on_call` runs once at most, and `on_finish` runs
+/// once, so that an interceptor sees how each call that it let in ended (decision 60 as amended
+/// on 2026-12-20).
+pub const Stage = enum {
+    /// No hook ran yet.
+    waiting,
+    /// The interceptors' `on_call` runs.
+    calling,
+    /// `on_call` returned, and `on_finish` has not run.
+    running,
+    /// `on_finish` ran.
+    finished,
+};
+
 pub const Call = struct {
     reply: connect.server.Reply,
     response: *server.Response,
@@ -117,6 +131,8 @@ pub const Call = struct {
     /// The WebSocket tunnel that carries the call, or null for a call over HTTP (decision 60). A
     /// call in a tunnel writes each message as a WebSocket message (`websocket_tunnel.zig`).
     websocket: ?*websocket_tunnel.Tunnel = null,
+    /// Which of the interceptors' hooks ran for the call (`dispatch.Interceptors`).
+    stage: Stage = .waiting,
 
     /// The program's values for the call, of the type the route table's `.Values` names (decision
     /// 35). colibri halts a read with another type.

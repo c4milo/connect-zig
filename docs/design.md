@@ -1040,6 +1040,20 @@ Each step names the check that proves it. A step is done when its check passes i
     change. Check: a test of the defaults, its mutations against
     `zig build test-connect-colibri`, and the conformance runner in client mode.
 
+77. **A POST stream's interceptors see the end of a call that its request ended** (decision 60
+    as amended on 2026-12-20). The owner ruled on 2026-12-20 that the POST route matches the
+    WebSocket route here.
+    - A POST route of a type handler declares colibri's `on_finished`. When the call's
+      `on_call` ran and the route did not end the call, `on_finish` runs with `canceled`.
+    - `call.Call` keeps a stage, `call.Stage`, which the interceptors' `on_call` and
+      `on_finish` set. Each asserts the stage it runs in, so neither runs twice for one call.
+    - `route.zig`'s tests move to `route_test.zig`, so the route stays under 500 lines.
+      `route_finish_test.zig` holds the new tests, over each stream type that a type handler
+      serves and each protocol of a POST. `pull_test_support.zig` gives its fixture to another
+      route table, and ends a request with a result.
+    New public name: none. Check: the tests, their mutations against
+    `zig build test-connect-colibri`, and the conformance runner in server mode.
+
 ### Step records
 
 Each step records here what was run, on what, and what it printed, once its check passes. Each
@@ -4337,13 +4351,32 @@ ran on Linux x86-64 with Zig 0.16.0.
     default back to null, and the idle timeout's default back to null.
   - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
 
+- **Step 77, a POST stream's interceptors see the end of a call that its request ended**
+  (decision 60 as amended on 2026-12-20). The checks ran on Linux x86-64 with Zig 0.16.0, on
+  2026-12-20, at colibri commit `d6356367`, on a machine of 4 cores.
+  - `zig build test-connect-colibri` passed 302 tests. `zig build examples` passed each
+    example's check. `zig build lint` scored 4632 functions, the highest at 15.
+    `python3 tools/doc_snippets.py` and `tools/citations_check.sh` passed.
+  - The first form of `pull_test_support.zig`'s fixture was a function of the route table,
+    which scored 35. It names another table through a pointer now, as the WebSocket fixture
+    does.
+  - Runner v1.0.8 in server mode, with 16 calls at once, passed 3989 of 3989 cases.
+  - Mutations, each `CAUGHT` against `zig build test-connect-colibri`: no `on_finish` at
+    colibri's `on_finished`; a second `on_finish` for a call that the route ended, or that
+    `on_call` refused, with the assertion of `on_finish` removed too, and with it kept, where
+    the assertion fails the test; `on_finish` for a call whose `on_call` did not run; and
+    `deadline_exceeded` in place of `canceled`. The first form of one did not compile, and was
+    written again.
+  - The machine's disk filled during `zig build test`, whose link of the protovalidate
+    executor failed for want of space. It did not run whole.
+  - Not run: `tools/ci.sh`, the interop checks, the fuzzer, and `tools/perf_check.sh`.
+
 ### Work not done yet
 
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
-  handler with `next`, and the POST route's `on_finish` for a client that goes away in the
-  middle of a stream, which the owner asked for on 2026-12-20 (decision 60).
+  handler with `next`.
   Not built for a server or a client: the bound on a compressed message's octets that the owner
   ruled on 2026-12-20, which waits for colibri's `websocket` module (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the

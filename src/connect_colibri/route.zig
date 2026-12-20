@@ -17,7 +17,6 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
-const proto = @import("protobuf");
 const server = @import("colibri").server;
 const constants = @import("constants.zig");
 const call_file = @import("call.zig");
@@ -148,13 +147,30 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
             return serve_gathered(spec, handler, app, state, body);
         }
     };
-    if (comptime !dispatch.pulls(handler)) return Stream;
+    // A function handler's call runs from its `on_call` to its `on_finish` in one callback, so
+    // its route needs no hook of its own at the request's end.
+    if (comptime !dispatch.is_streaming(handler)) return Stream;
+    const Ending = struct {
+        /// The request finished (colibri decision 163). A call that its route did not end ran
+        /// across callbacks, and the request ended with no reply that the route wrote: the
+        /// client went away, reset the stream, or a timeout of colibri ended it.
+        pub fn on_finished(app: *App, _: *server.RequestContext, state: *Stream.State, _: server.Result) void {
+            finish_unended(dispatch.Interceptors(options.interceptors), app, state);
+        }
+    };
     // colibri ends the response of a route with no `next` once its body ended and `on_data` ran
     // with the last piece, so only a route with `next` declares one.
+    if (comptime !dispatch.pulls(handler)) return struct {
+        pub const State = Stream.State;
+        pub const on_request = Stream.on_request;
+        pub const on_data = Stream.on_data;
+        pub const on_finished = Ending.on_finished;
+    };
     return struct {
         pub const State = Stream.State;
         pub const on_request = Stream.on_request;
         pub const on_data = Stream.on_data;
+        pub const on_finished = Ending.on_finished;
 
         pub fn next(app: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
             return serve_writable(spec, handler, app, ctx, state, response);
@@ -352,6 +368,26 @@ fn stop(comptime I: type, app: anytype, state: anytype, failure: connect.RpcErro
     return call_file.finish(&state.call, I.on_finish(app, &state.call, failure));
 }
 
+/// Runs the interceptors' `on_finish` for a call whose request ended before the route ended
+/// the call, when their `on_call` ran. Each end of a call that the route writes runs `on_finish`
+/// first, so `on_finish` runs once for each call. No end leaves, so the outcome that `on_finish`
+/// returns, and a trailer that it adds, are dropped. The protocols name no such call: connect-zig
+/// runs it so that an interceptor sees how each call that it let in ended, as the WebSocket
+/// route does (decision 60 as amended on 2026-12-20).
+fn finish_unended(comptime I: type, app: anytype, state: anytype) void {
+    // A request that the route refused at its head has no call, and the call of one whose
+    // `on_call` did not run has no interceptor that let it in.
+    if (!state.started) return;
+    if (state.call.stage == .finished) return;
+    assert(state.call.stage == .running);
+    _ = I.on_finish(app, &state.call, request_ended);
+}
+
+/// statuscodes.md, CANCELLED: what `on_finish` sees for a call whose request ended before the
+/// route ended the call. colibri's `server.Result` names its own timeouts, and none is the
+/// call's deadline, which the program keeps (decision 3).
+const request_ended: connect.RpcError = .{ .code = .canceled, .message = "the request ended before the end of the call" };
+
 /// Ends the call with `failure`, and drops the rest of the body.
 fn stop_reading(comptime I: type, app: anytype, state: anytype, body: *server.RequestBodyStream, failure: connect.RpcError) !void {
     drain(body);
@@ -372,7 +408,7 @@ fn refuse(state: anytype) void {
 
 /// Whether the request's one message is its body as it arrived: a Connect unary POST with no
 /// coding. `Messages` reads it in place, with no copy that `limit` bounds.
-fn read_in_place(accepted: connect.server.Accepted) bool {
+pub fn read_in_place(accepted: connect.server.Accepted) bool {
     return !accepted.speaks.enveloped and accepted.query == null and accepted.request_coding == .identity;
 }
 
@@ -382,9 +418,9 @@ const too_large: connect.RpcError = .{ .code = .resource_exhausted, .message = "
 /// statuscodes.md, RESOURCE_EXHAUSTED: a body in more pieces than one `on_data` reads.
 const too_many_pieces: connect.RpcError = .{ .code = .resource_exhausted, .message = "request body in more pieces than the server reads" };
 
-const Side = enum { request, reply };
+pub const Side = enum { request, reply };
 
-fn scratch_of(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler), side: Side) connect.Scratch {
+pub fn scratch_of(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler), side: Side) connect.Scratch {
     assert(state.limit <= spec.options.message_bytes);
     return switch (side) {
         .request => .{ .message = state.request_message[0..state.limit], .work = &state.request_work, .tokens = &state.tokens, .storage = &state.storage, .storage_short = route_app.short_count_of(app) },
@@ -402,99 +438,4 @@ pub fn post(comptime App: type, comptime method: connect.Method, comptime handle
 pub fn get(comptime App: type, comptime method: connect.Method, comptime handler: anytype, comptime options: Options) @TypeOf(.{ .get, method.path(), @import("websocket_route.zig").HttpOnly(App, Route(App, method, handler, options)) }) {
     comptime assert(method.stream_type == .unary and method.idempotency == .no_side_effects);
     return .{ .get, comptime method.path(), @import("websocket_route.zig").HttpOnly(App, Route(App, method, handler, options)) };
-}
-
-const testing = std.testing;
-
-test "a request's scratch holds storage_per_message times message_bytes, or storage_bytes when set" {
-    const Note = struct {
-        text: []const u8 = "",
-        pub const FieldNumber = enum(u29) { text = 1 };
-        pub const protobuf: proto.Descriptor = .{ .full_name = "test.Note", .fields = &.{proto.field_of(FieldNumber.text, .string, .{})} };
-    };
-    const handler = struct {
-        fn on_say(_: *struct {}, _: *context_file.Context, _: *const context_file.Request(Note), _: *context_file.Response(Note)) ?connect.RpcError {
-            return null;
-        }
-    }.on_say;
-    const say: connect.Method = .{ .service = "test.Notes", .name = "Say", .Request = Note, .Response = Note, .stream_type = .unary };
-    const message_bytes = 64;
-    const storage_bytes = 32;
-    // A token's size differs from each other, so no size stands in for another.
-    const token_bytes = 16;
-    var app: struct {} = .{};
-    const sized: RouteSpec = .{ .method = say, .options = .{ .message_bytes = message_bytes, .token_bytes = token_bytes } };
-    var state: CallState(sized, handler) = .{};
-    try testing.expectEqual(@as(usize, message_bytes * constants.storage_per_message), scratch_of(sized, handler, &app, &state, .request).storage.len);
-    try testing.expectEqual(@as(usize, 0), scratch_of(sized, handler, &app, &state, .reply).storage.len);
-    const set: RouteSpec = .{ .method = say, .options = .{ .message_bytes = message_bytes, .token_bytes = token_bytes, .storage_bytes = storage_bytes } };
-    var set_state: CallState(set, handler) = .{};
-    try testing.expectEqual(@as(usize, storage_bytes), scratch_of(set, handler, &app, &set_state, .request).storage.len);
-    const none: RouteSpec = .{ .method = say, .options = .{ .message_bytes = message_bytes, .token_bytes = token_bytes, .storage_bytes = 0 } };
-    var none_state: CallState(none, handler) = .{};
-    try testing.expectEqual(@as(usize, 0), scratch_of(none, handler, &app, &none_state, .request).storage.len);
-}
-
-test "a reply's scratch holds reply_bytes, or message_bytes when it is not set" {
-    const handler = struct {
-        fn on_say(_: *struct {}, _: *context_file.Context, _: *const context_file.Request(Empty), _: *context_file.Response(Empty)) ?connect.RpcError {
-            return null;
-        }
-    }.on_say;
-    const say: connect.Method = .{ .service = "test.Notes", .name = "Say", .Request = Empty, .Response = Empty, .stream_type = .unary };
-    const prefix_len = connect.constants.protocol.envelope_prefix_len;
-    // Each size differs from the others, so no size stands in for another.
-    const message_bytes = 64;
-    const reply_bytes = 24;
-    var app: struct {} = .{};
-    const sized: RouteSpec = .{ .method = say, .options = .{ .message_bytes = message_bytes, .token_bytes = 16, .reply_bytes = reply_bytes } };
-    var state: CallState(sized, handler) = .{};
-    const reply = scratch_of(sized, handler, &app, &state, .reply);
-    try testing.expectEqual(@as(usize, reply_bytes + prefix_len), reply.message.len);
-    try testing.expectEqual(@as(usize, reply_bytes + prefix_len), reply.work.len);
-    // The request side keeps `message_bytes`.
-    try testing.expectEqual(@as(usize, message_bytes), scratch_of(sized, handler, &app, &state, .request).message.len);
-    const unset: RouteSpec = .{ .method = say, .options = .{ .message_bytes = message_bytes, .token_bytes = 16 } };
-    var unset_state: CallState(unset, handler) = .{};
-    try testing.expectEqual(@as(usize, message_bytes + prefix_len), scratch_of(unset, handler, &app, &unset_state, .reply).message.len);
-}
-
-/// A message with no field, for the tests of a route's scratch.
-const Empty = struct {
-    pub const FieldNumber = enum(u29) {};
-    pub const protobuf: proto.Descriptor = .{ .full_name = "test.Empty", .fields = &.{} };
-};
-
-test "a request's decode counts in the context's messages_past_storage, when it has one" {
-    const Counted = struct { messages_past_storage: u64 = 0 };
-    var counted: Counted = .{};
-    try testing.expectEqual(&counted.messages_past_storage, route_app.short_count_of(&counted).?);
-    // The request's scratch carries the count to the decode; the reply's decodes nothing.
-    const handler = struct {
-        fn on_say(_: *Counted, _: *context_file.Context, _: *const context_file.Request(Empty), _: *context_file.Response(Empty)) ?connect.RpcError {
-            return null;
-        }
-    }.on_say;
-    const say: connect.Method = .{ .service = "test.Notes", .name = "Say", .Request = Empty, .Response = Empty, .stream_type = .unary };
-    const spec: RouteSpec = .{ .method = say, .options = .{ .message_bytes = 64, .token_bytes = 16 } };
-    var state: CallState(spec, handler) = .{};
-    try testing.expectEqual(&counted.messages_past_storage, scratch_of(spec, handler, &counted, &state, .request).storage_short.?);
-    try testing.expectEqual(@as(?*u64, null), scratch_of(spec, handler, &counted, &state, .reply).storage_short);
-    const Plain = struct {};
-    var plain: Plain = .{};
-    try testing.expectEqual(@as(?*u64, null), route_app.short_count_of(&plain));
-}
-
-test "only an uncompressed Connect unary POST is read in place" {
-    const unary: connect.server.Accepted = .{ .speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = @import("pull_test_support.zig").cpu_features };
-    try testing.expect(read_in_place(unary));
-    var gzipped = unary;
-    gzipped.request_coding = .gzip;
-    try testing.expect(!read_in_place(gzipped));
-    var get_request = unary;
-    get_request.query = .{ .codec = .proto, .message = "" };
-    try testing.expect(!read_in_place(get_request));
-    var stream = unary;
-    stream.speaks.enveloped = true;
-    try testing.expect(!read_in_place(stream));
 }

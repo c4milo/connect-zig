@@ -49,7 +49,12 @@ pub fn Interceptors(comptime list: []const type) type {
             return check_message(list, app, call, T, message);
         }
 
+        /// Runs each interceptor's `on_call`, and returns the first refusal. A route calls it once
+        /// for each call, before the handler first runs.
         pub fn on_call(app: anytype, call: *Call) ?connect.RpcError {
+            assert(call.stage == .waiting);
+            call.stage = .calling;
+            defer call.stage = .running;
             var ctx: Context = .{ .call = call };
             const request: AnyRequest = .{ .call = call };
             var response: AnyResponse = .{ .call = call };
@@ -61,7 +66,11 @@ pub fn Interceptors(comptime list: []const type) type {
             return null;
         }
 
+        /// Runs each interceptor's `on_finish`, the last first, and returns the outcome the
+        /// client reads. A route calls it once for each call, at the call's end.
         pub fn on_finish(app: anytype, call: *Call, failure: ?connect.RpcError) ?connect.RpcError {
+            assert(call.stage != .finished and call.stage != .calling);
+            call.stage = .finished;
             var ctx: Context = .{ .call = call };
             var response: AnyResponse = .{ .call = call };
             var outcome = failure;

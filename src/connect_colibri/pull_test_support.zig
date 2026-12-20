@@ -77,6 +77,8 @@ pub const App = struct {
     /// it, rather than end the stream.
     drop_unsent: bool = false,
     unsent: usize = 0,
+    /// The interceptor refuses each call, with `permission_denied`.
+    refuse_call: bool = false,
     /// What the interceptor saw: the calls it let in, and each call's outcome.
     calls: usize = 0,
     finishes: usize = 0,
@@ -89,6 +91,7 @@ pub const App = struct {
 pub const Watch = struct {
     pub fn on_call(app: *App, _: *rpc.Context, _: *const rpc.AnyRequest, _: *rpc.AnyResponse) ?connect.RpcError {
         app.calls += 1;
+        if (app.refuse_call) return .{ .code = .permission_denied, .message = "refused" };
         return null;
     }
 
@@ -359,10 +362,29 @@ const h2_version: server.Version = .{ .major = h2_major, .minor = 0 };
 const request_note_len = 16;
 const request_envelope_len = request_note_len + connect.constants.protocol.envelope_prefix_len;
 
+/// A router of another route table, which takes a fixture's events in place of its `pool`.
+pub const Routed = struct {
+    pool: *anyopaque,
+    /// Passes an event to the router, and returns whether the router took it.
+    handle: *const fn (pool: *anyopaque, app: *App, engine: *Engine, received: *const server.Event) bool,
+
+    pub fn init(comptime Pool: type, pool: *Pool) Routed {
+        const Typed = struct {
+            fn handle(untyped: *anyopaque, app: *App, engine: *Engine, received: *const server.Event) bool {
+                const typed: *Pool = @ptrCast(@alignCast(untyped));
+                return typed.handle(app, engine, received) == .taken;
+            }
+        };
+        return .{ .pool = pool, .handle = Typed.handle };
+    }
+};
+
 pub const Fixture = struct {
     app: App = .{},
     engine: Engine,
     pool: Router = .{},
+    /// The router that takes the events in place of `pool`, when a test names one.
+    routed: ?Routed = null,
 
     /// Sends a request to `path` whose first note names `total`, and ends the request when `end`.
     pub fn call(fixture: *Fixture, path: []const u8, content_type: []const u8, total: u32, end: bool) void {
@@ -425,9 +447,15 @@ pub const Fixture = struct {
         fixture.handle(.{ .writable = .{ .id = request_id, .user_data = fixture.engine.user_data } });
     }
 
+    /// Ends the request as the engine does once the response is whole, or once the stream
+    /// closed.
+    pub fn finish(fixture: *Fixture, result: server.Result) void {
+        fixture.handle(.{ .finished = .{ .id = request_id, .user_data = fixture.engine.user_data, .result = result } });
+    }
+
     fn handle(fixture: *Fixture, received: server.Event) void {
-        const handled = fixture.pool.handle(&fixture.app, &fixture.engine, &received);
-        assert(handled == .taken);
+        const taken = if (fixture.routed) |routed| routed.handle(routed.pool, &fixture.app, &fixture.engine, &received) else fixture.pool.handle(&fixture.app, &fixture.engine, &received) == .taken;
+        assert(taken);
     }
 
     /// Opens the engine's window by `window` octets and reports a `writable`, until the response

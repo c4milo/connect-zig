@@ -147,7 +147,10 @@ response)` runs before the handler and may refuse the call, and `on_finish(app, 
 failure)` sees the outcome. Its request and response, `rpc.AnyRequest` and `rpc.AnyResponse`,
 hold the headers, the query, and the trailers, with no message. The interceptor of
 [examples/errors](../examples/errors) writes the counts of messages each call read and wrote as
-trailers, from its `on_finish`:
+trailers, from its `on_finish`. A type handler's call runs across callbacks, so its request can
+end first: the client goes away, or one of colibri's timeouts ends it. `on_finish` still runs
+once then, with `canceled`, when `on_call` ran. Nothing goes to the client, so the outcome it
+returns and the trailers it adds are dropped.
 
 ```zig
 /// Writes the counts of messages the call read and wrote as trailers. The trailers go out as

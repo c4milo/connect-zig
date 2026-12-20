@@ -1537,6 +1537,27 @@ first. Cite an entry by number in code and commits ("decision 6").
         runs no `on_finish` for a client that goes away in the middle of a stream, so the two
         routes differ there. The owner ruled on 2026-12-20 that the POST route matches, in a
         step of its own.
+    - Amended on 2026-12-20, on the owner's ruling above (design §8 step 77): the POST route
+      runs the interceptors' `on_finish` once for a call whose `on_call` ran and whose request
+      ended before the route ended the call. The client went away, reset its stream, or a
+      timeout of colibri ended the request. colibri calls a struct route's `on_finished` at
+      each request's end, and a POST route of a type handler declares it. `on_finish` sees
+      `canceled`, with nothing on the wire, as over WebSocket. colibri's `server.Result` names
+      its own timeouts, and none is the call's deadline, which the program keeps (decision 3),
+      so no result gives `deadline_exceeded`. A call that the route ended, `on_call`'s refusal
+      included, runs no second `on_finish`. The call keeps a stage, `call.Stage`, which the
+      interceptors' hooks set, and the route reads it.
+      - A function handler's route declares no `on_finished`: its call runs from `on_call` to
+        `on_finish` in one callback. A transcoded route serves unary function handlers alone,
+        so it declares none either.
+      - Beaten: `unavailable` for a request that colibri cancelled, which names the server's
+        side for the client's choice. Beaten: a code for each `server.Result`, since a timeout
+        of colibri names a rule of HTTP and not one of the call. Beaten: `on_finished` on every
+        POST route, which adds a callback to each unary call for a call that cannot be left
+        open.
+      - What it costs: three stores and a load for each call, in the interceptors' hooks. A
+        call that failed at an error of the route, which colibri's error handler answered or
+        cancelled, also reads `canceled`.
 
 61. **A client call over WebSocket
 : a call type of its own, driven as a streamed `ClientCall`
