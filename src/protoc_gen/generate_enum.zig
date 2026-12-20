@@ -61,15 +61,22 @@ pub fn write_service(out: *Out, package: []const u8, service: pb.ServiceDescript
 /// passes in, so generated code imports no HTTP library (decision 2). A method with no side
 /// effects is served as a GET too (Connect protocol, "Unary-Get-Request"). The routes are a
 /// declaration's literal, not a function's result, so a router joins them with `++` at comptime.
+/// `websocket_routes` serves each method whose path has no GET over WebSocket as well (decision
+/// 60 as amended on 2026-12-20). Zig reads a declaration only where a program names it, so a
+/// transport with no `websocket` still compiles `routes`.
 fn write_routes(out: *Out, service: pb.ServiceDescriptorProto) Error!void {
     var entries: std.ArrayList(u8) = .empty;
     var http_entries: std.ArrayList(u8) = .empty;
+    var websocket_entries: std.ArrayList(u8) = .empty;
     var methods = service.method.iterator();
     while (try methods.next()) |method| {
         const field = try names.identifier(out.arena, try names.snake_case(out.arena, method.name orelse ""));
         try entries.print(out.arena, "                transport.post(App, {s}, Handlers.{s}, options),\n", .{ field, field });
         if (no_side_effects(method.*)) try entries.print(out.arena, "                transport.get(App, {s}, Handlers.{s}, options),\n", .{ field, field });
         if (serves_http(method.*)) try http_entries.print(out.arena, "                .{{ {s}, Handlers.{s} }},\n", .{ field, field });
+        // Connect protocol, "WebSocket Streaming RPCs": the handshake is the GET of the method's
+        // path, which a method served as a GET keeps for that request (decision 60).
+        if (!no_side_effects(method.*)) try websocket_entries.print(out.arena, "                transport.websocket(App, {s}, Handlers.{s}, options),\n", .{ field, field });
     }
     // The transcoded routes of the methods with `google.api.http` rules follow the others, in the
     // same table and with the same options, so each takes the program's interceptors (decision 57).
@@ -83,10 +90,21 @@ fn write_routes(out: *Out, service: pb.ServiceDescriptorProto) Error!void {
         \\        return struct {{
         \\            pub const routes = .{{
         \\{s}            }}{s};
+        \\            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+        \\            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+        \\            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+        \\            /// handshake with its error in band, and a method served as a GET has no entry.
+        \\            pub const websocket_routes = {s};
         \\        }};
         \\    }}
         \\
-    , .{ entries.items, http_routes });
+    , .{ entries.items, http_routes, try tuple_of(out, websocket_entries.items) });
+}
+
+/// A tuple literal of `entries`, each a line of its own; with none, the empty tuple.
+fn tuple_of(out: *Out, entries: []const u8) Error![]const u8 {
+    if (entries.len == 0) return ".{}";
+    return std.fmt.allocPrint(out.arena, ".{{\n{s}            }}", .{entries});
 }
 
 /// Whether a method is served through HTTP transcoding: a unary method with a `google.api.http`

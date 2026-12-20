@@ -591,6 +591,13 @@ pub const RepositoryService = struct {
                 transport.get(App, list_repositories, Handlers.list_repositories, options),
                 transport.post(App, create_repository, Handlers.create_repository, options),
             };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, create_repository, Handlers.create_repository, options),
+            };
         };
     }
 };
@@ -666,6 +673,16 @@ pub const IssueService = struct {
                 transport.post(App, update_issue, Handlers.update_issue, options),
                 transport.post(App, import_issues, Handlers.import_issues, options),
                 transport.post(App, watch_events, Handlers.watch_events, options),
+            };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, create_issue, Handlers.create_issue, options),
+                transport.websocket(App, update_issue, Handlers.update_issue, options),
+                transport.websocket(App, import_issues, Handlers.import_issues, options),
+                transport.websocket(App, watch_events, Handlers.watch_events, options),
             };
         };
     }

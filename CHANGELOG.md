@@ -40,8 +40,10 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     seconds; and the wait for a client's Close frame, 5 seconds.
   - A connection opens over h11 and carries one call. The router's response memory holds the
     header lines of the 101 and 4,096 bytes at least.
-  - Not yet: a handler with `next` over WebSocket, an idle timeout, and routes that the plugin
-    generates.
+  - Each generated service's `Routes` also holds `websocket_routes`: the route of each method
+    whose path serves no GET, with one set of options. Join it to `routes` with `++` to serve
+    a service's streams to a browser.
+  - Not yet: a handler with `next` over WebSocket, and an idle timeout.
   - [examples/streaming](examples/streaming) serves Chat and Sum that way.
 - **A client calls a client stream or a bidirectional stream over WebSocket.**
   `connect_colibri.ClientWebSocketCall(method, options)` is the call, on a pool whose protocols

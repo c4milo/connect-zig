@@ -284,6 +284,18 @@ pub const LibraryService = struct {
                 .{ delete_book, Handlers.delete_book },
                 .{ lend_book, Handlers.lend_book },
             }, options);
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, get_book, Handlers.get_book, options),
+                transport.websocket(App, list_books, Handlers.list_books, options),
+                transport.websocket(App, create_book, Handlers.create_book, options),
+                transport.websocket(App, update_book, Handlers.update_book, options),
+                transport.websocket(App, delete_book, Handlers.delete_book, options),
+                transport.websocket(App, lend_book, Handlers.lend_book, options),
+            };
         };
     }
 };

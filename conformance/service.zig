@@ -8,7 +8,9 @@
 //! Each method that Connect does not serve as a GET also has a WebSocket route on the GET of its
 //! path (decision 60). A client stream and a bidirectional stream run there with the handler of
 //! their POST route. A unary call and a server stream get `unimplemented` in band (Connect
-//! protocol, "Handshake Failures and In-Band Rejections").
+//! protocol, "Handshake Failures and In-Band Rejections"). The table names each one, and takes
+//! no generated `websocket_routes`: that list holds a route on Unimplemented's path too, and a
+//! path with a route answers a POST that no route serves with 405, not 404.
 const server = @import("colibri").server;
 const rpc = @import("connect_colibri");
 const service = @import("connectrpc_conformance_v1_service");

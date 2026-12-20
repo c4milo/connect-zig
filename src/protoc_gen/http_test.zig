@@ -1,5 +1,6 @@
 //! Tests of the `google.api.http` rules the plugin writes on each method, and of the transcoded
-//! routes of the generated `Routes` (http.proto, HttpRule; decision 57; design §8 step 43).
+//! routes of the generated `Routes` (http.proto, HttpRule; decision 57; design §8 step 43), and
+//! of its WebSocket routes (decision 60 as amended on 2026-12-20; design §8 step 74).
 const std = @import("std");
 const testing = std.testing;
 const proto = @import("protobuf");
@@ -113,6 +114,35 @@ test "the Routes list a transcoded route for each unary method with rules, after
     const plain = try generated(arena, &.{method_of("Plain", null)});
     try expect_contains(plain, "                transport.post(App, plain, Handlers.plain, options),\n            };\n");
     try testing.expectEqual(@as(usize, 0), std.mem.count(u8, plain, "transport.http"));
+}
+
+test "the WebSocket routes list each method whose path has no GET" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var read = method_of("ReadBook", null);
+    read.options = .{ .idempotency_level = .no_side_effects };
+    var gather = method_of("GatherBooks", null);
+    gather.client_streaming = true;
+    var talk = method_of("TalkBooks", null);
+    talk.client_streaming = true;
+    talk.server_streaming = true;
+    var watch = method_of("WatchBooks", null);
+    watch.server_streaming = true;
+    watch.options = .{ .idempotency_level = .no_side_effects };
+    const text = try generated(arena, &.{ read, method_of("Plain", null), gather, talk, watch });
+    // ReadBook is served as a GET, so its path keeps that GET; each other method gets an entry,
+    // and a server stream with no side effects is no GET (Connect protocol, "Unary-Get-Request").
+    try expect_contains(text, "            pub const websocket_routes = .{\n" ++
+        "                transport.websocket(App, plain, Handlers.plain, options),\n" ++
+        "                transport.websocket(App, gather_books, Handlers.gather_books, options),\n" ++
+        "                transport.websocket(App, talk_books, Handlers.talk_books, options),\n" ++
+        "                transport.websocket(App, watch_books, Handlers.watch_books, options),\n" ++
+        "            };\n");
+    try testing.expectEqual(@as(usize, 0), std.mem.count(u8, text, "transport.websocket(App, read_book"));
+    // A service whose methods are all GETs writes the empty tuple, which `++` joins as nothing.
+    const reads = try generated(arena, &.{read});
+    try expect_contains(reads, "            pub const websocket_routes = .{};\n");
 }
 
 test "a rule with no pattern, an empty path or method, or nested bindings fails the generation" {

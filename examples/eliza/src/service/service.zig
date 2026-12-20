@@ -17,11 +17,22 @@ pub const Room = struct {
 /// The route options of each method: room for a message and a JSON token of the longest text.
 pub const route_options: rpc.RouteOptions = .{ .message_bytes = constants.text_len_max, .token_bytes = constants.text_len_max };
 
+/// The route options over WebSocket: room for a whole Converse call besides.
+pub const websocket_options: rpc.RouteOptions = .{
+    .message_bytes = constants.text_len_max,
+    .token_bytes = constants.text_len_max,
+    .request_bytes = constants.websocket_request_bytes,
+};
+
 /// ELIZA's handlers over `App`, and their entries in a route table: `Service(App).routes`. Each
 /// handler passes the call to the function below of the same name, with the service's room.
 pub fn Service(comptime App: type) type {
     return struct {
         pub const routes = eliza.ElizaService.Routes(rpc, App, @This(), route_options).routes;
+        /// The generated WebSocket routes (decision 60): Converse for a browser, and Introduce,
+        /// a server stream, whose handshake gets `unimplemented` in band. Say's path keeps its
+        /// GET.
+        pub const websocket_routes = eliza.ElizaService.Routes(rpc, App, @This(), websocket_options).websocket_routes;
 
         pub fn say(app: *App, _: *rpc.Context, request: *const rpc.Request(eliza.SayRequest), response: *rpc.Response(eliza.SayResponse)) ?connect.RpcError {
             return say_in(&app.eliza, request, response);

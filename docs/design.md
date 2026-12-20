@@ -943,6 +943,22 @@ Each step names the check that proves it. A step is done when its check passes i
       server, so a row is one step of 10 s, and its p99 has no range over the rounds.
     No public name. Check: the tests of the step, the climb, the report, and the chart, their
     mutations, and each chart drawn from the log of a real climb.
+74. **The plugin writes the WebSocket routes** (decision 60 as amended on 2026-12-20). A
+    program named each WebSocket route by hand, and the owner asked on 2026-12-20 for the
+    plugin to write them.
+    - The generated `Routes` gains `websocket_routes`: `transport.websocket(App, method,
+      Handlers.method, options)` for each method whose path serves no GET, which is each
+      method but a unary method with no side effects.
+    - `routes` keeps its entries, so a program that serves no WebSocket keeps its table, and
+      Zig reads `websocket_routes` only where a program names it.
+    - The eliza example serves the generated list, with room for a whole Converse call. The
+      streaming example keeps its own list, since its Chat runs behind an interceptor that its
+      Sum does not. So does the conformance server, which serves no route on Unimplemented's
+      path.
+    New public name: the declaration `websocket_routes` of each generated `Routes`, which a
+    program that serves a service's streams to a browser needs. Check: the plugin's test of
+    the list, its mutations against `zig build test-plugin`, `tools/generate_check.sh`, the
+    eliza example's check, and a WebSocket call of Converse against its server.
 
 ### Step records
 
@@ -4116,12 +4132,33 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh`. No check records: the rates of a shared runner differ from run to
     run, and the page's own numbers are what the tests hold.
 
+- **Step 74, the WebSocket routes that the plugin writes** (decision 60 as amended on
+  2026-12-20). The checks ran on 2026-12-20.
+  - `zig build test-plugin` passed its 41 tests. The new one holds a service's list to each
+    method whose path serves no GET, a server stream with no side effects among them, and a
+    service of GET methods alone to the empty tuple.
+  - `tools/generate_check.sh --write` with buf 1.74.0 wrote the list into the 16 generated
+    files that hold a service, and `tools/generate_check.sh` then printed that each `gen/`
+    matches buf generate.
+  - `zig build test` in `examples/eliza` printed "every call answered as expected over h2, h11
+    and h3" with the generated WebSocket routes in its table. Against its `zig build serve`, a
+    WebSocket call of Converse with two sentences read `M`, two answers, and `S` with the
+    trailer `eliza-turns`, then a Close frame with 1000. A handshake on Introduce's path read
+    `S` with `unimplemented`, and one on Say's path, which serves a GET, read 400.
+  - The conformance server took the generated list first. Runner v1.0.8 in server mode then
+    failed the 42 cases of Unimplemented: a POST on its path read 405 where it read 404, and
+    the client inferred `unknown`. The server keeps its own list, and the runner, with 16
+    calls at once, passed 3989 of 3989 cases again.
+  - Mutations, each `CAUGHT` against `zig build test-plugin`: entries for the GET methods
+    alone, an entry for every method, entries for client streams alone, and an empty list
+    written as a tuple of no lines.
+
 ### Work not done yet
 
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
-  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: the
-  routes that the plugin generates, an idle timeout, and a handler with `next` (decision 60).
+  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: an idle
+  timeout, and a handler with `next` (decision 60).
   Not built for a client: permessage-deflate, a Ping, an idle timeout, and a wait for room in
   the response buffer (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the

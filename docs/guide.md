@@ -208,13 +208,15 @@ answered, but each read of such a list parses it again: give your context a fiel
 Each call also holds two buffers of `message_bytes` for its reply. A method whose replies are
 short sets `reply_bytes` to the longest it writes, and each call then holds that instead.
 `rpc.Refusals` answers 405 with an Allow header to a method Connect does not serve, such as
-DELETE, as connect-go does. ELIZA's table adds its routes after the service's:
+DELETE, as connect-go does. ELIZA's table adds the generated WebSocket routes and its refusals
+after the service's routes:
 
 ```zig
-/// ELIZA's routes. A method Connect does not serve gets 405, on every path of the table.
+/// ELIZA's routes, over HTTP and over WebSocket. A method Connect does not serve gets 405, on
+/// every path of the table.
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
-    .routes = service.Service(App).routes ++ rpc.Refusals(App, eliza.ElizaService.say).routes,
+    .routes = service.Service(App).routes ++ service.Service(App).websocket_routes ++ rpc.Refusals(App, eliza.ElizaService.say).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 ```
 
@@ -535,6 +537,13 @@ pub const websocket_routes = .{
     rpc.websocket(App, StreamingService.sum, Sum, route_options),
 };
 ```
+
+A generated service writes the list too: its `Routes(rpc, App, Handlers, options)` holds
+`websocket_routes`, the route of each method whose path serves no GET. A unary call and a server
+stream there answer the handshake with `unimplemented`. The eliza example serves that list. The
+streaming example writes its own, since its Chat runs behind an interceptor that its Sum does not,
+and `Routes` takes one set of options. A function handler such as Converse's takes its whole
+request over WebSocket, in `RouteOptions.request_bytes`, which holds one message by default.
 
 The table joins them to the other routes. `rpc.Refusals` then names a method whose GET no route
 serves:

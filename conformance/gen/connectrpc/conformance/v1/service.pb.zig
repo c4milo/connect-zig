@@ -697,6 +697,17 @@ pub const ConformanceService = struct {
                 transport.post(App, idempotent_unary, Handlers.idempotent_unary, options),
                 transport.get(App, idempotent_unary, Handlers.idempotent_unary, options),
             };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, unary, Handlers.unary, options),
+                transport.websocket(App, server_stream, Handlers.server_stream, options),
+                transport.websocket(App, client_stream, Handlers.client_stream, options),
+                transport.websocket(App, bidi_stream, Handlers.bidi_stream, options),
+                transport.websocket(App, unimplemented, Handlers.unimplemented, options),
+            };
         };
     }
 };

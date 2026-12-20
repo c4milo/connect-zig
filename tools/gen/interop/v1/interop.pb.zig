@@ -175,6 +175,18 @@ pub const InteropService = struct {
                 transport.post(App, fail, Handlers.fail, options),
                 transport.post(App, inspect, Handlers.inspect, options),
             };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, echo, Handlers.echo, options),
+                transport.websocket(App, repeat, Handlers.repeat, options),
+                transport.websocket(App, collect, Handlers.collect, options),
+                transport.websocket(App, chat, Handlers.chat, options),
+                transport.websocket(App, fail, Handlers.fail, options),
+                transport.websocket(App, inspect, Handlers.inspect, options),
+            };
         };
     }
 };

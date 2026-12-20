@@ -521,6 +521,22 @@ pub const Compliance = struct {
                 .{ get_enum, Handlers.get_enum },
                 .{ verify_enum, Handlers.verify_enum },
             }, options);
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, repeat_data_body, Handlers.repeat_data_body, options),
+                transport.websocket(App, repeat_data_body_info, Handlers.repeat_data_body_info, options),
+                transport.websocket(App, repeat_data_query, Handlers.repeat_data_query, options),
+                transport.websocket(App, repeat_data_simple_path, Handlers.repeat_data_simple_path, options),
+                transport.websocket(App, repeat_data_path_resource, Handlers.repeat_data_path_resource, options),
+                transport.websocket(App, repeat_data_path_trailing_resource, Handlers.repeat_data_path_trailing_resource, options),
+                transport.websocket(App, repeat_data_body_put, Handlers.repeat_data_body_put, options),
+                transport.websocket(App, repeat_data_body_patch, Handlers.repeat_data_body_patch, options),
+                transport.websocket(App, get_enum, Handlers.get_enum, options),
+                transport.websocket(App, verify_enum, Handlers.verify_enum, options),
+            };
         };
     }
 };

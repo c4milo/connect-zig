@@ -90,6 +90,11 @@ pub const AccountService = struct {
                 transport.post(App, whoami, Handlers.whoami, options),
                 transport.get(App, whoami, Handlers.whoami, options),
             };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{};
         };
     }
 };

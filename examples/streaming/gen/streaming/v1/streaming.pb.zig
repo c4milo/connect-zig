@@ -127,6 +127,15 @@ pub const StreamingService = struct {
                 transport.post(App, sum, Handlers.sum, options),
                 transport.post(App, countdown, Handlers.countdown, options),
             };
+            /// Each method once more over WebSocket, on the GET of its path, for a browser,
+            /// whose `fetch` sends no request stream. A program that serves WebSocket joins
+            /// them to `routes` with `++`. A unary or a server-streaming call answers the
+            /// handshake with its error in band, and a method served as a GET has no entry.
+            pub const websocket_routes = .{
+                transport.websocket(App, chat, Handlers.chat, options),
+                transport.websocket(App, sum, Handlers.sum, options),
+                transport.websocket(App, countdown, Handlers.countdown, options),
+            };
         };
     }
 };

@@ -1439,9 +1439,8 @@ first. Cite an entry by number in code and commits ("decision 6").
     - A method that is served as a GET keeps its path for that request, and its route answers
       a handshake with 400. A table with no WebSocket route answers a handshake as it answers
       any GET of that path: 405.
-    - Not built: a handler with `next`, which the build refuses for a WebSocket route; an idle
-      timeout; and routes that the plugin generates, so a program names each entry. The client,
-      which waited for colibri's, is decision 61.
+    - Not built: a handler with `next`, which the build refuses for a WebSocket route; and an
+      idle timeout. The client, which waited for colibri's, is decision 61.
     - Beaten: a second handler shape for WebSocket, which would make each service twice.
       Beaten: a whole message in the response memory, written with one call. It was built
       first. It made the response memory hold the longest message, and it could not wait for
@@ -1453,6 +1452,22 @@ first. Cite an entry by number in code and commits ("decision 6").
       messages. One encoder for each loop means that a client that reads a compressed message
       slowly makes the other calls of its loop send uncompressed. A route cannot see a clock,
       so a callback that takes long makes the deadline late by that time.
+    - Amended on 2026-12-20, on the owner's request (design §8 step 74): the plugin writes the
+      WebSocket routes. Each generated `Routes` holds `websocket_routes`, an entry of
+      `transport.websocket` for each method whose path serves no GET: each method but a unary
+      method with no side effects. A unary call and a server stream among them answer the
+      handshake with `unimplemented` in band, as above. A program joins the list to `routes`
+      with `++`. Zig reads a declaration only where a program names it, so a transport with no
+      `websocket`, and a program that serves no WebSocket, compile as before. The eliza example
+      serves the generated list. The streaming example keeps its own list, since its Chat runs
+      behind an interceptor that its Sum does not, and `Routes` takes one set of options. The
+      conformance server keeps its own too: it serves no route on Unimplemented's path, so that
+      a POST there gets 404, and a WebSocket route on that path makes the POST a 405. Beaten: the WebSocket entries inside `routes`, which would serve
+      WebSocket in every program that serves a service, and which a transport with no
+      `websocket` could not compile. Beaten: entries for client streams and bidirectional
+      streams alone, which would answer a handshake for a unary method with 405, where the
+      conformance server answers it in band. What it costs: one more declaration in each
+      generated service.
 
 61. **A client call over WebSocket: a call type of its own, driven as a streamed `ClientCall`
     is.** colibri's pool asks the upgrade for a request that sets `websocket`, while its
