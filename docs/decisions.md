@@ -612,6 +612,10 @@ first. Cite an entry by number in code and commits ("decision 6").
     WebSocket: `connect_colibri` holds no WebSocket client yet. The runner also checks three
     rules of Connect over HTTP that v1.0.7 did not: a timeout of 0, and the charset of a JSON
     content type on each side.
+    Amended again on 2026-12-19: the client declares WebSocket too, once `connect_colibri`
+    holds a WebSocket client (decision 61, design §8 step 69). `conformance/client_config.yaml`
+    sets `supports_websocket`, and the client calls a client stream and a bidirectional stream
+    over one WebSocket connection each, in cleartext and over TLS.
 
 27. **A method Connect does not serve gets 405.** colibri's router answers 501 for a method no
     route of the table names, and 405 with an Allow header for one that a route names on another
@@ -1436,8 +1440,8 @@ first. Cite an entry by number in code and commits ("decision 6").
       a handshake with 400. A table with no WebSocket route answers a handshake as it answers
       any GET of that path: 405.
     - Not built: a handler with `next`, which the build refuses for a WebSocket route; an idle
-      timeout; routes that the plugin generates, so a program names each entry; and the
-      client, which waits for colibri's.
+      timeout; and routes that the plugin generates, so a program names each entry. The client,
+      which waited for colibri's, is decision 61.
     - Beaten: a second handler shape for WebSocket, which would make each service twice.
       Beaten: a whole message in the response memory, written with one call. It was built
       first. It made the response memory hold the longest message, and it could not wait for
