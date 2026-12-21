@@ -8,25 +8,43 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.15.0 (2026-12-21)
 
-connect-zig moves to colibri at commit `b68a30bc`, after
-[colibri v0.29.1](https://github.com/c4milo/colibri/releases/tag/v0.29.1), and to
-[stdx v0.13.0](https://github.com/c4milo/stdx/releases/tag/v0.13.0). No colibri release holds
-that commit yet. connect-zig's public API does not change. A program links one colibri and one
-stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri at
-`b68a30bc87af2d254cbd522735f9ef39551ce10a` and stdx at
-`942d4fcbbbb03dd8978befae7ef25c055e6b5897`.
+connect-zig v0.15.0 moves to colibri v0.30.0 and stdx v0.13.0. colibri gives new names to seven
+functions and two limits, and a program reaches them through `connect_zig.colibri`. A program
+that uses none of these names, and calls none of stdx's JSON encoder functions, builds with no
+change to its code. A client no longer queues a call behind a WebSocket upgrade.
 
-### Changed
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.15.0
+```
 
-- **stdx's JSON encoder takes more arguments.** A program that calls only connect-zig sees no
-  change. A program that calls stdx's `json.Encoder.init` itself also passes a `json.Whitespace`:
-  `.minified` writes the same bytes as before. A program that calls `json.encode_value` or
-  `json.ValueEncoder.init` passes a `json.ValueEncoderOptions` in place of the framing.
-- **colibri's `websocket.Connection.owes` is now `has_unsent_frames`.** A program that drives
-  colibri's `websocket` module itself calls the new name. A WebSocket route of connect-zig sees
-  no change.
+connect-zig pins [colibri v0.30.0](https://github.com/c4milo/colibri/releases/tag/v0.30.0) and
+[stdx v0.13.0](https://github.com/c4milo/stdx/releases/tag/v0.13.0). A program links one colibri
+and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin these releases.
+
+### Upgrade
+
+- **Breaking, only for a program that drives colibri's modules itself.** Write the new name in
+  place of the old one. No function changes its arguments or what it does, and each limit keeps
+  its value.
+
+  | Before, under `connect_zig.colibri` | After |
+  | --- | --- |
+  | `websocket.Connection.owes` | `websocket.Connection.has_unsent_frames` |
+  | `quic.Connection.owe_close` | `quic.Connection.initiate_close` |
+  | `quic.Connection.owe_keep_alive` | `quic.Connection.queue_keep_alive` |
+  | `quic.Connection.keep_alive_owed` | `quic.Connection.has_unsent_keep_alive` |
+  | `quic.Connection.credit_owed` | `quic.Connection.has_unsent_credit` |
+  | `quic.Connection.count_credit_owed` | `quic.Connection.has_unsent_count_credit` |
+  | `quic.Connection.data_credit_owed` | `quic.Connection.has_unsent_data_credit` |
+  | `server.constants.limits.done_owed_max` | `server.constants.limits.done_unreported_max` |
+  | `qpack.constants.limits.decoder_instructions_owed_max` | `qpack.constants.limits.unsent_decoder_instructions_max` |
+
+- **Breaking, only for a program that calls stdx's JSON encoder itself.** A call of
+  `json.Encoder.init` also passes a `json.Whitespace`: `.minified` writes the same bytes as
+  before. A call of `json.encode_value` or `json.ValueEncoder.init` passes a
+  `json.ValueEncoderOptions` in place of the framing.
 
 ### Fixed
 
