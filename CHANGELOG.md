@@ -8,6 +8,33 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+connect-zig moves to colibri at commit `b68a30bc`, after
+[colibri v0.29.1](https://github.com/c4milo/colibri/releases/tag/v0.29.1), and to
+[stdx v0.13.0](https://github.com/c4milo/stdx/releases/tag/v0.13.0). No colibri release holds
+that commit yet. connect-zig's public API does not change. A program links one colibri and one
+stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri at
+`b68a30bc87af2d254cbd522735f9ef39551ce10a` and stdx at
+`942d4fcbbbb03dd8978befae7ef25c055e6b5897`.
+
+### Changed
+
+- **stdx's JSON encoder takes more arguments.** A program that calls only connect-zig sees no
+  change. A program that calls stdx's `json.Encoder.init` itself also passes a `json.Whitespace`:
+  `.minified` writes the same bytes as before. A program that calls `json.encode_value` or
+  `json.ValueEncoder.init` passes a `json.ValueEncoderOptions` in place of the framing.
+- **colibri's `websocket.Connection.owes` is now `has_unsent_frames`.** A program that drives
+  colibri's `websocket` module itself calls the new name. A WebSocket route of connect-zig sees
+  no change.
+
+### Fixed
+
+- **A client queues no call behind a WebSocket upgrade over HTTP/1.1.** colibri's pool gave a
+  connection each request after an upgrade, and the server refused them. A request behind a second
+  upgrade then failed with `refused`. Now the connection takes no other request until the
+  upgraded call ends.
+
 ## v0.14.0 (2026-12-21)
 
 connect-zig v0.14.0 counts a call's messages in a `u64`, so a long stream no longer stops a

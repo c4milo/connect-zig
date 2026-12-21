@@ -265,7 +265,7 @@ fn write_next(tunnel: *Tunnel) bool {
         write_piece(tunnel, &tunnel.end_unsent, .text, null);
     } else if (tunnel.close_unsent) {
         write_close(tunnel);
-    } else if (tunnel.connection.owes()) {
+    } else if (tunnel.connection.has_unsent_frames()) {
         tunnel.frame_len = tunnel.connection.write_pending(&tunnel.frame, null);
         // The frame's room holds each control frame, so the connection wrote one.
         assert(tunnel.frame_len != 0);

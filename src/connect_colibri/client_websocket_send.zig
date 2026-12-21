@@ -181,7 +181,7 @@ fn frame_room(call: anytype) []u8 {
 /// which is the last frame of the request body, so no data frame follows it.
 fn write_next(call: anytype, room: []u8) ?usize {
     const tunnel = &call.tunnel;
-    if (call.connection.owes()) return call.connection.write_pending(room, mask_key(call));
+    if (call.connection.has_unsent_frames()) return call.connection.write_pending(room, mask_key(call));
     if (tunnel.close_code != null) return write_close(call, room);
     // RFC 6455 §5.4: a control frame may go between the fragments of a message.
     if (tunnel.timing.ping_owed) return write_ping(call, room);
