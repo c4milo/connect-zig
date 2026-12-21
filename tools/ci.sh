@@ -13,18 +13,19 @@
 # `--matrix` as a job of its own, so each shows apart in GitHub.
 set -eu
 cd "$(dirname "$0")/.."
-checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers transcoding-differential transcoding-showcase transcoding-bench coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
+checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-long release package bench costs bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext perf generated interop interop-languages interop-servers transcoding-differential transcoding-showcase transcoding-bench websocket-bench coverage line-coverage conformance protobuf-conformance protovalidate-conformance cel-differential cel-conformance cel-grammar compile-time validate-compare lean"
 # The checks that time connect-zig against other servers and libraries, and draw its charts. CI
 # runs them on a tag alone, and its job `charts` attaches what they drew to the tag's release
 # (decision 44 as amended on 2026-11-25). Every other check runs on each push and pull request.
-benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare transcoding-bench"
+benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare transcoding-bench websocket-bench"
 # The checks that run on a tag alone: the benchmarks, and the long pass of the fuzzer, which a job
 # of each push has no time for (decision 54). Every other check runs on each push and pull request.
 tag_checks="${benchmarks} fuzz-long"
 # The checks that run a second time on an arm64 runner: `test` because an aarch64 Linux link can
-# fail where x86-64's passes, the next three and `transcoding-bench` for the arm64 charts, and
-# `validate-compare` for its hardware counters, which GitHub's x86-64 runners do not expose.
-arm64_checks="test bench-compare fullstack fullstack-compression validate-compare transcoding-bench"
+# fail where x86-64's passes, the next three, `transcoding-bench` and `websocket-bench` for the
+# arm64 charts, and `validate-compare` for its hardware counters, which GitHub's x86-64 runners
+# do not expose.
+arm64_checks="test bench-compare fullstack fullstack-compression validate-compare transcoding-bench websocket-bench"
 x86_64_runner="ubuntu-26.04"
 arm64_runner="ubuntu-26.04-arm"
 
@@ -125,6 +126,7 @@ draw_charts() {
         fullstack) drawings="fullstack_chart:fullstack:tls fullstack_chart:fullstack-validate:validate" ;;
         fullstack-compression) drawings="compression_chart:fullstack-compression:tls" ;;
         transcoding-bench) drawings="transcoding_chart:transcoding-vs-others" ;;
+        websocket-bench) drawings="websocket_chart:websocket-throughput:throughput websocket_chart:websocket-latency:latency" ;;
         *) drawings="" ;;
     esac
     for drawing in ${drawings}; do
@@ -225,6 +227,12 @@ check() {
             report_only transcoding-bench "${transcoding}"
             draw_charts "${transcoding}" transcoding-bench
             return "${transcoding_status}" ;;
+        # Connect over WebSocket in the previous tag's build and in this commit's, in turns on one
+        # runner (decision 62). Its charts compare with that build, not with the previous tag's files.
+        websocket-bench) websocket="$(tools/websocket_bench_check.sh)" && websocket_status=0 || websocket_status=$?
+            report_only websocket-bench "${websocket}"
+            draw_charts "${websocket}" websocket-bench
+            return "${websocket_status}" ;;
         coverage) tools/coverage_check.sh ;;
         # Each module's share of lines that its tests run, under kcov: the README's badge takes the
         # total from this report.

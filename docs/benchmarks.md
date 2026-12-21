@@ -165,6 +165,28 @@ validator and times the median of 11 batches of about 20 ms. connect-zig decodes
 The run's summary holds the nanoseconds of each case, with the decode and without it, on both
 machines.
 
+## Connect over WebSocket
+
+A bidirectional call, the streaming example's Chat, over WebSocket and TLS (decision 62). The
+first tag after v0.13.0 draws its two charts: the messages a second, and the p50 and the p99.
+
+`tools/websocket_bench_check.sh` builds the streaming example's server at the previous tag and at
+the tag. `tools/websocket_bench/load`, a Go program of its own, loads each build on 8 calls.
+
+- The messages: a chat message of 64 octets of text, and one of 1 KiB, in protobuf's binary
+  codec. Each call keeps 16 small messages or 12 medium ones in flight in the closed loop.
+- Round 0 runs the closed loop on each build. It warms the runner, and 5% of the lower peak sets
+  the rate of the open loop.
+- Three rounds follow, and the order of the two builds flips each round. Each round runs each
+  build's closed loop and open loop, each for 10 s after 2 s of warm load. The open loop times
+  each echo from its message's planned instant.
+- Each bar is the tag's median of the three rounds, and its whisker spans them. A dashed line
+  marks the previous tag's median in the same job.
+- ▲ or ▼ marks a median that moved 5% or more when each of its rounds lies past each round of the
+  previous tag. So a runner's spread marks nothing, and the CPU model does not matter. The times
+  report and never gate.
+- `tools/perf_check.sh` counts the instructions of each echo on each push, and fails at 2% more.
+
 ## HTTP transcoding
 
 The transcoding example's library on six transcoders, each on one core, over HTTP/1.1 in cleartext

@@ -4653,9 +4653,47 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The changelog and `tools/browser_demo/README.md` said that the open loops showed the
     browser's work on 8 calls, not a queue at the server. They now give the server's part and
     the two causes. No code changed.
+- **Step 82, the throughput and the latency of Connect over WebSocket, tracked on each tag**
+  (decision 62, the owner's request of 2026-12-20). Each tag times a bidirectional call over
+  WebSocket against the previous tag's build, in the same job. Each push counts an echo's
+  instructions.
+  - `tools/websocket_bench_check.sh [--quick] [base]` builds the streaming example's server at
+    the base tag and at HEAD, and loads each with `tools/websocket_bench/load`. `tools/ci.sh` runs
+    it on each tag as `websocket-bench`, on x86-64 and on arm64. `tools/websocket_rounds.py` reads
+    its log into the job's summary. `tools/websocket_chart.py` draws two charts: the messages a
+    second, and the p50 and the p99.
+  - `tools/chart_change.py` takes a base from the same job. A chart with one compares with it on
+    any machine, and marks a change only when the rounds of the two builds do not overlap.
+    `tools/charts_compare.py` writes those changes into the release's notes.
+  - The first rate was half the closed loop's peak. The load's own runs on the Mac, an M1 Pro,
+    put the server at 100% of its core from 25% of the peak, and the open loop's times were
+    queue times of 0.4 to 3 ms. At 20,000 and 50,000 messages a second, the small p50 was 40 and
+    44 µs. So the rate is 5% of the lower peak of round 0.
+  - The first full run took 532 s, in an arm64 Linux container of OrbStack on the owner's Mac,
+    against v0.13.0. The tree was `6ed347f` with the check's files. It marked nothing. The
+    medians of 3 rounds:
+
+    | Value | v0.13.0 | The tree |
+    |---|---:|---:|
+    | Small, messages a second | 1,269,226 | 1,267,358 |
+    | Small, p50 at 62,949 a second, µs | 39.9 | 35.8 |
+    | Small, p99, µs | 84.0 | 86.0 |
+    | Medium, messages a second | 198,274 | 197,423 |
+    | Medium, p50 at 9,927 a second, µs | 69.6 | 67.6 |
+    | Medium, p99, µs | 111 | 111 |
+
+  - The container was noisy. One round of the medium closed loop gave 118,937 messages a second,
+    and the others about 198,000. The p99.9 moved from 120 µs to 5.2 ms. The medians held, and
+    the rounds kept the mark off.
+  - `bench-websocket` (`bench/websocket_main.zig`) counts one echo of each message on an open
+    call in memory, with permessage-deflate off and on. `tools/perf_check.sh` counts it beside
+    the other programs. Until `bench/instructions.txt` holds its rows, the check prints each
+    count as new and passes.
 
 ### Work not done yet
 
+- The WebSocket charts of step 82 in the README and `docs/benchmarks.md`. The first tag after
+  step 82 draws them on the branch `charts`.
 - The tail of a browser's call to connect-zig on a Linux machine with no virtual machine. In
   OrbStack's virtual machine, a thread that sleeps wakes up to 3.8 ms late at the p99.9, and
   that sets the open loops' tail (step 81).

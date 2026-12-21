@@ -8,6 +8,16 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+### Benchmarks
+
+- Each release times a bidirectional call over WebSocket against the previous release, in turns
+  in the same CI job: the messages a second, and the p50 and the p99 at a fixed rate, for a
+  message of 64 octets and one of 1 KiB. The release's notes mark a change of 5% or more whose
+  rounds do not overlap. Two charts show each tag's values on x86-64 and on arm64.
+- CI counts the instructions of each echo on each push, and fails at 2% more.
+
 ## v0.13.0 (2026-12-20)
 
 connect-zig v0.13.0 adds Connect over WebSocket: a server answers a browser's client-streaming and

@@ -2609,3 +2609,48 @@ first. Cite an entry by number in code and commits ("decision 6").
       part, and lets cel-go's leave out such a pair.
     - Beaten: the parse tests of cel-spec's conformance suite alone, a fixed set that held none
       of the three; and random texts from the Lean model, which share its readings.
+
+62. **Connect over WebSocket is timed against the previous tag's build, in turns on one runner,
+    and its instructions are counted on each push.** Asked for by the owner on 2026-12-20, for
+    the latency and the throughput of a bidirectional call over WebSocket. The owner chose the
+    load, the base, and the gate in one dialog on the same day (design §8 step 82).
+    - Chosen, the load: a Go program of its own, `tools/websocket_bench/load`, from the Go
+      standard library alone, after colibri's `bench/websocket/load` (colibri decision 193). It
+      speaks Connect's WebSocket protocol itself: the handshake, the client's `M` message, and a
+      masked `B` message for each request. A load on connect-zig's own client shares
+      `connect.websocket` with the server, so a bug in both would hide, and the client's cost
+      would enter each number. h2load and oha speak no WebSocket.
+    - Chosen, the base: the previous tag's build, measured in the same job. Decision 44 found a
+      climb's rate moved up to 38% between two x86-64 runs, and 25% on one CPU model with no
+      change of code. So two runs do not compare at 5%. The check builds the streaming example's
+      server at the previous tag, from `git archive`, and at HEAD. It runs the two in turns on one
+      runner, as colibri's decision 33 compares a base and a change. The first tag after
+      v0.13.0 thus compares with v0.13.0, which has no file of values.
+    - The server: the streaming example's `streaming-server`, which serves Chat over TLS under
+      the harness's test identity, at both commits. A program that a user builds is what the
+      check times, and v0.13.0 holds it. Its router holds 8 calls, so the load opens 8. Its
+      16 KiB of request memory holds (16384 − 1024) / the echo's wire length in flight on a call:
+      204 small messages and 14 medium ones. So a call holds 16 small messages or 12 medium
+      ones in flight.
+    - The rounds: round 0 runs each build's closed loop once. It warms the runner, and 5% of the
+      lower peak of the two builds sets the rate of each open loop. Three rounds follow, and the
+      order of the two builds flips each round. Each value is the median of its three rounds.
+    - The rate: half the peak measured a saturated server (design §8 step 82). An open loop's
+      write carries few messages, and a closed loop's carries 16, so a message costs the server
+      more in the open loop. Its knee lay near 12% of the closed loop's peak.
+    - The values: for a small message of 64 octets of text and a medium one of 1 KiB, the closed
+      loop's messages a second, and the open loop's p50 and p99, timed from each message's
+      planned instant (colibri decision 193, amendment point 3). The log holds the p99.9 too,
+      which no mark reads: in the first run it moved from 120 µs to 5.2 ms between rounds.
+    - The mark: ▲ or ▼ when a median moved 5% or more against the base's median, and each of
+      its rounds lies past each round of the base. So the spread of a runner marks nothing.
+      `tools/chart_change.py` holds the rule, and the job's summary, the charts, and the
+      release's notes read it from there. The check reports and never gates.
+    - Chosen, the gate: `tools/perf_check.sh` counts the instructions of an echo of a
+      bidirectional call in memory (`bench-websocket`), and fails a push at 2% more, as
+      decision 30 gates the codec. Its messages are the load's two. A count does not move with
+      the runner, so it catches a cost that the socket's spread hides.
+    - Beaten: a Chrome page of `tools/browser_demo` in CI, whose tail the browser's garbage
+      collector and the virtual machine's late wakes set (design §8 step 81); the previous tag's
+      file of values, which compares two runners; and connect-go as a reference server, whose
+      first mark comes two tags after the check lands.

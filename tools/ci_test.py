@@ -26,6 +26,7 @@ benchmarks = {
     "fullstack-compression-cleartext",
     "validate-compare",
     "transcoding-bench",
+    "websocket-bench",
 }
 tag_checks = benchmarks | {"fuzz-long"}
 
@@ -53,7 +54,15 @@ class MatrixTest(unittest.TestCase):
         arm = {check for check, runner in jobs if runner == "ubuntu-26.04-arm"}
         self.assertEqual(
             arm,
-            {"test", "bench-compare", "fullstack", "fullstack-compression", "validate-compare", "transcoding-bench"},
+            {
+                "test",
+                "bench-compare",
+                "fullstack",
+                "fullstack-compression",
+                "validate-compare",
+                "transcoding-bench",
+                "websocket-bench",
+            },
         )
         for check in arm:
             self.assertIn((check, "ubuntu-26.04"), jobs)

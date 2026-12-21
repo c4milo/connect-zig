@@ -220,7 +220,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Benchmark: `zig build bench` times binary and JSON encode and decode, then, in a program of
   its own (`bench/call_main.zig`), a routed unary call of the small and the medium message in
   Connect and in gRPC, the small one also in tables of 16 and 256 routes, and the transcoding
-  benchmark's get, list and create calls (`bench/transcoded.zig`), ReleaseFast;
+  benchmark's get, list and create calls (`bench/transcoded.zig`), and then, in a third program
+  (`bench/websocket_main.zig`), an echo on an open call of Connect over WebSocket, ReleaseFast;
   `tools/bench_check.sh` runs the Go benchmark in `bench/go` and, when cargo is on the path, the
   Rust one on Buffa in `bench/rust` beside it, with their calls through connect-go and
   connect-rust, and checks each writes the same bytes as Zig. The
@@ -423,29 +424,40 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   Envoy v1.40.2, oha v1.17.0, and the .NET SDK 11.0.100, each pinned by its digest, unless `ENVOY`,
   `OHA`, and `DOTNET` name them. `tools/ci.sh` runs it on each tag as `transcoding-bench`, and
   `tools/transcoding_chart.py` draws its chart for `docs/benchmarks.md` and the README.
+- WebSocket benchmark: `tools/websocket_bench_check.sh [--quick] [base]` times Chat of the
+  streaming example over WebSocket and TLS, at HEAD and at `base`, the previous tag by default,
+  in turns on one machine (decision 62). Its load is `tools/websocket_bench/load`, in Go. Round 0
+  gives each build's closed-loop peak, and 5% of the lower one paces the open loops. Three rounds
+  follow. It fails when the load's own tests fail or a server answers wrongly, never on a time.
+  It runs on Linux and needs zig, go, python3, and git with the tags. `tools/ci.sh` runs it on
+  each tag as `websocket-bench`, and `tools/websocket_chart.py` draws its two charts for
+  `docs/benchmarks.md`.
 - Performance: `tools/perf_check.sh` counts each benchmark operation's instructions under
   callgrind against `bench/instructions.txt` and fails past 2%; `--write` records a new baseline,
   which the commit that pays for it explains. It needs valgrind.
 - CI: `tools/ci.sh` runs every check and writes a report; `--only <check>` runs one and `--list`
-  names them. `.github/workflows/main.yml` runs each job of `tools/ci.sh --matrix push` on each
-  push and pull request, and of `--matrix tag` on each tag: the benchmarks, `bench-compare`,
-  `validate-compare`, `transcoding-bench`, and the `fullstack` checks, and the long fuzz pass,
-  `fuzz-long`, which run on a tag alone (decision 44 as amended, and decisions 54 and 58). A new
-  check joins `tools/ci.sh`, never the workflow file. `test`, `bench-compare`, `fullstack`,
-  `fullstack-compression`, `validate-compare`, and `transcoding-bench` run a second time on an arm64
-  runner: `test` because an aarch64 Linux link can fail where x86-64's passes, `validate-compare`
-  for its hardware counters, which GitHub's x86-64 runners do not expose, and the others for the
-  arm64 charts. A `fullstack` check has 90 minutes, `transcoding-bench` 120, and every other check
-  60. The benchmarks draw the charts of `docs/benchmarks.md` and the README into `ci-charts/`, which
-  CI keeps with the run as `charts-<check>-<arch>`. On a tag, once every benchmark passed, the
-  job `charts` attaches each chart to the tag's GitHub release and writes them to the branch
-  `charts` (`tools/charts_release.sh`). The README and `docs/benchmarks.md` show the latest tag's
-  from that branch, since GitHub serves a release's files as downloads. They quote no measured
-  number, so a new chart leaves no text stale. The first line under each chart's title names the
-  version and the commit it measured, as `connect-zig v0.9.2, commit 116d64b`: `tools/ci.sh` gives
-  each chart `tools/version.sh`'s version, and a chart with none exits (`tools/chart_version.py`,
-  decision 44 as amended on 2026-12-04). Each chart writes its connect-zig values beside it as
-  `<chart>.json`, which the release holds too. On a tag, `tools/charts_previous.sh` takes the
-  previous tag's, and each chart marks a change of 5% or more with ▲ or ▼
-  (`tools/chart_change.py`). `tools/charts_compare.py` writes the same changes into the release's
-  notes and the run's summary. A person runs the benchmarks without a tag with the workflow's `benchmarks` input.
+  names them. `.github/workflows/main.yml` runs each job of `tools/ci.sh --matrix push` on each push
+  and pull request, and of `--matrix tag` on each tag: the benchmarks, `bench-compare`,
+  `validate-compare`, `transcoding-bench`, `websocket-bench`, and the `fullstack` checks, and the
+  long fuzz pass, `fuzz-long`, which run on a tag alone (decision 44 as amended, and decisions 54,
+  58, and 62). A new check joins `tools/ci.sh`, never the workflow file. `test`, `bench-compare`,
+  `fullstack`, `fullstack-compression`, `validate-compare`, `transcoding-bench`, and
+  `websocket-bench` run a second time on an arm64 runner: `test` because an aarch64 Linux link can
+  fail where x86-64's passes, `validate-compare` for its hardware counters, which GitHub's x86-64
+  runners do not expose, and the others for the arm64 charts. A `fullstack` check has 90 minutes,
+  `transcoding-bench` 120, and every other check 60. The benchmarks draw the charts of
+  `docs/benchmarks.md` and the README into `ci-charts/`, which CI keeps with the run as
+  `charts-<check>-<arch>`. On a tag, once every benchmark passed, the job `charts` attaches each
+  chart to the tag's GitHub release and writes them to the branch `charts`
+  (`tools/charts_release.sh`). The README and `docs/benchmarks.md` show the latest tag's from that
+  branch, since GitHub serves a release's files as downloads. They quote no measured number, so a
+  new chart leaves no text stale. The first line under each chart's title names the version and the
+  commit it measured, as `connect-zig v0.9.2, commit 116d64b`: `tools/ci.sh` gives each chart
+  `tools/version.sh`'s version, and a chart with none exits (`tools/chart_version.py`, decision 44
+  as amended on 2026-12-04). Each chart writes its connect-zig values beside it as `<chart>.json`,
+  which the release holds too. On a tag, `tools/charts_previous.sh` takes the previous tag's, and
+  each chart marks a change of 5% or more with ▲ or ▼ (`tools/chart_change.py`). A chart whose
+  check ran the previous tag's build in the same job, as `websocket-bench` does, compares with that
+  build, and marks a change only when the rounds of the two builds do not overlap (decision 62).
+  `tools/charts_compare.py` writes the same changes into the release's notes and the run's summary.
+  A person runs the benchmarks without a tag with the workflow's `benchmarks` input.

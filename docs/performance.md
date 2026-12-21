@@ -31,6 +31,12 @@ paid for.
   1/64 of it (decision 44 as amended). It fails only when a server
   answered an export wrongly or did not take every span. On each tag, CI's `fullstack` job runs it
   on x86-64 and on arm64, and adds its tables to each job's summary.
+- **Connect over WebSocket is timed in turns.** `tools/websocket_bench_check.sh` loads the
+  streaming example's server at HEAD and at the previous tag, in turns on one runner, with
+  `tools/websocket_bench/load`. It reports each build's messages a second in a closed loop, and
+  the p50 and the p99 of an open loop at 5% of the lower peak. A mark needs a move of 5% or more
+  and rounds that do not overlap, so the runner's spread marks nothing (decision 62). CI's
+  `websocket-bench` job runs it on each tag, on x86-64 and on arm64.
 - **Each tag draws the charts.** CI runs the benchmarks on a tag alone. Their jobs draw the charts
   from their own output, and CI keeps them with the run as `charts-<check>-<arch>`. Once every
   benchmark of the tag passed, the job `charts` attaches each chart to the tag's GitHub release
@@ -95,6 +101,14 @@ six messages of `bench/validate/cases`: "validate <case>" validates a message de
 "decode and validate <case>" decodes its octets with `.storage`, as `connect_colibri`'s route
 does, and validates what it gives. With `--instructions` it reads no file: it holds each case's
 JSON and encodes it itself, so the judge needs no buf.
+
+A fourth program, `bench-websocket` (`bench/websocket_main.zig`), counts one echo on an open
+bidirectional call of Connect over WebSocket: the streaming example's Chat, through
+`connect_colibri`'s WebSocket route on colibri's `server.Router`. It echoes a message of 64 octets
+of text and one of 1 KiB, each with permessage-deflate off and on. The program writes the client's
+frames once, before the runs. So a count holds the router, the route, the protocol, the codec, and
+colibri's server end of WebSocket: the unmask, the deflate, and the server's frames. It holds no
+handshake, h11, TLS, or socket. `tools/websocket_bench_check.sh` times the same call on a socket.
 
 bench/go and bench/rust make the same calls in memory: connect-go's handler through `ServeHTTP`,
 and connect-rust's `ConnectRpcService`, which encodes with Buffa, as a tower service. Each
@@ -324,6 +338,7 @@ zig build costs                  # time the costs table on this machine
 tools/bench_check.sh             # time connect-zig beside Go's and Rust's runtimes, compare octets
 tools/fullstack_check.sh         # load the OTLP sink and the Collector over TLS and h2, on Linux
 tools/fullstack_check.sh production  # the production model alone
+tools/websocket_bench_check.sh   # time Connect over WebSocket against the previous tag, on Linux
 zig build bench-validate -- --counters <dir>   # cycles and branch misses of each validation, on Linux
 tools/compile_time_check.sh      # what a schema's CEL rules cost the compiler, against its baseline
 tools/compile_time_check.sh --write   # record a new ratio, in the commit that pays for it
