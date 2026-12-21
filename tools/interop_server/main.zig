@@ -16,6 +16,12 @@ const constants = @import("constants.zig");
 const service = @import("interop.zig");
 const App = @import("app.zig").App;
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
+}
+
 /// The types an Any in a JSON message may name: the coverage cases' (decision 21), which the
 /// interop service echoes.
 pub const protobuf_any_types: []const type = &.{ coverage.Everything, coverage.Nested, coverage.Scalars };

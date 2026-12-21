@@ -23,6 +23,9 @@ pub fn build(b: *std.Build) void {
     // Each project asks connect-zig with these options, so the build holds one connect-zig.
     const connect_zig = b.dependency("connect_zig", .{ .target = target, .release = release, .rotor = true });
     const harness = b.dependency("harness", .{ .target = target, .release = release });
+    // stdx with the options connect-zig asks for, so Zig gives both requests one stdx (connect-zig
+    // decision 34). Each program exports its vector `memset` (stdx's decision 41 as amended).
+    const stdx = b.dependency("stdx", .{ .target = target, .release = release, .crypto = true });
     const module = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     module.addImport("connect_zig", connect_zig.module("connect_zig"));
     module.addImport("harness", harness.module("harness"));
@@ -31,6 +34,7 @@ pub fn build(b: *std.Build) void {
         for (service.modules) |name| module.addImport(name, project.module(name));
     }
     const exe = b.addExecutable(.{ .name = "eliza-server", .root_module = module });
+    exe.root_module.addImport("stdx", stdx.module("stdx"));
     b.installArtifact(exe);
     const serve = b.addRunArtifact(exe);
     if (b.args) |args| serve.addArgs(args);

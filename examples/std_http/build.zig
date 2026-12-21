@@ -18,6 +18,9 @@ pub fn build(b: *std.Build) void {
     // The eliza project asks for connect-zig with these options, so Zig gives both requests one
     // package (decision 41).
     const connect_zig = b.dependency("connect_zig", .{ .target = target, .release = release, .rotor = true, .colibri = false });
+    // stdx with the options connect-zig asks for, so Zig gives both requests one stdx (connect-zig
+    // decision 34). Each program exports its vector `memset` (stdx's decision 41 as amended).
+    const stdx = b.dependency("stdx", .{ .target = target, .release = release, .crypto = false });
     const eliza = b.dependency("eliza", .{ .target = target, .release = release, .colibri = false });
     const exe = b.addExecutable(.{ .name = "std_http", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -28,6 +31,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "eliza", .module = eliza.module("eliza") },
         },
     }) });
+    exe.root_module.addImport("stdx", stdx.module("stdx"));
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     b.step("run", "Serve ELIZA on std.http and call it with std.http.Client").dependOn(&run.step);

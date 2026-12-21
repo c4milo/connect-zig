@@ -28,6 +28,9 @@ pub fn build(b: *std.Build) void {
     const release = optimize == .ReleaseSafe;
     const connect_zig = b.dependency("connect_zig", .{ .target = target, .release = release, .rotor = true });
     const harness = b.dependency("harness", .{ .target = target, .release = release });
+    // stdx with the options connect-zig asks for, so Zig gives both requests one stdx (connect-zig
+    // decision 34). Each program exports its vector `memset` (stdx's decision 41 as amended).
+    const stdx = b.dependency("stdx", .{ .target = target, .release = release, .crypto = true });
     const plugin = b.addInstallArtifact(connect_zig.artifact("protoc-gen-connect-zig"), .{});
     b.step("plugin", "Install connect-zig's protoc plugin to zig-out/bin").dependOn(&plugin.step);
 
@@ -47,22 +50,23 @@ pub fn build(b: *std.Build) void {
             .{ .name = "otlpstore", .module = b.modules.get("otlpstore").? },
         },
     });
-    const check = program(b, connect_zig, harness, service, "otlp", "src/main.zig", target, optimize);
+    const check = program(b, connect_zig, harness, stdx, service, "otlp", "src/main.zig", target, optimize);
     const run = b.addRunArtifact(check);
     b.step("run", "Export a trace and read it back, in memory").dependOn(&run.step);
     b.step("test", "Run the example, which fails on a wrong answer").dependOn(&run.step);
-    const server = program(b, connect_zig, harness, service, "otlp-server", "src/serve.zig", target, optimize);
+    const server = program(b, connect_zig, harness, stdx, service, "otlp-server", "src/serve.zig", target, optimize);
     const serve = b.addRunArtifact(server);
     if (b.args) |args| serve.addArgs(args);
     b.step("serve", "Serve the receiver on a socket: zig build serve -- [port]").dependOn(&serve.step);
 }
 
-fn program(b: *std.Build, connect_zig: *std.Build.Dependency, harness: *std.Build.Dependency, service: *std.Build.Module, name: []const u8, path: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+fn program(b: *std.Build, connect_zig: *std.Build.Dependency, harness: *std.Build.Dependency, stdx: *std.Build.Dependency, service: *std.Build.Module, name: []const u8, path: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
     const module = b.createModule(.{ .root_source_file = b.path(path), .target = target, .optimize = optimize });
     module.addImport("connect_zig", connect_zig.module("connect_zig"));
     for ([_][]const u8{ "otlp", "otlp_trace", "otlp_common", "otlpstore" }) |import| module.addImport(import, b.modules.get(import).?);
     module.addImport("otlp_service", service);
     module.addImport("harness", harness.module("harness"));
+    module.addImport("stdx", stdx.module("stdx"));
     const exe = b.addExecutable(.{ .name = name, .root_module = module });
     b.installArtifact(exe);
     return exe;

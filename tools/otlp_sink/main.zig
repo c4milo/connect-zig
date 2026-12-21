@@ -15,6 +15,12 @@ const identity = @import("test_identity");
 const sink_options = @import("sink_options");
 const constants = @import("constants.zig");
 const sink = @import("sink.zig");
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 const App = sink.App;
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

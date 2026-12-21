@@ -19,6 +19,13 @@ const edition2023 = @import("test_messages_edition2023");
 const proto3_editions = @import("test_messages_proto3_editions");
 const proto2_editions = @import("test_messages_proto2_editions");
 const constants = @import("constants.zig");
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 
 /// The test messages a request can name, up to edition 2023.
 const messages = [_]type{

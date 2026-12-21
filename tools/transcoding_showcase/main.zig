@@ -15,6 +15,12 @@ const constants = @import("constants.zig");
 const service = @import("compliance.zig");
 const App = @import("app.zig").App;
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
+}
+
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {
     response.status = .internal_server_error;
 }

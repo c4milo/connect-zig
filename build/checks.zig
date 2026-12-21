@@ -61,6 +61,8 @@ fn add_coverage(b: *std.Build, graph: Graph, schemas: Schemas) void {
             .{ .name = "legacy", .module = schemas.legacy },
         },
     }) });
+    // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+    coverage.root_module.addImport("stdx", graph.stdx);
     b.installArtifact(coverage);
 }
 
@@ -232,6 +234,8 @@ fn add_interop_client(b: *std.Build, graph: Graph, schemas: Schemas) *std.Build.
             .{ .name = "interop", .module = schemas.interop },
         },
     }) });
+    // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+    exe.root_module.addImport("stdx", graph.stdx);
     const install = b.addInstallArtifact(exe, .{});
     b.getInstallStep().dependOn(&install.step);
     b.step("interop-client", "Build the client of tools/interop_servers_check.sh into zig-out/bin").dependOn(&install.step);

@@ -24,6 +24,13 @@ const constants = @import("constants.zig");
 const duplex = @import("duplex.zig");
 const websocket = @import("websocket.zig");
 const app_file = @import("app.zig");
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 const App = app_file.App;
 const Router = app_file.Router;
 const StreamingService = streaming.StreamingService;

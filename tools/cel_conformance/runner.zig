@@ -13,6 +13,12 @@ const cel = @import("cel_expression");
 const platform = @import("stdx").platform;
 const cases = @import("cases");
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+
 /// The suite's expressions read no names.
 const scope: cel.Scope = .{ .names = &.{}, .types = &.{} };
 /// The build target's CPU features, which `matches` searches with. The answers are the same

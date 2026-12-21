@@ -18,6 +18,12 @@ const harness = @import("harness");
 const cases = @import("cases");
 const constants = @import("constants.zig");
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+
 /// All the program holds, which `main` allocates once before the first case (decision 42).
 const State = struct {
     request_bytes: [constants.executor_request_bytes_max]u8,

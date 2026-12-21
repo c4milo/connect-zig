@@ -220,6 +220,25 @@ pub const state_fill = @import("state_fill.zig").Rule(.{
     .exclude_paths = &.{"tools/lint/state_fill.zig"},
 });
 
+/// Decision 52 as amended on 2026-12-21: each program whose build links stdx exports stdx's vector
+/// `memset`. The excluded programs link no stdx: the costs table, and the tools on pepegrillo or
+/// on the CEL reader alone.
+pub const memset_export = @import("memset_export.zig").Rule(.{
+    .extensions = &.{lint.paths.zig_extension},
+    .include_directories = &.{ "src", "examples", "tools", "bench", "conformance" },
+    .exclude_directories = &.{"zig-pkg"},
+    .exclude_paths = &.{
+        "bench/costs.zig",
+        "tools/lint/main.zig",
+        "tools/commit_lint.zig",
+        "tools/cognitive_complexity.zig",
+        "tools/lean.zig",
+        "tools/line_coverage/main.zig",
+        "tools/cel_vectors/replay.zig",
+        "tools/cel_grammar/runner.zig",
+    },
+});
+
 /// Decision 54 as amended: each entry of a fuzz property's corpus is written with `fuzz_input`, so
 /// the property runs it as written.
 pub const fuzz_seeds = rules.fuzz_seeds.Rule(.{
@@ -231,7 +250,7 @@ const Linter = lint.Linter(.{
     heap,            io,              determinism,             unbounded_loop, file_length,  markdown,
     layering,        relative_import, relative_import_outside, magic_numbers,  global_state, static_alignment,
     defer_order,     undefined_fill,  unreleased_acquire,      denied_words,   state_fill,   file_length_scripts,
-    target_features, fuzz_seeds,
+    target_features, fuzz_seeds,      memset_export,
 });
 
 pub fn main(init: std.process.Init) !void {
@@ -244,6 +263,7 @@ const harness = lint.harness;
 test {
     _ = @import("state_fill.zig");
     _ = @import("target_features.zig");
+    _ = @import("memset_export.zig");
 }
 
 test "fuzz-seeds reads the library's and the generated code's properties, and cites decision 54" {

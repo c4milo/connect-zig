@@ -16,6 +16,10 @@ change the public API, and the entry marks each change that does.
   `Context.sent()` return a `u64`, not a `u32`. Widen the field or the buffer that holds one: a
   `u64` has up to 20 digits, as [examples/streaming](examples/streaming/src/service/constants.zig)
   shows.
+- **Linux programs: export stdx's `memset`.** Zig 0.16's `memset` stores one octet at a time on
+  Linux. Add stdx beside connect-zig, and export its vector `memset` from your root file, as
+  [the guide](docs/guide.md#1-add-the-package) shows. Each example now does. In the WebSocket
+  benchmark on arm64 Linux, a 1 KiB echo with permessage-deflate fell from 12.0 µs to 7.0 µs.
 
 ### Fixed
 

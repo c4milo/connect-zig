@@ -25,6 +25,13 @@ const DeflateDecoders = colibri.websocket.deflate.Pool(.{ .count = constants.req
 
 /// The types an Any in a JSON message may name (decision 21).
 pub const protobuf_any_types = @import("any_types.zig").types;
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 
 /// TCP connections alone: config.yaml declares no TLS, so the server serves no h3.
 const Server = colibri.Server(.{ .tcp_connections = constants.sockets_max, .quic_connections = 0 }, .private);

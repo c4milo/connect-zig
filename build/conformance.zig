@@ -31,6 +31,8 @@ fn add_protobuf_testee(b: *std.Build, graph: Graph) *std.Build.Step {
         .optimize = graph.optimize,
     });
     root.addImport("protobuf", graph.protobuf);
+    // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+    root.addImport("stdx", graph.stdx);
     for (protobuf_suite) |file| {
         const module = b.createModule(.{ .root_source_file = b.path(file.path), .target = graph.target, .optimize = graph.optimize });
         module.addImport("connect_zig", graph.connect_zig_core);

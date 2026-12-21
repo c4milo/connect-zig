@@ -4692,8 +4692,23 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The work found that a call counted its messages in a `u32`, which a long stream could fill,
     and a ReleaseSafe server then stopped. The owner ruled on 2026-12-20 that the counts become
     `u64`. Each message takes more than 1 ns, so a count reaches 2^64 only after 584 years.
+  - A probe of the 1 KiB echo with permessage-deflate, on arm64 Linux under callgrind, found
+    Zig 0.16's `memset`, one octet at a time, in 42% of its instructions. Most of that is the
+    clear of the encoder's 32 KiB table of hash heads, which colibri starts again for each
+    message. No program of this tree exported stdx's vector
+    `memset`, as stdx's decision 41 asks. With the export, the echo fell from 147,878 to 91,260
+    instructions, and its median from 12.0 µs to 7.0 µs. The small echo and the echoes with no
+    deflate did not change. The owner ruled on 2026-12-21 that each program exports it, through
+    a stdx of its own (decision 52 as kept that day).
 
 ### Work not done yet
+- A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about
+  4,800 more instructions (5%) and 1 µs (14%) of the 1 KiB echo, measured as an upper bound
+  with a probe that kept stale heads. The design: a head at or below the stream's start names no
+  candidate, as decision 60 of stdx does for Zstandard, and a full window moves the stream's
+  octets to the front and lowers each head. It amends stdx's decision 11, which refused to skip
+  the clear, so the owner ruled on 2026-12-21 to record it and not build it. A test must show
+  that each stream's octets equal those of an encoder that `init` started.
 
 - The WebSocket charts of step 82 in the README and `docs/benchmarks.md`. The first tag after
   step 82 draws them on the branch `charts`.

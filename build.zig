@@ -58,6 +58,8 @@ pub fn build(b: *std.Build) void {
                 // The types of protovalidate's options, which the plugin reads (decision 47).
                 .{ .name = "buf_validate_validate", .module = graph.protovalidate.import_table.get("buf_validate_validate").? },
                 .{ .name = "public_names", .module = graph.public_names },
+                // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+                .{ .name = "stdx", .module = graph.stdx },
             },
         }),
     });

@@ -18,6 +18,12 @@ const protovalidate = @import("protovalidate");
 const platform = @import("stdx").platform;
 const rules = @import("schema");
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+
 /// The most rules one schema of the check holds.
 const types_max = 4096;
 /// The octets of the file of messages, at most.

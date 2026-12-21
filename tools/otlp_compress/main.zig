@@ -12,6 +12,13 @@
 //! it wrote of it.
 const std = @import("std");
 const connect = @import("connect");
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 
 /// The octets of the largest message the program reads, 4 MiB: the production model's export of
 /// 512 spans holds under 300 KiB.

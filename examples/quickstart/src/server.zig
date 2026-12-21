@@ -18,6 +18,13 @@ const colibri = connect_zig.colibri;
 const oidc = connect_zig.oidc;
 const greet_v1 = @import("greet_v1");
 const constants = @import("constants.zig");
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 const Service = greet_v1.GreetService;
 
 pub const Error = error{ArgumentMissing};

@@ -40,6 +40,12 @@ const measure = @import("measure.zig");
 const constants = @import("constants.zig");
 const counters = @import("counters.zig");
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+
 const full: measure.Settings = .{ .runs = constants.full_runs, .batch_ns = constants.full_batch_ns };
 const quick: measure.Settings = .{ .runs = constants.quick_runs, .batch_ns = constants.quick_batch_ns };
 

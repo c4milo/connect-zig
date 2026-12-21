@@ -36,6 +36,8 @@ pub fn add(b: *std.Build, graph: Graph) void {
         .optimize = graph.optimize,
         .imports = &.{.{ .name = "connect", .module = graph.connect }},
     }) });
+    // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+    compress.root_module.addImport("stdx", graph.stdx);
     b.step("otlp-compress", "Install the program that compresses the full-stack check's exports to zig-out/bin").dependOn(&b.addInstallArtifact(compress, .{}).step);
     const gen = "tools/fullstack/validate/gen/opentelemetry/proto/";
     const common = generated(b, graph.connect_zig_core, gen ++ "common/v1/common.pb.zig", &.{});

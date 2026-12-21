@@ -27,7 +27,9 @@ pub fn build(b: *std.Build) void {
     greet.addImport("connect_zig", connect_zig.module("connect_zig"));
     const server = program(b, connect_zig, greet, "greet-server", "src/server.zig", target, optimize);
     const client = program(b, connect_zig, greet, "greet-client", "src/client.zig", target, optimize);
-    // The client makes the program's `stdx.crypto` context, which its TLS value holds.
+    // Each program exports stdx's vector `memset` (stdx's decision 41 as amended), and the client
+    // makes the program's `stdx.crypto` context, which its TLS value holds.
+    server.root_module.addImport("stdx", stdx.module("stdx"));
     client.root_module.addImport("stdx", stdx.module("stdx"));
     const check = b.addSystemCommand(&.{"sh"});
     check.addFileArg(b.path("check.sh"));

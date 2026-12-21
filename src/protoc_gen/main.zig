@@ -11,6 +11,13 @@ const index_file = @import("index.zig");
 const generate = @import("generate.zig");
 
 const constants = @import("constants.zig");
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
 const request_len_max = constants.request_len_max;
 const io_buffer_len = constants.io_buffer_len;
 

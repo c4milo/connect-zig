@@ -17,6 +17,9 @@ pub fn build(b: *std.Build) void {
     // The program codes messages alone, so it asks for connect-zig without colibri, and links no
     // TLS library (decision 52).
     const connect_zig = b.dependency("connect_zig", .{ .target = target, .release = optimize == .ReleaseSafe, .colibri = false });
+    // stdx with the options connect-zig asks for, so Zig gives both requests one stdx (connect-zig
+    // decision 34). Each program exports its vector `memset` (stdx's decision 41 as amended).
+    const stdx = b.dependency("stdx", .{ .target = target, .release = optimize == .ReleaseSafe, .crypto = false });
     const plugin = b.addInstallArtifact(connect_zig.artifact("protoc-gen-connect-zig"), .{});
     b.step("plugin", "Install connect-zig's protoc plugin to zig-out/bin").dependOn(&plugin.step);
 
@@ -56,6 +59,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "kitchen", .module = kitchen },
         },
     }) });
+    exe.root_module.addImport("stdx", stdx.module("stdx"));
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     b.step("run", "Encode and decode generated messages in binary and JSON").dependOn(&run.step);

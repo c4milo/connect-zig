@@ -49,6 +49,8 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
             .imports = &.{
                 .{ .name = "protobuf", .module = plain.protobuf },
                 .{ .name = "bench_v1", .module = plain.messages },
+                // stdx's vector `memset`, which the program exports (stdx's decision 41 as amended).
+                .{ .name = "stdx", .module = plain.stdx },
             },
         }),
     });

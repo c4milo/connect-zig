@@ -107,6 +107,14 @@ first. Cite an entry by number in code and commits ("decision 6").
       `connect_zig`, which each program imports. The `layering` rule now leaves out that one
       file. Before: `src/connect_zig/connect_zig.zig`, a folder of its own as each library
       module has.
+    - Kept by the owner on 2026-12-21: `connect_zig` names no `memset`. Zig 0.16's `memset`
+      stores one octet at a time on Linux, and stdx gives a vector one, which each program
+      exports from its root file (stdx's decision 41 as amended). A library that exports it
+      collides with its program's, so a program adds stdx itself, at connect-zig's pin and with
+      its options (decision 34). Each program of this tree whose build links stdx exports it,
+      the examples among them, and the `memset-export` lint rule checks each root. Beaten:
+      `connect_zig` names `memset` and `memset_applies`; and a function of connect-zig's own
+      that exports it.
 
 41. **Each example is a Zig project of its own.** Ruled by the owner on 2026-11-14.
     - `examples/<name>/` holds `build.zig`, `build.zig.zon`, `buf.gen.yaml`, `proto/`, `gen/`, and

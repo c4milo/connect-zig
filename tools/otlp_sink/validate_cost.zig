@@ -19,6 +19,12 @@ const protovalidate = @import("protovalidate");
 const otlp = @import("otlp");
 const platform = @import("stdx").platform;
 
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+
 /// The sizes of storage the program times, in octets: the route's default for the sink, 256 KiB,
 /// then 512 KiB, 768 KiB, the sink's 1 MiB, and 4 MiB.
 const storage_default = 262_144;

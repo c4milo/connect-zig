@@ -28,6 +28,9 @@ pub fn build(b: *std.Build) void {
     else
         b.dependency("connect_zig", .{ .target = target, .release = release, .rotor = rotor, .colibri = false });
     const harness = b.dependency("harness", .{ .target = target, .release = release, .rotor = rotor });
+    // stdx with the options connect-zig asks for, so Zig gives both requests one stdx (connect-zig
+    // decision 34). Each program exports its vector `memset` (stdx's decision 41 as amended).
+    const stdx = b.dependency("stdx", .{ .target = target, .release = release, .crypto = with_colibri });
     const plugin = b.addInstallArtifact(connect_zig.artifact("protoc-gen-connect-zig"), .{});
     b.step("plugin", "Install connect-zig's protoc plugin to zig-out/bin").dependOn(&plugin.step);
 
@@ -59,6 +62,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "eliza_service", .module = service },
         },
     }) });
+    exe.root_module.addImport("stdx", stdx.module("stdx"));
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     b.step("run", "Run the client against the ELIZA service").dependOn(&run.step);
@@ -76,6 +80,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "eliza_service", .module = service },
         },
     }) });
+    server.root_module.addImport("stdx", stdx.module("stdx"));
     b.installArtifact(server);
     const serve = b.addRunArtifact(server);
     if (b.args) |args| serve.addArgs(args);

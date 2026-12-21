@@ -62,6 +62,36 @@ file: [*:0]const u8, line: c_int) noreturn` in its root file, and chapulin calls
 that names stdx beside connect-zig asks it for `.target`, `.release` and `.crypto = true`, as
 connect-zig and colibri do, so the program builds one stdx ([decision 34](decisions.md)).
 
+On Linux, Zig 0.16's `memset` stores one octet at a time, and it serves every `memset` of your
+program, such as each clear of a buffer whose length is known only at run time. stdx gives a
+vector `memset`, which your program exports from its root file. connect-zig cannot export it for
+you: a library that exports `memset` collides with its program's
+([decision 52](decisions.md)). Add stdx at the commit and hash connect-zig's `build.zig.zon`
+pins, and ask it for connect-zig's options: `.crypto = true`, or `.crypto = false` with
+`.colibri = false`. [examples/streaming](../examples/streaming) does so:
+
+```zig
+const stdx = b.dependency("stdx", .{ .target = target, .release = release, .crypto = true });
+```
+
+```zig
+exe.root_module.addImport("stdx", stdx.module("stdx"));
+```
+
+```zig
+const platform = @import("stdx").platform;
+
+comptime {
+    // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
+    // vector memset in its place (stdx's decision 41 as amended).
+    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+}
+```
+
+`memset_applies` holds on Linux under Zig 0.16 alone, so the export does nothing on macOS. In
+connect-zig's WebSocket benchmark on arm64 Linux, it cut a 1 KiB echo with permessage-deflate
+from 12.0 µs to 7.0 µs.
+
 ## 2. Generate code
 
 Install the plugin from your `build.zig` in a step of its own, since your program imports the
