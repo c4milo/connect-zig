@@ -6,8 +6,8 @@
     .dependencies = .{
         // The HTTP transport of `connect_colibri`, which takes chapulin through stdx.crypto.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#b68a30bc87af2d254cbd522735f9ef39551ce10a",
-            .hash = "colibri-0.29.1-Wo-Avv4T2wS2kpeMTtWs0BJXNGySiTEpq1hahQqcXbdt",
+            .url = "git+https://github.com/c4milo/colibri#2b7a9ec8486f8fd450ef68920578789acd1dd41e",
+            .hash = "colibri-0.30.0-Wo-Avo9f2wR3wVxiLBjsfrd4Fo5n3rP2Xx-cSy8VQPqt",
         },
         // JSON for proto3 JSON and the Connect error bodies, the compression codecs, the
         // regular expressions of `protovalidate`'s `pattern` and CEL's `matches`, the type of CPU
