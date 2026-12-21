@@ -8,17 +8,26 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.13.0 (2026-12-20)
 
-connect-zig moves to [colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0).
-It adds the WebSocket upgrade over HTTP/1.1 for a server and for a client, the `websocket`
-module, and one timer for each request. It bounds a compressed WebSocket message's payload by
-the message limit and zlib's margin for bytes that do not compress, and it bounds the bytes
-after decompression by the limit. colibri v0.29.0 pins stdx at commit `7afb4cd0`, which numbers
-stdx 0.12.0, and through it
+connect-zig v0.13.0 serves a browser's client-streaming and bidirectional calls over WebSocket,
+calls such streams over WebSocket as a client, and moves to colibri v0.29.0. A program that
+drives colibri's engine itself names one more event, `.timer`. Each other program builds with
+no change to its code.
+
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.13.0
+```
+
+colibri v0.29.0 adds the WebSocket upgrade over HTTP/1.1 for a server and for a client, the
+`websocket` module, and one timer for each request. It bounds a compressed WebSocket message's
+payload by the message limit and zlib's margin for bytes that do not compress, and it bounds the
+bytes after decompression by the limit. colibri v0.29.0 pins stdx at commit `7afb4cd0`, which
+numbers stdx 0.12.0, and through it
 [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links
-one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin colibri at
-`v0.29.0` and stdx at `7afb4cd0e6554fe61a5882c7056d222935b922b8`.
+one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin
+[colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0) and stdx at
+`7afb4cd0e6554fe61a5882c7056d222935b922b8`, the versions connect-zig pins.
 
 ### Added
 
@@ -138,9 +147,9 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
 - **CI runs connectrpc's conformance suite v1.0.8**, where it ran v1.0.7. Its new suites hold
   the WebSocket cases. The server passes its 3989 cases, and the client its 11329, with the 132
   WebSocket cases among them.
-- **colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server` sees no
-  change. A program that drives colibri's engine itself, and switches over each event that the
-  router did not take, names `.timer` beside `.writable`. The router takes each timer event.
+- **Breaking: colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server`
+  sees no change. A program that drives colibri's engine itself, and switches over each event that
+  the router did not take, names `.timer` beside `.writable`. The router takes each timer event.
   [examples/std_io](examples/std_io) shows the switch.
 - **A server refuses a server name longer than 253 bytes.** chapulin v0.14.0 ends such a handshake
   with an `unrecognized_name` alert. A DNS host name is at most 253 bytes long.
