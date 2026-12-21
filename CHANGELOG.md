@@ -10,178 +10,86 @@ change the public API, and the entry marks each change that does.
 
 ## v0.13.0 (2026-12-20)
 
-connect-zig v0.13.0 serves a browser's client-streaming and bidirectional calls over WebSocket,
-calls such streams over WebSocket as a client, and moves to colibri v0.29.0. A program that
-drives colibri's engine itself names one more event, `.timer`. Each other program builds with
-no change to its code.
+connect-zig v0.13.0 adds Connect over WebSocket: a server answers a browser's client-streaming and
+bidirectional calls, and a client makes the same calls. It moves to colibri v0.29.0.
 
 ```bash
 zig fetch --save git+https://github.com/c4milo/connect-zig#v0.13.0
 ```
 
-colibri v0.29.0 adds the WebSocket upgrade over HTTP/1.1 for a server and for a client, the
-`websocket` module, and one timer for each request. It bounds a compressed WebSocket message's
-payload by the message limit and zlib's margin for bytes that do not compress, and it bounds the
-bytes after decompression by the limit. colibri v0.29.0 pins stdx at commit `7afb4cd0`, which
-numbers stdx 0.12.0, and through it
-[chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0). A program links
-one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx, pin
-[colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0) and stdx at
-`7afb4cd0e6554fe61a5882c7056d222935b922b8`, the versions connect-zig pins.
+### Upgrade
+
+- **Breaking, only for a program that drives colibri's engine itself.** colibri's `server.Event`
+  has a new member, `timer`. Name `.timer` beside `.writable` in your switch, as
+  [examples/std_io](examples/std_io) shows. A program on `colibri.Server` builds with no change.
+- **Pins.** A program links one colibri and one stdx. If your `build.zig.zon` names either, pin
+  [colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0) and stdx at
+  `7afb4cd0e6554fe61a5882c7056d222935b922b8` (stdx 0.12.0, with
+  [chapulin v0.15.0](https://github.com/c4milo/chapulin/releases/tag/v0.15.0)).
 
 ### Added
 
-- **The rules of Connect over WebSocket, as `connect.websocket`.** Connect carries a
-  client-streaming or a bidirectional call from a browser over one WebSocket connection
-  ([the protocol's "WebSocket Streaming RPCs"](https://connectrpc.com/docs/protocol/)). The
-  namespace holds the handshake's subprotocol, Origin check and deadline, the marker and the
-  order of each message, the metadata of an `M` message with a server's allow list, and the
-  close codes. It reads whole WebSocket messages and names no HTTP library.
-- **A server answers a browser's client-streaming and bidirectional calls, over WebSocket.**
-  `connect_colibri.websocket(App, method, handler, options)` is a route on the GET of a method's
-  path, with the handler of the method's POST route. Add it to your route table for each
-  method a browser streams to. A type handler takes each message as it arrives, and a function
-  handler takes its whole request, whose storage is the new `RouteOptions.request_bytes`.
-  [docs/guide.md](docs/guide.md#from-a-browser-over-websocket) shows a table.
-  - The new `connect_colibri.WebSocket`, a field `websocket` of your `App`, holds the origins
-    that may call, the headers a call may send, the storage of permessage-deflate, and four
-    times: the longest a call runs, one hour by default; the interval of Ping frames, 30
-    seconds; the wait for a client's Close frame, 5 seconds; and the idle timeout, 90 seconds.
-    A client that sends nothing for the idle timeout gets a Close frame with 1011, and no `S`.
-  - Your interceptors' `on_finish` runs for a call that ends with no `S`: with `unavailable`
-    at the idle timeout, with `canceled` when the connection drops or the client closes first,
-    and with the code `S` would carry when the client breaks a rule of RFC 6455 or RFC 7692.
-  - A connection opens over h11 and carries one call. The router's response memory holds the
-    header lines of the 101 and 4,096 bytes at least.
-  - Each generated service's `Routes` also holds `websocket_routes`: the route of each method
-    whose path serves no GET, with one set of options. Join it to `routes` with `++` to serve
-    a service's streams to a browser.
-  - Not yet: a handler with `next` over WebSocket.
-  - [examples/streaming](examples/streaming) serves Chat and Sum that way.
-- **A client calls a client stream or a bidirectional stream over WebSocket.**
-  `connect_colibri.ClientWebSocketCall(method, options)` is the call, on a pool whose protocols
-  are h11 alone. So a program whose network carries HTTP/1.1 alone gets a full-duplex stream.
-  You drive it as a streamed `ClientCall`: pass colibri's `headers`, `body` and `body_taken`
-  events on, write each message with its `Sender` from the `headers` event on, read each answer
-  with `reader.next`, and call `on_read` once you read.
-  [docs/guide.md](docs/guide.md#calling-over-websocket) shows a call.
-  - `init` takes a `connect_colibri.ClientWebSocketRandom`, your cryptographically secure
-    random source, for the handshake's nonce and each frame's masking key. It takes the call's
-    memory as a `connect_colibri.ClientWebSocketBuffers`, and the options of its tunnel as a
-    `connect_colibri.ClientWebSocketOptions`.
-  - `ClientWebSocketOptions` names a Ping interval and an idle timeout, 30 and 90 seconds by
-    default, as a route's.
-    The call reads no clock: arm a timer with the span that `timer_ns` names, and call
-    `on_timer` when it fires. A server that sends nothing for the idle timeout fails the call
-    with `unavailable`, at most a quarter of the timeout late.
-  - `cancel` ends a call that runs, with the error you name: `canceled`, or `deadline_exceeded`
-    for a deadline that your own timer keeps, since the call reads no clock.
-  - `connect.client.Response` has a new field, `end_failure`: what a body that ends with no end
-    of its stream fails with. A transport that knows why the body ended sets it.
-  - An answer that the response buffer has no room for waits: the call holds colibri's piece,
-    so colibri reads no more of the connection, until you read and call `on_read`, which takes
-    it and returns true. An answer longer than the whole buffer fails the call with
-    `resource_exhausted`.
-  - `ClientWebSocketOptions.deflate` gives the call the storage of permessage-deflate, of the
-    type of a route's `deflate`. The call then offers it with no context takeover either way,
-    inflates each compressed answer, and compresses each message of 1,024 bytes or more while
-    its encoder is free. A server that accepts the offer without both parameters fails the call
-    with `internal`. Its client in connectrpc's conformance suite offers it.
-  - `init` asserts that the request buffer holds 90 bytes, the call's longest Close frame.
-  - [examples/streaming](examples/streaming) calls Chat that way.
-- **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
-  example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,
-  against the example's server on one thread. Five closed loops raise the calls, the messages in
-  flight, and the length of a message. Four open loops then send 25%, 50%, 75%, and 90% of the
-  peak rate, each message at its due time. The page times each echo from its due time, and the
-  end gives the median of five runs, with the least and the most.
+- **Connect over WebSocket on the server.** `connect_colibri.websocket(App, method, handler,
+  options)` serves a method's client-streaming or bidirectional calls on the GET of its path, with
+  the handler of its POST route. Each generated service's `websocket_routes` holds these routes:
+  join it to `routes` with `++`. See [docs/guide.md](docs/guide.md#from-a-browser-over-websocket)
+  and [examples/streaming](examples/streaming).
+  - Your `App` gets a field `websocket`, a `connect_colibri.WebSocket`. It holds the permitted
+    origins, the allowed metadata keys, the storage of permessage-deflate, and the time limits.
+  - By default a call runs one hour at most, the server sends a Ping each 30 s, and an idle client
+    gets a Close frame with 1011 after 90 s.
+  - Each connection carries one call over HTTP/1.1. The router's response memory holds the 101's
+    header lines and 4,096 bytes at least. A handler with `next` does not run over WebSocket yet.
+- **Connect over WebSocket on the client.** `connect_colibri.ClientWebSocketCall(method, options)`
+  calls a client stream or a bidirectional stream on a pool of HTTP/1.1 alone. Drive it as a
+  streamed `ClientCall`, with its memory in a `ClientWebSocketBuffers`. It reads no clock, so you
+  arm its timer. See [docs/guide.md](docs/guide.md#calling-over-websocket).
+- **`connect.websocket`** holds the protocol's rules and names no HTTP library: the handshake, the
+  markers and the order of messages, the metadata, and the close codes.
+- **`Context.end_after`** lets an interceptor's `on_call` cap the time that a stream runs, and name
+  the error that ends it.
+- **New fields:** `RouteOptions.request_bytes`, the storage of a function handler's whole request
+  over WebSocket, and `connect.client.Response.end_failure`, the error of a body that ends with no
+  end of its stream.
+- **A recording of Chrome's bidirectional calls to the streaming example, under load.** Chrome's
+  network process set its peak rates, not connect-zig. [tools/browser_demo](tools/browser_demo)
+  gives each number and its limits.
 
-  [browser.mp4](examples/streaming/browser.mp4) holds the recording, 41.5 s long.
-
-  - 8 calls of 64-byte messages moved 59,000 messages a second each way, 55,000 to 65,000 over
-    the five runs. 8 calls of 4,000-byte messages moved 98 MiB a second each way. No call
-    failed.
-  - With 1 message in flight on 1 call, an echo took 0.15 ms at the p50 and 0.23 ms at the p99.
-    With 16 in flight on 1 call, the p99 was 0.51 ms at 59,000 messages a second.
-  - The open loops' p99 was 5.5 to 7.2 ms from 25% to 90% of the peak. A capture of the
-    loopback device timed connect-zig's part at 15,000 messages a second: 26 µs at the p50 and
-    1.7 ms at the p99. Each worker's garbage collector and the virtual machine give the rest.
-    The machine wakes a thread that sleeps up to 4 ms late (design §8 step 81).
-  - The server's one thread ran at 62% of a core at most. Chrome's network process ran at 88% to
-    99% of one at the highest rates. So the browser's side sets these rates, and the run gives
-    no limit of connect-zig.
-  - It ran on 2026-12-20, at commit `463fd32`, with Chrome 156 and `@connectrpc/connect-web`
-    2.4.1, in a Linux virtual machine of 10 cores on an Apple M1 Pro. The browser and the
-    server shared those cores.
-  - `python3 tools/browser_demo/demo.py` records and renders it again, and its `serve` runs the
-    page for your own browser. [tools/browser_demo](tools/browser_demo) says what each number
-    counts.
-- **An interceptor caps the time that a stream runs, with `Context.end_after`.** Its `on_call`
-  passes a span in nanoseconds and an error, and the route ends the call there with that error:
-  in Connect's end-of-stream message, in gRPC's trailers, or in the `S` message over WebSocket.
-  The span counts from the event that `on_call` runs in, so your interceptor computes it from
-  your clock. Of two caps the shorter stands.
+  https://github.com/user-attachments/assets/30037166-8b0e-48a0-aa2e-4f538fa6e057
 
 ### Changed
 
-- **A stream behind `oidc.Interceptor` ends when its token expires.** A POST stream or a
-  WebSocket call that a token let in ends at the token's "exp", with the verifier's leeway, with
-  `unauthenticated` and "token expired during the call". It verifies nothing again. A call on
-  an excluded path has no such end.
-- **Over WebSocket, your interceptors' `on_call` runs at the call's first message, for a function
-  handler too.** It ran with a function handler's whole request, at the client's end of the
-  stream, before. A refusal now ends the stream at once with its `S` message, and a call that
-  closes before its end runs `on_finish` with `canceled`.
-- **Your interceptors' `on_finish` runs for a POST stream whose request ends first.** A call of
-  a type handler runs across callbacks, so its client can go away, or reset its stream, before
-  the route ends the call. A timeout of colibri can end the request too, and colibri's error
-  handler can answer an error of the route. `on_finish` now runs once then, when `on_call` ran:
-  with `canceled` when the client left, `deadline_exceeded` for a timeout of colibri, and
-  `internal` when the error handler answered. Nothing goes to the client, so the outcome it
-  returns and the trailers it adds are dropped.
-- **A `connect-timeout-ms` of 0 fails the call with `deadline_exceeded`.** The server ran such
-  a call with no deadline before. connectrpc's conformance suite v1.0.8 checks it.
-- **A Connect request in JSON whose charset is not UTF-8 gets 415.** A `content-type` such as
-  `application/json; charset=iso-8859-1` passed before. A client fails such a response with
-  `internal`, where it read the message before. The suite checks both.
-- **CI runs connectrpc's conformance suite v1.0.8**, where it ran v1.0.7. Its new suites hold
-  the WebSocket cases. The server passes its 3989 cases, and the client its 11329, with the 132
-  WebSocket cases among them.
-- **Breaking: colibri's `server.Event` has a new member, `timer`.** A program on `colibri.Server`
-  sees no change. A program that drives colibri's engine itself, and switches over each event that
-  the router did not take, names `.timer` beside `.writable`. The router takes each timer event.
-  [examples/std_io](examples/std_io) shows the switch.
-- **A server refuses a server name longer than 253 bytes.** chapulin v0.14.0 ends such a handshake
-  with an `unrecognized_name` alert. A DNS host name is at most 253 bytes long.
-- **A client with trust anchors offers no raw public key.** So it no longer connects to a server
-  that presents a raw public key alone.
-- **Each TLS session takes more memory.** chapulin v0.14.0 holds the state of a client's
-  certificate, so a TLS client over TCP grows by 9,120 bytes. colibri's `docs/performance.md` gives
-  the size of each object.
-- **On x86-64, a TLS session runs chapulin's AVX-512, IFMA, and ADX kernels.** chapulin v0.15.0
-  runs each one where the program's `CpuFeatures` hold its feature. A program that does not want
-  a kernel clears the feature in the value it passes to `stdx.crypto.init`.
-- **A server that opens a bidirectional stream to an h3 client reads STREAM_LIMIT_ERROR, 0x04.**
-  The client advertises no bidirectional stream, and colibri v0.28.3 admits none under a count of
-  zero. Before it, such a server read H3_STREAM_CREATION_ERROR, 0x0103.
+What a peer can see:
+
+- A `connect-timeout-ms` of 0 fails the call with `deadline_exceeded`. Before, the call ran with no
+  deadline.
+- A Connect request in JSON whose charset is not UTF-8 gets 415. The client fails such a response
+  with `internal`.
+- Over WebSocket, your interceptors' `on_call` runs at the call's first message, for each kind of
+  handler. A refusal ends the stream at once with its `S` message.
+- A server refuses a TLS server name longer than 253 bytes, with an `unrecognized_name` alert.
+- A client with trust anchors offers no raw public key. So it no longer connects to a server that
+  presents a raw public key alone.
+- A server that opens a bidirectional stream to an h3 client reads STREAM_LIMIT_ERROR, 0x04, not
+  H3_STREAM_CREATION_ERROR, 0x0103.
+
+What your program can see:
+
+- A stream behind `oidc.Interceptor` ends with `unauthenticated` when its token expires.
+- Your interceptors' `on_finish` runs once for a POST stream whose request ends first: with
+  `canceled` when the client left, `deadline_exceeded` at a timeout of colibri, and `internal`
+  when colibri's error handler answered.
+- A TLS client over TCP takes 9,120 more bytes. On x86-64, TLS runs chapulin's AVX-512, IFMA, and
+  ADX kernels where your `CpuFeatures` hold their features.
+- CI runs connectrpc's conformance suite v1.0.8. The server passes its 3,989 cases, and the client
+  its 11,329, with 132 WebSocket cases.
 
 ### Fixed
 
-- **A peer no longer halts a server or a client of connect-zig through colibri.** colibri v0.27.0
-  ends eight halts that a peer's bytes reached in its h2, h3, QUIC, server and client modules,
-  and the halts that an order of calls reached. Assertions stay on in production, so each one
-  stopped the process. colibri's release notes list each fix.
-- **A QUIC client no longer halts an h3 server through a long header's Length field.** colibri
-  v0.28.2 sizes the field from the largest packet of its room. Before it, the lengths of a
-  client's datagrams set a room in which the server halted at an assertion. A program that serves
-  h3 should take this change.
-
-### Charts
-
-- The full-stack charts draw latency as distributions. The row beside each server's bar counts
-  its calls by their time at the highest rate that every server held, with a line at its p50 and
-  at its p99. Before, the right panel drew a line of p99 as the rate climbed
-  ([decision 44](docs/decisions.md) as amended on 2026-12-20).
+- **A peer can no longer halt a server or a client through colibri.** colibri v0.27.0 ends eight
+  assertions that a peer reached in its h2, h3, QUIC, server, and client modules. colibri v0.28.2
+  ends one that a QUIC client reached through a long header's Length field. Assertions stay on in
+  production, so each one stopped the process. Upgrade a server that faces untrusted peers.
 
 ## v0.12.0 (2026-12-08)
 
