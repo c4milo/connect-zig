@@ -1,13 +1,13 @@
 # Instructions of one run of each benchmark operation, x86-64-v3, from tools/perf_check.sh.
-decode and validate medium invalid|6273
+decode and validate medium invalid|6274
 decode and validate medium valid|6607
 decode and validate rules invalid|2173
 decode and validate rules valid|2332
-decode and validate small invalid|797
+decode and validate small invalid|799
 decode and validate small valid|708
 deep JSON decode+walk|61992
 deep JSON decode|48513
-deep JSON encode|23876
+deep JSON encode|23877
 deep binary decode+walk|17497
 deep binary decode|15219
 deep binary encode|10593
@@ -17,35 +17,39 @@ large JSON encode|3171391
 large binary decode+walk|1127805
 large binary decode|799826
 large binary encode|706570
-library transcoded create|9017
-library transcoded get|4599
-library transcoded list|6389
-medium Connect unary call|28047
-medium JSON decode+walk|51437
-medium JSON decode|48102
+library transcoded create|9054
+library transcoded get|4640
+library transcoded list|6420
+medium Connect WebSocket echo, deflate|99914
+medium Connect WebSocket echo|3377
+medium Connect unary call|28154
+medium JSON decode+walk|51432
+medium JSON decode|48097
 medium JSON encode|34230
-medium binary decode+walk|15416
-medium binary decode|16999
+medium binary decode+walk|15411
+medium binary decode|16994
 medium binary encode|9194
-medium gRPC unary call|28491
+medium gRPC unary call|28594
 packed JSON decode+walk|69388
 packed JSON decode|68244
-packed JSON encode|57598
+packed JSON encode|57605
 packed binary decode+walk|7988
 packed binary decode|6819
 packed binary encode|8186
-small Connect unary call, 16 routes|4158
-small Connect unary call, 256 routes|4252
-small Connect unary call|4016
+small Connect WebSocket echo, deflate|15527
+small Connect WebSocket echo|2452
+small Connect unary call, 16 routes|4203
+small Connect unary call, 256 routes|4306
+small Connect unary call|4065
 small JSON decode+walk|2676
 small JSON decode|2685
 small JSON encode|1320
 small binary decode+walk|538
 small binary decode|533
 small binary encode|218
-small gRPC unary call, 16 routes|4632
-small gRPC unary call, 256 routes|4724
-small gRPC unary call|4490
+small gRPC unary call, 16 routes|4673
+small gRPC unary call, 256 routes|4774
+small gRPC unary call|4535
 strings JSON decode+walk|5817
 strings JSON decode|5848
 strings JSON encode|3432
@@ -58,8 +62,8 @@ tree JSON encode|47880
 tree binary decode+walk|75825
 tree binary decode|41575
 tree binary encode|43336
-validate medium invalid|3507
-validate medium valid|3152
+validate medium invalid|3513
+validate medium valid|3154
 validate rules invalid|691
 validate rules valid|557
 validate small invalid|546
