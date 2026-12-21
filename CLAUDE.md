@@ -81,6 +81,18 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Every Markdown file renders on GitHub as written: real list markers, fenced code blocks with a
   language, pipes in a table cell escaped as `\|`.
 
+### The changelog
+
+- An item speaks to a user's program. It starts with what the program writes or sees, as an
+  example or `docs/guide.md` shows it, not with the function that a commit added. A name that
+  only generated code calls stays out.
+- A commit that changes what a program writes rewrites each Unreleased item that it makes stale,
+  the item's first sentence included. A new sub-item under a stale item is not enough.
+- An item claims only what the code, a decision, or the guide states. A field that a program may
+  hold is optional, and the item says so. Shorter text keeps each condition of the longer text.
+- Before a release, read each item of Added and Changed against `examples/` and `docs/guide.md`.
+  Each instruction of an item matches the code that a program writes there.
+
 ### Commits
 
 - A Conventional Commit: `type(scope)!: description`. Types: `feat`, `fix`, `docs`, `test`,
