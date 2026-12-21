@@ -82,22 +82,25 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   - [examples/streaming](examples/streaming) calls Chat that way.
 - **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
   example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,
-  against the example's server on one thread. The recording replays what that run measured, in
-  five stages that raise the calls, the messages in flight, and the length of a message. The
-  page times each echo, and shows its p50 and its p99.
+  against the example's server on one thread. Five closed loops raise the calls, the messages in
+  flight, and the length of a message. Four open loops then send 25%, 50%, 75%, and 90% of the
+  peak rate, each message at its due time. The page times each echo from its due time, and the
+  end gives the median of five runs, with the least and the most.
 
-  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way, the p50 and the p99 of an echo's time, and each process's share of a core](examples/streaming/browser.gif)
+  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five closed loops and four paced stages, and the page shows the messages a second each way, the p50 and the p99 of an echo's time on a log axis, each process's share of a core, and at the end the median of five runs with their range](examples/streaming/browser.gif)
 
-  - 8 calls of 64-byte messages moved 58,925 messages a second each way. 8 calls of 4,000-byte
-    messages moved 89.5 MiB a second each way. The page read 768,847 echoes, and no call
+  - 8 calls of 64-byte messages moved 59,000 messages a second each way, 55,000 to 65,000 over
+    the five runs. 8 calls of 4,000-byte messages moved 98 MiB a second each way. No call
     failed.
-  - With 1 message in flight, an echo took 0.15 ms at the p50 and 0.23 ms at the p99. With 16
-    in flight on each of 8 calls, a message waits behind the others: the p50 was 1.9 ms, and
-    the p99 5.3 ms.
-  - The server's one thread ran at 60% of a core at most. Chrome's network process ran at 75%
-    to 95% of one with more than one message in flight. So the browser's side sets these rates,
-    and the run gives no limit of connect-zig.
-  - It ran on 2026-12-20, at commit `c6e737b`, with Chrome 156 and `@connectrpc/connect-web`
+  - With 1 message in flight on 1 call, an echo took 0.15 ms at the p50 and 0.23 ms at the p99.
+    With 16 in flight on 1 call, the p99 was 0.51 ms at 59,000 messages a second.
+  - The open loops' p99 was 5.5 to 7.2 ms from 25% to 90% of the peak, and the p99 of the
+    pacer's lag alone was 2.5 to 2.8 ms. So these times show the browser's work on 8 calls, not
+    a queue at the server.
+  - The server's one thread ran at 62% of a core at most. Chrome's network process ran at 88% to
+    99% of one at the highest rates. So the browser's side sets these rates, and the run gives
+    no limit of connect-zig.
+  - It ran on 2026-12-20, at commit `463fd32`, with Chrome 156 and `@connectrpc/connect-web`
     2.4.1, in a Linux virtual machine of 10 cores on an Apple M1 Pro. The browser and the
     server shared those cores. [browser.mp4](examples/streaming/browser.mp4) holds the
     recording as a video.

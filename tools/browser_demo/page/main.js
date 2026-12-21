@@ -1,10 +1,10 @@
 // The page (tools/browser_demo/README.md): it runs each stage of stages.js against the
-// streaming example's server, from Web Workers, and draws the echoes it counts. Open it as
-// index.html?base=<the server's origin>. With `record` in its query, it also posts each sample
-// to the program that serves it, tools/browser_demo/demo.py, which records the run.
-import { add, empty } from "./latency.js";
+// streaming example's server, from Web Workers, and draws the echoes it counts and their times.
+// Open it as index.html?base=<the server's origin>. With `record` in its query, it also posts
+// each sample to the program that serves it, tools/browser_demo/demo.py, which records the run.
+import { add, empty, pack } from "./latency.js";
 import { SAMPLE_MS, STAGES } from "./stages.js";
-import { frame, points } from "./timeline.js";
+import { frame, points, stageRate, windows } from "./timeline.js";
 import { create } from "./view.js";
 
 // Milliseconds between two stages, in which the server ends the calls of the stage before.
@@ -42,12 +42,18 @@ function redraw(done) {
   draw(frame(session, all, all.length, done), all);
 }
 
+// The sum of one histogram of each worker's report, packed.
+function summed(reports, key) {
+  return pack(reports.reduce((sum, report) => add(sum, report[key] ?? empty()), empty()));
+}
+
 // Keeps what each worker of a stage reported after `ms` milliseconds: the echoes of each call,
-// and the sum of the histograms of their times.
-async function sample(stage, ms, reports) {
+// the sum of the histograms of their times, and in an open loop the messages a second offered
+// and the sum of the histograms of their lag.
+async function sample(stage, ms, reports, offered) {
   const received = reports.flatMap((report) => report.received);
-  const latency = reports.reduce((sum, report) => add(sum, report.latency), empty());
-  const taken = { stage, ms, received, latency };
+  const paced = offered === null ? {} : { offered, lag: summed(reports, "lag") };
+  const taken = { stage, ms, received, latency: summed(reports, "latency"), ...paced };
   session.samples.push(taken);
   await report("/sample", taken);
   redraw(false);
@@ -56,7 +62,7 @@ async function sample(stage, ms, reports) {
 // Starts one worker of a stage. Its reports go to `reports[slot]`, and `ended` runs once each
 // of its calls ended. The session's meta says whether each worker's clock had cross-origin
 // isolation.
-function startWorker(stage, reports, slot, ended) {
+function startWorker(load, reports, slot, ended) {
   const worker = new Worker("worker.js", { type: "module" });
   worker.onmessage = (event) => {
     if (event.data.done) {
@@ -68,7 +74,7 @@ function startWorker(stage, reports, slot, ended) {
     reports[slot] = event.data;
     session.meta.isolated = (session.meta.isolated ?? true) && event.data.isolated;
   };
-  worker.postMessage({ base, streams: stage.streams, inFlight: stage.inFlight, bytes: stage.bytes });
+  worker.postMessage(load);
   return worker;
 }
 
@@ -77,7 +83,17 @@ function nothing(stage) {
   return { received: new Array(stage.streams).fill(0), latency: empty() };
 }
 
+// What each worker of a stage runs: a closed loop, or its share of the open loop's rate, which
+// is `pace` times the rate that stage `of` held in this run.
+function loadOf(stage) {
+  const load = { base, streams: stage.streams, bytes: stage.bytes };
+  if (stage.pace === undefined) return { load: { ...load, inFlight: stage.inFlight }, offered: null };
+  const offered = stage.pace * stageRate(session, stage.of);
+  return { load: { ...load, rate: offered / stage.workers }, offered };
+}
+
 async function runStage(stage, index) {
+  const { load, offered } = loadOf(stage);
   const reports = Array.from({ length: stage.workers }, () => nothing(stage));
   let left = stage.workers;
   let finish = null;
@@ -85,18 +101,25 @@ async function runStage(stage, index) {
     finish = resolve;
   });
   const workers = reports.map((_, slot) =>
-    startWorker(stage, reports, slot, () => {
+    startWorker(load, reports, slot, () => {
       left -= 1;
       if (left === 0) finish();
     }),
   );
   const started = performance.now();
-  await sample(index, 0, reports);
-  const timer = setInterval(() => sample(index, performance.now() - started, reports), SAMPLE_MS);
+  await sample(index, 0, reports, offered);
+  const timer = setInterval(() => sample(index, performance.now() - started, reports, offered), SAMPLE_MS);
   await sleep(stage.seconds * MS_PER_S);
   clearInterval(timer);
   for (const worker of workers) worker.postMessage("stop");
   await finished;
+}
+
+// A sample as the run's windows name it, by its stage and its time, since the recorder may get two
+// samples in another order than the page took them.
+function end(index) {
+  const sample = session.samples[index];
+  return { stage: sample.stage, ms: sample.ms };
 }
 
 async function run() {
@@ -106,7 +129,9 @@ async function run() {
     await sleep(PAUSE_MS);
   }
   redraw(true);
-  await report("/done", { meta: session.meta, stages: STAGES, sample_ms: SAMPLE_MS, failures });
+  const named = windows(session).map((window) => window && { from: end(window.from), to: end(window.to) });
+  const done = { meta: session.meta, stages: STAGES, sample_ms: SAMPLE_MS, windows: named };
+  await report("/done", { ...done, failures });
 }
 
 run();

@@ -152,14 +152,17 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   walkthrough.gif`, which the README embeds. It needs Node 22 or later, FFmpeg, and Chrome.
 - Browser demo: `python3 tools/browser_demo/demo.py [record | render | serve]` records a browser
   that calls the streaming example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`,
-  under a load that grows in stages, and times each echo. It renders the run with HyperFrames
-  into `examples/streaming/browser.gif`, which the example's README and the changelog show, and
-  `examples/streaming/browser.mp4`. `record` runs Chrome with no window against the example's
-  `zig build serve`, whose second word permits the page's origin, and serves the page with
-  cross-origin isolation, so Chrome's clock reads in steps of 5 µs. It keeps each sample, with the
-  histogram of the echoes' times and the CPU seconds of the server and of Chrome's network
-  process, in `tools/browser_demo/session.json`, and refuses a tree whose server files hold a
-  change that no commit holds. `serve` runs the page for a person's browser. `record` runs on
+  in five closed loops and four open loops at a share of the peak, and times each echo from its
+  due time. It renders the run with HyperFrames into `examples/streaming/browser.gif`, which the
+  example's README and the changelog show, and `examples/streaming/browser.mp4`. `record` runs
+  the page five times, each with a new server and a new Chrome with no window, against the
+  example's `zig build serve`, whose second word permits the page's origin. It serves the page
+  with cross-origin isolation, so Chrome's clock reads in steps of 5 µs. It keeps each run's
+  window of each stage, which leaves out its first 2 s, and each sample of the run with the
+  median peak, in `tools/browser_demo/session.json`. A sample holds the histograms of the
+  echoes' times and of the pacer's lag, and the CPU seconds of the server and of Chrome's
+  network process. `record` refuses a tree whose server files hold a change that no commit
+  holds. `serve` runs the page for a person's browser. `record` runs on
   Linux and needs zig, buf, npm, and Chrome, or `CHROME` naming it; `MACHINE` names a CPU that
   `/proc/cpuinfo` does not name. `render` needs Node 22 or later and FFmpeg.
   `tools/browser_demo/demo_test.py` holds the numbers of `page/timeline.js` and

@@ -4496,8 +4496,116 @@ ran on Linux x86-64 with Zig 0.16.0.
   - Not run: `tools/ci.sh` and `zig build test`. No file of the build, of `src/`, or of an
     example's code changed.
 
+- **Step 80, five runs, open loops, and the tail in the browser's recording** (step 79). It ran
+  on Linux arm64 with Zig 0.16.0, on 2026-12-20, at commit `463fd32`, in OrbStack's virtual
+  machine of 10 cores on an Apple M1 Pro. The Mac's load average was 2.6 before the runs and 4.7
+  after them. A Chrome renderer outside the runs held one of the Mac's cores. The browser and
+  the server shared the machine's cores.
+  - A review of step 79's recording found six faults. Its end set the best rate and the best
+    times of different stages side by side. It showed one run to 3 or 4 figures. Each closed
+    loop's time was close to the messages in flight over the rate, so it told little more than
+    the rate. The tail stopped at the p99, each stage held its warm-up, and the chart of times
+    had a linear axis with no ticks.
+  - Step 79's recording was the second of two runs at that commit. The first, 7 minutes before,
+    gave 5,646, 42,304, 48,419, 40,312, and 20,834 messages a second in the five stages. The
+    second was 13% to 32% above it, so one run does not give a rate to 3 figures.
+  - `record` now runs the page five times, each with a new server and a new Chrome. The session
+    holds each run's window of each stage, and the samples of the run whose peak is the median.
+    The summary gives the median of each number, with the least and the most, to 2 significant
+    figures.
+  - Each stage runs for 10 s, and its window leaves out the first 2 s. A smoke run with a cut at
+    1 s still held a slow patch at 1.0 to 1.25 s in each open loop: the p99 of the 1 s windows
+    over it was 13 to 20 ms, and mostly 5 to 7 ms after it. The cause was not measured. Each
+    stage starts new workers, so the warm-up of their code is a probable cause.
+  - Four open loops follow the five closed loops. Their workers send 25%, 50%, 75%, and 90% of
+    the rate that the third stage held in the same run, on 8 calls from 2 workers. A message's
+    time counts from its due time, so a slow echo does not hide the messages behind it.
+  - Each call of an open loop starts its schedule at its first echo. In the first smoke run the
+    schedule started with the call, and the p99 of the first second's points was 58 to 110 ms:
+    the handshakes of TLS and WebSocket. With the start at the first echo it was 2.3 to 5.6 ms.
+  - A tick of a `MessageChannel`, with no pause, sends each message that is due. A diagnostic
+    run measured its lag, from the due time to the moment the call gives the message to Buf's
+    client: 13 to 19 µs at the p50, and 2.5 to 3.2 ms at the p99. A 1 ms `setInterval` with a
+    tick at each echo, in its place, had a lag of 0.05 to 0.94 ms at the p50 and 2.2 to 5.5 ms
+    at the p99. So the page keeps the tick, which takes one core for each worker of an open
+    loop. Each sample of an open loop holds the histogram of the lag, and the table gives its
+    p99.
+  - The same diagnostic split each paced time at the send. The round trip after the send was
+    0.22 to 0.76 ms at the p50 with the tick, and 0.35 to 1.5 ms with the timer. One message in
+    flight on one call takes 0.15 ms. So the longer round trip is not the tick. colibri sets
+    `TCP_NODELAY` on each accepted socket, and Chrome on its own, so it is not Nagle's algorithm.
+  - `page/latency.js` has 16 buckets for each doubling, 289 in all, so a percentile is at most
+    4.4% above the time. A session holds each histogram from its first bucket with a time to its
+    last, which cut a smoke run's `session.json` from 509 KB to 224 KB. The summary adds the
+    p99.9 and the longest echo.
+  - The chart of times has a log axis from 0.05 ms, with a tick at each power of ten. The rate
+    chart has a tick at its middle. The end gives three large numbers, each with its stage: the
+    median peak with its range, the p50 and the p99 of one message in flight, and those of the
+    open loop at 90% of the peak. The recording replays the run at three times its speed.
+  - `python3 tools/browser_demo/demo.py record` printed "recorded 5 runs of 9 stages", each run
+    369 samples, in 8 minutes. No call failed. The peaks of the five runs were 55,430, 56,434,
+    59,449, 64,757, and 65,170 messages a second, and the recording replays the third. Its page
+    read 3,391,316 echoes. Each window was 8.0 s long, and each open loop read what it offered,
+    to 0.1% in each run.
+  - The rates and the shares of a core, the median of the five runs with the least and the most:
+
+    | Stage | Messages a second | MiB a second | Server | Network process |
+    | --- | --- | --- | --- | --- |
+    | 1 call, 1 message in flight, 64 bytes | 6,500 (5,700–6,800) | 0.40 (0.35–0.42) | 11% (11%–12%) | 37% (37%–38%) |
+    | 1 call, 16 in flight, 64 bytes | 59,000 (59,000–61,000) | 3.6 (3.6–3.7) | 33% (33%–34%) | 94% (93%–95%) |
+    | 8 calls, 16 in flight on each, 64 bytes | 59,000 (55,000–65,000) | 3.6 (3.4–4.0) | 35% (35%–37%) | 88% (83%–91%) |
+    | 8 calls, 12 in flight on each, 1,000 bytes | 49,000 (47,000–52,000) | 47 (45–50) | 48% (48%–50%) | 90% (86%–90%) |
+    | 8 calls, 3 in flight on each, 4,000 bytes | 26,000 (25,000–26,000) | 98 (96–99) | 61% (61%–62%) | 76% (75%–76%) |
+
+  - The time of an echo in milliseconds, in the same form. Each open loop runs 8 calls of
+    64-byte messages from 2 workers.
+
+    | Stage | Offered a second | p50 | p99 | p99.9 | Longest | Pacer's lag, p99 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1 call, 1 in flight | – | 0.15 (0.15–0.17) | 0.23 (0.21–0.28) | 0.94 (0.69–1.2) | 3.4 (2.8–5.5) | – |
+    | 1 call, 16 in flight | – | 0.25 (0.25–0.26) | 0.51 (0.49–0.54) | 3.8 (3.6–4.3) | 6.9 (6.3–8.2) | – |
+    | 8 calls, 16 in flight on each | – | 2.0 (1.9–2.3) | 4.7 (4.5–4.7) | 7.5 (7.2–7.8) | 14 (12–14) | – |
+    | Paced at 25% of the peak | 15,000 (14,000–16,000) | 0.98 (0.86–1.1) | 5.5 (5.3–5.8) | 8.2 (7.8–8.6) | 12 (9.7–13) | 2.8 (2.7–2.8) |
+    | Paced at 50% | 30,000 (28,000–33,000) | 0.43 (0.16–1.1) | 5.8 (4.5–6.6) | 11 (7.2–19) | 14 (12–21) | 2.8 (2.4–2.9) |
+    | Paced at 75% | 45,000 (42,000–49,000) | 0.25 (0.21–0.26) | 5.5 (5.1–6.3) | 9.3 (8.2–10) | 13 (13–15) | 2.5 (2.3–2.7) |
+    | Paced at 90% | 54,000 (50,000–59,000) | 0.51 (0.29–1.0) | 7.2 (6.0–10) | 12 (9.3–13) | 15 (14–18) | 2.7 (2.5–3.2) |
+
+  - One call with 16 messages in flight held 59,000 to 61,000 messages a second. The third
+    stage's 8 calls held the same median, with a wider range: 55,000 to 65,000. Chrome's network
+    process ran at 83% to 95% of a core in both, and connect-zig's thread at 33% to 37%. As in
+    step 79, the browser's side sets these rates.
+  - The closed loops' times still follow Little's law. For the third stage, 128 messages over
+    59,449 a second give 2.2 ms, and the p50 was 2.0 ms.
+  - The open loops' p99 was 5.5 to 7.2 ms from 25% to 90% of the peak, and the p99 of the
+    pacer's lag alone was 2.5 to 2.8 ms. One call with 16 in flight had a p99 of 0.51 ms at a
+    higher rate. So the open loops show the browser's work on 8 calls in 2 workers, and no knee
+    of connect-zig below 90% of the peak.
+  - The open loops' p50 has two levels. It was 0.86 to 1.1 ms at 25% in each run, and 0.21 to
+    0.26 ms at 75% in each run. At 50% and at 90% it was at either level: 0.16 to 1.1 ms, and
+    0.29 to 1.0 ms. The cause was not measured.
+  - `demo.py render` wrote `examples/streaming/browser.gif`, 1,677 KiB, and
+    `examples/streaming/browser.mp4`, 1,949 KiB at 30 frames a second, both 41.5 s long. A GIF
+    at 8 frames a second was 1,649 KiB, so the GIF keeps 12. `session.json` is 417 KB, and
+    150 KB with `gzip -9`, where step 79's was 42 KB: the lag's histograms are 118 KB of it.
+  - `python3 -m unittest tools/browser_demo/demo_test.py` passed its 22 tests in the virtual
+    machine, and 19 on the Mac, where 3 need `/proc`. Mutations, 26, each compiled first and
+    each `CAUGHT`: 8 of `page/latency.js`, 12 of `page/timeline.js`, and 6 of `demo.py`. A
+    review of the first form of the test data found two mutations that it did not catch: a
+    p99.9 that takes the p99, and a peak that takes the first stage. The data now holds slower
+    echoes past the p99, and its open loops follow a stage after the first, as the page's do.
+  - `tools/complexity_check.sh` and `python3 tools/doc_snippets.py` passed. In the virtual
+    machine, `tools/scripts_check.sh` passed ruff 0.17.6's lint and format check, shellcheck,
+    and 363 of its 364 tests. The other, a test of `tools.ci_test.DrawChartsTest`, fails there
+    at commit `463fd32` too, and CI's `scripts` job passed on that commit.
+  - Not run: `tools/ci.sh` and `zig build test`. No file of the build, of `src/`, or of an
+    example's code changed.
+
 ### Work not done yet
 
+- Why the open loops of the browser's recording took 5.5 to 7.2 ms at the p99 from 25% to 90%
+  of the peak, where one call with 16 messages in flight took 0.51 ms at a higher rate (step 80).
+  The p99 of the pacer's lag was 2.5 to 2.8 ms. Why their p50 was 0.86 to 1.1 ms at 25% and
+  0.21 to 0.26 ms at 75%. colibri and Chrome both set `TCP_NODELAY`.
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a

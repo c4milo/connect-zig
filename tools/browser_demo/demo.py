@@ -3,14 +3,16 @@
 
     python3 tools/browser_demo/demo.py [record | render | serve]
 
-`record` builds the streaming example's server and the page of tools/browser_demo/page, starts
-both, and starts Chrome on the page. The page runs each stage of page/stages.js for real, from
-Web Workers, with Buf's client for the browser, and posts each sample of the echoes it counted,
-with the histogram of their times. The script serves the page with cross-origin isolation, so
-the page's clock reads in steps of 5 microseconds. It keeps each sample with its own clock, the
-CPU seconds of the server and the CPU seconds of Chrome's network process, and writes the run to
-tools/browser_demo/session.json. It reads /proc, so it records on Linux. Where /proc/cpuinfo
-names no CPU model, as in a virtual machine, `MACHINE` names it.
+`record` builds the streaming example's server and the page of tools/browser_demo/page. It runs
+the page RUNS times, each time with a new server and a new Chrome. The page runs each stage of
+page/stages.js for real, from Web Workers, with Buf's client for the browser, and posts each
+sample of the echoes it counted, with the histogram of their times. The script serves the page
+with cross-origin isolation, so the page's clock reads in steps of 5 microseconds. It keeps each
+sample with its own clock, the CPU seconds of the server and the CPU seconds of Chrome's network
+process. It writes tools/browser_demo/session.json: each run's window of each stage, and each
+sample of the run whose peak is the median, which the recording replays. It reads /proc, so it
+records on Linux. Where /proc/cpuinfo names no CPU model, as in a virtual machine, `MACHINE`
+names it.
 
 `render` renders composition.html over that session with HyperFrames into
 examples/streaming/browser.gif and examples/streaming/browser.mp4. With no word, the script
@@ -53,8 +55,12 @@ MP4_FPS = "30"
 # The headers of cross-origin isolation, which give the page and its workers a clock in steps of
 # 5 microseconds. A WebSocket connection to the server's other origin still opens under them.
 ISOLATION = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"}
-# The seconds the recording shows the page before the first sample, and the summary at the end.
-TIMING = {"lead_s": 1.5, "hold_s": 7.0}
+# The seconds the recording shows the page before the first sample, the summary at the end, and
+# how many times as fast as the run the recording replays it.
+TIMING = {"lead_s": 1.5, "hold_s": 10.0, "speed": 3}
+# The runs of one recording. The summary gives the median of each number over them, and the
+# recording replays the run whose peak is the median.
+RUNS = 5
 # The files the server is built from, whose commit a recording names: these paths, but their
 # documents and recordings.
 SERVER_PATHS = ["build.zig", "build.zig.zon", "build", "src", "examples/streaming", "examples/harness"]
@@ -255,6 +261,7 @@ def run_page(recorder, folder, profile, log):
         server.terminate()
         server.wait()
         pages.shutdown()
+        pages.server_close()
 
 
 # Prints page/stages.js's stages as JSON, for the time the page may take.
@@ -288,38 +295,81 @@ def serve():
             server.wait()
 
 
+def record_run(folder, profile):
+    """Runs the page once, with a new server and a new Chrome, and returns its recorder."""
+    with tempfile.NamedTemporaryFile("w+") as log:
+        recorder = Recorder()
+        run_page(recorder, folder, profile, log)
+    if recorder.result["failures"]:
+        raise SystemExit("a call failed:\n" + "\n".join(recorder.result["failures"]))
+    print(f"run of {len(recorder.samples)} samples", flush=True)
+    return recorder
+
+
+def windows_of(recorder):
+    """A run's window of each stage: the two samples that the page names by stage and time. The
+    recorder keeps each sample's time to 0.1 ms, so a window's times are rounded the same way."""
+    by_time = {(sample["stage"], sample["ms"]): sample for sample in recorder.samples}
+
+    def find(end):
+        return by_time[(end["stage"], round(end["ms"], 1))]
+
+    return [
+        window and {"from": find(window["from"]), "to": find(window["to"])} for window in recorder.result["windows"]
+    ]
+
+
+def peak_rate(windows, stages):
+    """The messages a second of the stage that the open loops follow, over its window."""
+    window = windows[next(stage["of"] for stage in stages if "pace" in stage)]
+    echoes = sum(window["to"]["received"]) - sum(window["from"]["received"])
+    return echoes * MS_PER_S / (window["to"]["ms"] - window["from"]["ms"])
+
+
+def median_run(runs, stages):
+    """The index of the run whose peak is the median of the runs' peaks."""
+    order = sorted(range(len(runs)), key=lambda index: peak_rate(runs[index], stages))
+    return order[len(order) // 2]
+
+
 def record():
-    """Runs the page for real, and writes the session."""
+    """Runs the page RUNS times for real, and writes the session."""
     server = server_version()
     build_server()
     # Chrome may still write its profile as it ends, so a file that stays is no error.
     scratch_folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-    with scratch_folder as scratch, tempfile.NamedTemporaryFile("w+") as log:
+    with scratch_folder as scratch:
         folder = build_page(pathlib.Path(scratch))
-        recorder = Recorder()
-        run_page(recorder, folder, pathlib.Path(scratch) / "profile", log)
-    result = recorder.result
-    if result["failures"]:
-        raise SystemExit("a call failed:\n" + "\n".join(result["failures"]))
-    meta = dict(result["meta"], server=server, machine=machine(), date=datetime.date.today().isoformat())
+        recorders = [record_run(folder, pathlib.Path(scratch) / f"profile-{number}") for number in range(RUNS)]
+    result = recorders[0].result
+    runs = [windows_of(recorder) for recorder in recorders]
+    chosen = recorders[median_run(runs, result["stages"])]
+    meta = dict(chosen.result["meta"], server=server, machine=machine(), date=datetime.date.today().isoformat())
     session = {"meta": meta, "timing": TIMING, "sample_ms": result["sample_ms"], "stages": result["stages"]}
-    session["samples"] = recorder.samples
+    session["runs"] = runs
+    session["samples"] = chosen.samples
     SESSION.write_text(session_text(session))
-    print(f"recorded {len(recorder.samples)} samples of {len(result['stages'])} stages")
+    print(f"recorded {len(runs)} runs of {len(result['stages'])} stages")
 
 
 def session_text(session):
-    """The session as JSON, with each sample on a line of its own."""
-    head = json.dumps({key: value for key, value in session.items() if key != "samples"}, indent=1)
-    samples = ",\n".join("  " + json.dumps(sample, separators=(",", ":")) for sample in session["samples"])
-    return head[:-2] + ',\n "samples": [\n' + samples + "\n ]\n}\n"
+    """The session as JSON, with each run and each sample on a line of its own."""
+    listed = [key for key in ["runs", "samples"] if key in session]
+    head = json.dumps({key: value for key, value in session.items() if key not in listed}, indent=1)
+    parts = [head[:-2]]
+    for key in listed:
+        rows = ",\n".join("  " + json.dumps(item, separators=(",", ":")) for item in session[key])
+        parts.append(f'"{key}": [\n{rows}\n ]')
+    return ",\n ".join(parts) + "\n}\n"
 
 
 def duration(session):
-    """The recording's length: the lead, one sample interval for each point, and the hold."""
+    """The recording's length: the lead, one sample interval for each point at the replay's
+    speed, and the hold."""
     points = sum(1 for sample in session["samples"] if sample["ms"] != 0)
     timing = session["timing"]
-    return round(timing["lead_s"] + points * session["sample_ms"] / MS_PER_S + timing["hold_s"], 1)
+    played = points * session["sample_ms"] / MS_PER_S / timing["speed"]
+    return round(timing["lead_s"] + played + timing["hold_s"], 1)
 
 
 def composition(session, dist):

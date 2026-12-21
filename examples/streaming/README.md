@@ -60,14 +60,15 @@ printf '\000\000\000\000\012{"from":3}' | curl --cacert ../harness/tls/ca.pem \
 
 ## From a browser
 
-![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way, the p50 and the p99 of an echo's time, and each process's share of a core](browser.gif)
+![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five closed loops and four paced stages, and the page shows the messages a second each way, the p50 and the p99 of an echo's time on a log axis, each process's share of a core, and at the end the median of five runs with their range](browser.gif)
 
 The recording replays a run of [tools/browser_demo](../../tools/browser_demo). Chrome calls `Chat`
-with Buf's `@connectrpc/connect-web`, from Web Workers, against `zig build serve`. Each call
-keeps a fixed count of messages on their way. Each stage raises the calls, that count, or the
-length of a message. The page counts the echoes it reads and times each one, and the recorder
-reads the CPU time of the server and of Chrome's network process. Each number is one that the
-run measured, on the machine that the recording's last line names.
+with Buf's `@connectrpc/connect-web`, from Web Workers, against `zig build serve`. In the first
+five stages each call keeps a fixed count of messages on their way, and each stage raises the
+calls, that count, or the length of a message. The last four send 25%, 50%, 75%, and 90% of the
+peak rate, each message at its due time. The page counts the echoes it reads and times each one,
+and the recorder reads the CPU time of the server and of Chrome's network process. The end shows
+the median of five runs, with the least and the most, on the machine that its last line names.
 [browser.mp4](browser.mp4) holds the same recording as a video.
 
 To run the page in your own browser, from the repository's root:

@@ -81,6 +81,18 @@ h1 {
   font-variant-numeric: tabular-nums;
   color: #f7a41d;
 }
+.numbers div {
+  max-width: 330px;
+}
+.done .numbers {
+  gap: 48px;
+}
+.done .numbers b {
+  font-size: 44px;
+}
+.done .numbers div {
+  max-width: 380px;
+}
 .numbers div:nth-child(2) b {
   color: #7cc4ff;
 }
@@ -102,14 +114,27 @@ h1 {
   position: relative;
   height: 110px;
   border-bottom: 1px solid #3a3c44;
-  border-top: 1px dashed #2e3036;
 }
-.peak {
+.ticks {
   position: absolute;
-  top: 2px;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.ticks span {
+  position: absolute;
+  left: 0;
   right: 0;
+  height: 0;
+  border-top: 1px dashed #2e3036;
+  text-align: right;
+}
+.ticks em {
+  padding: 0 4px;
+  background: #101114;
   color: #6f727c;
-  font-size: 12px;
+  font-size: 11px;
+  font-style: normal;
 }
 .bars {
   display: flex;
@@ -130,9 +155,8 @@ h1 {
   border-radius: 2px 2px 0 0;
 }
 .chart.times {
-  height: 72px;
-  margin-top: 8px;
-  border-top: 0;
+  height: 120px;
+  margin-top: 10px;
 }
 .times .group i {
   position: relative;
@@ -188,17 +212,22 @@ h1 {
   color: #a9abb3;
   font-weight: 500;
   text-align: left;
-  padding: 3px 12px 3px 0;
+  white-space: nowrap;
+  padding: 2px 12px 2px 0;
 }
 .summary td {
   white-space: nowrap;
-  padding: 3px 12px 3px 0;
+  padding: 1px 12px 1px 0;
   border-top: 1px solid #2e3036;
 }
-.verdict {
-  margin: 12px 0 0;
-  font-size: 17px;
-  font-weight: 600;
+.summary small {
+  color: #8a8d96;
+  font-size: 12px;
+}
+.caption {
+  margin: 10px 0 0;
+  color: #a9abb3;
+  font-size: 13px;
 }
 [hidden] {
   display: none !important;

@@ -15,9 +15,11 @@ const all = points(session);
 const draw = create(root, session);
 
 // The points the page had at time t: none through the lead, then one more each sample
-// interval, as the run took them. The summary shows once the last point did.
+// interval over the replay's speed, in the order the run took them. The summary shows once the
+// last point did.
 function render(t) {
-  const shown = Math.floor(((t - session.timing.lead_s) * MS_PER_S) / session.sample_ms);
+  const played = (t - session.timing.lead_s) * session.timing.speed;
+  const shown = Math.floor((played * MS_PER_S) / session.sample_ms);
   const count = Math.min(all.length, Math.max(0, shown));
   draw(frame(session, all, count, shown > all.length), all);
 }
