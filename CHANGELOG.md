@@ -29,13 +29,15 @@ zig fetch --save git+https://github.com/c4milo/connect-zig#v0.13.0
 
 ### Added
 
-- **Connect over WebSocket on the server.** `connect_colibri.websocket(App, method, handler,
-  options)` serves a method's client-streaming or bidirectional calls on the GET of its path, with
-  the handler of its POST route. Each generated service's `websocket_routes` holds these routes:
-  join it to `routes` with `++`. See [docs/guide.md](docs/guide.md#from-a-browser-over-websocket)
-  and [examples/streaming](examples/streaming).
-  - Your `App` gets a field `websocket`, a `connect_colibri.WebSocket`. It holds the permitted
-    origins, the allowed metadata keys, the storage of permessage-deflate, and the time limits.
+- **Connect over WebSocket on the server.** A browser can now make client-streaming and
+  bidirectional calls to the handlers you already have. Join the generated `websocket_routes` to
+  your routes: `Service(App).routes ++ Service(App).websocket_routes`. Each method then answers
+  on the GET of its path too, with the same handler. See
+  [docs/guide.md](docs/guide.md#from-a-browser-over-websocket) and
+  [examples/streaming](examples/streaming).
+  - An optional field of your `App`, `websocket: connect_colibri.WebSocket`, sets the permitted
+    origins, the allowed metadata keys, permessage-deflate, and the time limits. With no such
+    field, the server permits only its own origin, passes no metadata, and does not compress.
   - By default a call runs one hour at most, the server sends a Ping each 30 s, and an idle client
     gets a Close frame with 1011 after 90 s.
   - Each connection carries one call over HTTP/1.1. The router's response memory holds the 101's

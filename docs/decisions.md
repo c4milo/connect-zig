@@ -1429,6 +1429,15 @@ first. Cite an entry by number in code and commits ("decision 6").
       route, so one handler serves a call over HTTP and over WebSocket. A type handler takes
       each message as it arrives. A function handler takes its whole request at the client's
       `C` message, which the route keeps in `RouteOptions.request_bytes`.
+    - A program serves WebSocket by choice: it joins the service's `websocket_routes` to its
+      `routes`, and the generated `routes` hold the POST routes alone. The owner ruled on
+      2026-12-20 that this stays a choice, for two reasons.
+      - Each entry of colibri's router pool holds the largest state of the table's routes. So a
+        WebSocket route makes each entry larger, the entry of a POST call too. In
+        `examples/streaming`, with its options, the router grows by 80,896 bytes: 10,112 bytes
+        for each of its 8 entries.
+      - Each method then answers a GET, which a page of another origin can try. So the program
+        decides to open it, and the `websocket` field names the origins it permits.
     - The program's context may hold a field `websocket: connect_colibri.WebSocket`: the allow
       list of metadata keys, the origins beside the server's own, the storage of
       permessage-deflate, and the three times below. A context with no such field takes the
