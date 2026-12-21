@@ -24,9 +24,9 @@ iterations=16
 zig build install-bench -Dcpu=x86_64_v3
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
-# The codec's operations, the routed calls, then validation, each program alone (build/bench.zig
-# says why).
-for program in bench bench-call bench-validate; do
+# The codec's operations, the routed calls, validation, then the WebSocket echoes, each program
+# alone (build/bench.zig says why).
+for program in bench bench-call bench-validate bench-websocket; do
     valgrind --tool=callgrind --collect-atstart=no --callgrind-out-file="${work}/out.${program}.%p" \
         "zig-out/bin/${program}" --instructions >/dev/null 2>"${work}/valgrind.log" || {
         cat "${work}/valgrind.log" >&2

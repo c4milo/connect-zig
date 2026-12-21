@@ -1,9 +1,11 @@
 //! `zig build bench`: the protobuf runtime's benchmark in bench/, then the routed and the
-//! transcoded calls of bench/call_main.zig, each built ReleaseFast. `zig build bench-validate -- [--quick] <dir>`
+//! transcoded calls of bench/call_main.zig, then the WebSocket echoes of bench/websocket_main.zig,
+//! each built ReleaseFast. `zig build bench-validate -- [--quick] <dir>`
 //! times connect-zig's protovalidate over bench/validate, a program of its own too, which
-//! tools/validate_compare_check.sh runs beside the other implementations. Arguments after `--` reach both programs: `zig
-//! build bench -- --quick` runs them as a smoke test. The routed calls are a program of their
-//! own, so their code does not change how the compiler lays out the codec's.
+//! tools/validate_compare_check.sh runs beside the other implementations. Arguments after `--`
+//! reach the three programs: `zig build bench -- --quick` runs them as a smoke test. The routed
+//! calls and the echoes are programs of their own, so their code does not change how the
+//! compiler lays out the codec's.
 //!
 //! The library's own build offers Debug and ReleaseSafe alone. The benchmark builds its own copy
 //! of the protobuf module, and the generated code of bench/gen, in ReleaseFast. stdx's build
@@ -68,21 +70,46 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
             },
         }),
     });
+    // The WebSocket echoes of bench/websocket_main.zig, a program of its own too, over the
+    // streaming example's generated Chat.
+    const websocket_exe = b.addExecutable(.{
+        .name = "bench-websocket",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/websocket_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .valgrind = if (target.result.os.tag == .linux) true else null,
+            .imports = &.{
+                .{ .name = "protobuf", .module = protobuf },
+                .{ .name = "connect", .module = routed.connect },
+                .{ .name = "connect_colibri", .module = routed.connect_colibri },
+                .{ .name = "colibri", .module = routed.colibri },
+                .{ .name = "stdx", .module = routed.stdx },
+                .{ .name = "streaming_v1", .module = generated_module(b, "examples/streaming/gen/streaming/v1/streaming.pb.zig", connect_zig, target) },
+            },
+        }),
+    });
     const run = b.addRunArtifact(exe);
     if (b.args) |args| run.addArgs(args);
     run.has_side_effects = true;
-    // The routed calls print their rows after the codec's, so the two tables never interleave.
+    // The routed calls print their rows after the codec's, and the WebSocket echoes after the
+    // routed calls, so the tables never interleave.
     const call_run = b.addRunArtifact(call_exe);
     if (b.args) |args| call_run.addArgs(args);
     call_run.has_side_effects = true;
     call_run.step.dependOn(&run.step);
+    const websocket_run = b.addRunArtifact(websocket_exe);
+    if (b.args) |args| websocket_run.addArgs(args);
+    websocket_run.has_side_effects = true;
+    websocket_run.step.dependOn(&call_run.step);
     // tools/perf_check.sh runs the programs under valgrind, so it needs the binaries themselves.
     const install = b.step("install-bench", "Install the benchmark programs into zig-out/bin");
     install.dependOn(&b.addInstallArtifact(exe, .{}).step);
     install.dependOn(&b.addInstallArtifact(call_exe, .{}).step);
+    install.dependOn(&b.addInstallArtifact(websocket_exe, .{}).step);
     // stdx, whose `regex` runs the rules and whose `platform` holds the CPU features it takes.
     install.dependOn(add_validate(b, plain.protobuf, public_names, plain.stdx, target));
-    b.step("bench", "Benchmark the protobuf runtime, a routed call and a transcoded call, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&call_run.step);
+    b.step("bench", "Benchmark the protobuf runtime, a routed call, a transcoded call and a WebSocket echo, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&websocket_run.step);
     if (with_oidc) add_oidc(b, routed, public_names, target);
 
     // `zig build costs`: the costs table of docs/performance.md, timed on the machine that runs it.

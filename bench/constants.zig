@@ -59,6 +59,23 @@ pub const call_route_counts = [_]usize{ 1, 16, 256 };
 /// The comptime branches that the build of the largest route table takes.
 pub const call_routes_quota = 1_000_000;
 
+/// The WebSocket echoes of bench/websocket.zig. The router of each call holds that one call.
+pub const websocket_requests = 1;
+/// The router's memory for the call: the response's holds the 101's header lines and two of the
+/// route's frames of 4 KiB, and the request's holds the client's frames of one message. The
+/// example projects name the same 16 KiB.
+pub const websocket_response_bytes = 16 * 1024;
+pub const websocket_body_bytes = 16 * 1024;
+/// The decoders of compressed messages that the calls share: an echo holds one at a time.
+pub const websocket_decoders = 1;
+/// The octets of the small and of the medium chat message's text.
+pub const websocket_small_text_len = 64;
+pub const websocket_medium_text_len = 1024;
+/// Room for one message as its payload, or as its frames: twice the medium message's text holds
+/// its encoding, its marker, the frames' headers, and what deflate adds to text it does not
+/// shorten.
+pub const websocket_message_len = 2 * websocket_medium_text_len;
+
 /// The limits of the costs table, bench/costs.zig.
 pub const costs = struct {
     /// The runs of each cost; their median is the cost, as the method asks.
