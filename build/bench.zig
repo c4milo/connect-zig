@@ -109,6 +109,17 @@ pub fn add(b: *std.Build, public_names: *std.Build.Module, target: std.Build.Res
     install.dependOn(&b.addInstallArtifact(exe, .{}).step);
     install.dependOn(&b.addInstallArtifact(call_exe, .{}).step);
     install.dependOn(&b.addInstallArtifact(websocket_exe, .{}).step);
+    // The UTF-8 probe of the branch claude/u64-count-probe alone.
+    install.dependOn(&b.addInstallArtifact(b.addExecutable(.{
+        .name = "utf8-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/utf8_probe.zig"),
+            .target = target,
+            .optimize = optimize,
+            .valgrind = if (target.result.os.tag == .linux) true else null,
+            .imports = &.{.{ .name = "stdx", .module = routed.stdx }},
+        }),
+    }), .{}).step);
     // stdx, whose `regex` runs the rules and whose `platform` holds the CPU features it takes.
     install.dependOn(add_validate(b, plain.protobuf, public_names, plain.stdx, target));
     b.step("bench", "Benchmark the protobuf runtime, a routed call, a transcoded call and a WebSocket echo, ReleaseFast: zig build bench -- [--quick] [--write <dir>]").dependOn(&websocket_run.step);

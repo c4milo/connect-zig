@@ -210,7 +210,7 @@ check() {
             report_only "$1" "${full}"
             draw_charts "${full}" "$1"
             return "${full_status}" ;;
-        perf) tools/u64_probe.sh ;;
+        perf) tools/utf8_probe/utf8_probe.sh ;;
         generated) tools/generate_check.sh ;;
         interop) tools/interop_check.sh ;;
         interop-languages) tools/interop_languages_check.sh ;;
