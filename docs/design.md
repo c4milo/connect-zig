@@ -4710,8 +4710,11 @@ ran on Linux x86-64 with Zig 0.16.0.
   the clear, so the owner ruled on 2026-12-21 to record it and not build it. A test must show
   that each stream's octets equal those of an encoder that `init` started.
 
-- The WebSocket charts of step 82 in the README and `docs/benchmarks.md`. The first tag after
-  step 82 draws them on the branch `charts`.
+- The WebSocket charts of step 82 in the README and `docs/benchmarks.md`. v0.14.0 drew them on
+  the branch `charts`. In that run, the x86-64 runner's p99 lay near 40 µs or between 200 and
+  430 µs, in each build, and the second server of each round was slow. Arm64's stayed near
+  30 µs. The owner ruled on 2026-12-21 to show the charts after a fix. A probe on the branch
+  `claude/websocket-p99-probe` looks for the cause.
 - The tail of a browser's call to connect-zig on a Linux machine with no virtual machine. In
   OrbStack's virtual machine, a thread that sleeps wakes up to 3.8 ms late at the p99.9, and
   that sets the open loops' tail (step 81).

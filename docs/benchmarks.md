@@ -167,8 +167,10 @@ machines.
 
 ## Connect over WebSocket
 
-A bidirectional call, the streaming example's Chat, over WebSocket and TLS (decision 62). The
-first tag after v0.13.0 draws its two charts: the messages a second, and the p50 and the p99.
+A bidirectional call, the streaming example's Chat, over WebSocket and TLS (decision 62). Since
+v0.14.0, each tag draws two charts for each runner on the branch `charts`: the messages a second,
+and the p50 and the p99. This page does not show them yet. In v0.14.0's run, the x86-64 runner's
+p99 lay near 40 µs or between 200 and 430 µs, in each build (design.md, "Work not done yet").
 
 `tools/websocket_bench_check.sh` builds the streaming example's server at the previous tag and at
 the tag. `tools/websocket_bench/load`, a Go program of its own, loads each build on 8 calls.
