@@ -8,7 +8,20 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
-## Unreleased
+## v0.14.0 (2026-12-21)
+
+connect-zig v0.14.0 counts a call's messages in a `u64`, so a long stream no longer stops a
+server. `Context.received()` and `Context.sent()` return a `u64`, so a program that keeps one of
+these counts widens its field or its buffer. Each other program builds with no change to its
+code. On Linux, export stdx's vector `memset` from your program too: it makes the program faster.
+
+```bash
+zig fetch --save git+https://github.com/c4milo/connect-zig#v0.14.0
+```
+
+connect-zig still pins [colibri v0.29.0](https://github.com/c4milo/colibri/releases/tag/v0.29.0)
+and stdx at `7afb4cd0e6554fe61a5882c7056d222935b922b8`. A program links one colibri and one
+stdx, so pin stdx at that commit when your `build.zig.zon` names it.
 
 ### Upgrade
 
@@ -25,13 +38,14 @@ change the public API, and the entry marks each change that does.
 
 - **A long stream no longer halts a server.** A call counted its messages in a `u32`, so a call
   past 4,294,967,295 messages stopped a server built ReleaseSafe. A WebSocket call runs until its
-  deadline, one hour by default, and a stream over HTTP has a deadline only when its client sends
-  a timeout. The counts are now `u64`, which no call can fill.
+  deadline, one hour by default. A stream over HTTP has no deadline unless its client sends a
+  timeout or the program sets a time limit. The counts are now `u64`: at more than 1 ns a
+  message, a call fills one only after 584 years.
 
 ### Benchmarks
 
 - Each release times a bidirectional call over WebSocket against the previous release, in turns
-  in the same CI job: the messages a second, and the p50 and the p99 at a fixed rate, for a
+  in the same CI job: the messages a second, and the p50 and the p99 at one rate for both, for a
   message of 64 octets and one of 1 KiB. The release's notes mark a change of 5% or more whose
   rounds do not overlap. Two charts show each tag's values on x86-64 and on arm64.
 - CI counts the instructions of each echo on each push, and fails at 2% more.
