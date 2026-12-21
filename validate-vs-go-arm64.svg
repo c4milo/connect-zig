@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 674" width="840" height="674" role="img" aria-labelledby="t d">
+<title id="t">A decode and a validation of one message by five protovalidate implementations, against protovalidate-go</title>
+<desc id="d">connect-zig decodes and validates 16 to 71 times as fast as protovalidate-go, on arm64. Each bar is an implementation's speed in multiples of protovalidate-go v1.4.1's, which is protovalidate-go's time over the implementation's, on a logarithmic axis. small valid: connect-zig 19×, protovalidate-buffa 0.8.0 7.5×, prost-protovalidate 0.6.1 0.91×, protovalidate-es 1.3.0 0.63×; small invalid: connect-zig 61×, protovalidate-buffa 0.8.0 19×, prost-protovalidate 0.6.1 1.0×, protovalidate-es 1.3.0 0.62×; medium valid: connect-zig 16×, protovalidate-buffa 0.8.0 9.3×, prost-protovalidate 0.6.1 0.25×, protovalidate-es 1.3.0 0.18×; medium invalid: connect-zig 34×, protovalidate-buffa 0.8.0 13×, prost-protovalidate 0.6.1 0.38×, protovalidate-es 1.3.0 0.34×; rules valid: connect-zig 66×, protovalidate-buffa 0.8.0 38×, prost-protovalidate 0.6.1 0.49×, protovalidate-es 1.3.0 0.46×; rules invalid: connect-zig 71×, protovalidate-buffa 0.8.0 31×, prost-protovalidate 0.6.1 0.58×, protovalidate-es 1.3.0 0.49×.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --buffa:#eb6834; --prost:#e2af27; --es:#3a9b6c; --unit:#52514e; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --buffa:#d95926; --prost:#c1980e; --es:#4caf7d; --unit:#c3c2b7; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.note { font-size: 11.5px; fill: var(--ink2); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="674" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">connect-zig decodes and validates 16 to 71 times as fast as protovalidate-go, on arm64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">One decode of a request message and one validation of it against the rules of its schema, in memory.</text>
+<text class="sub" x="24" y="92">Each bar is a speed in multiples of protovalidate-go v1.4.1's: its time over the bar's time, on a logarithmic axis.</text>
+<text class="sub" x="24" y="110">connect-zig is the fastest in 6 of 6 cases. Each implementation gave each message the same verdict.</text>
+<text class="sub" x="24" y="128">One CI job ran all five: run 445, Neoverse-N2, aarch64.</text>
+<rect x="24" y="136" width="12" height="12" rx="2" fill="var(--zig)"/>
+<text class="legend" x="42" y="146">connect-zig</text>
+<rect x="139" y="136" width="12" height="12" rx="2" fill="var(--buffa)"/>
+<text class="legend" x="157" y="146">protovalidate-buffa 0.8.0</text>
+<rect x="352" y="136" width="12" height="12" rx="2" fill="var(--prost)"/>
+<text class="legend" x="370" y="146">prost-protovalidate 0.6.1</text>
+<rect x="565" y="136" width="12" height="12" rx="2" fill="var(--es)"/>
+<text class="legend" x="583" y="146">protovalidate-es 1.3.0</text>
+<line x1="24" y1="162" x2="40" y2="162" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="legend" x="46" y="166">protovalidate-go v1.4.1: the unit</text>
+<line x1="164.0" y1="200" x2="164.0" y2="602" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="164.0" y="616" text-anchor="middle">0.1×</text>
+<line x1="344.0" y1="200" x2="344.0" y2="602" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="344.0" y="616" text-anchor="middle">1×</text>
+<line x1="524.0" y1="200" x2="524.0" y2="602" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="524.0" y="616" text-anchor="middle">10×</text>
+<line x1="704.0" y1="200" x2="704.0" y2="602" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="704.0" y="616" text-anchor="middle">100×</text>
+<text class="row" x="154" y="235.0" text-anchor="end">small valid</text>
+<path d="M164.0,204 h407.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-407.9 z" fill="var(--zig)"/>
+<line class="was" x1="574.2" y1="202.0" x2="574.2" y2="218.0"/>
+<text class="val" x="581.2" y="214">19×, 42 ns</text>
+<path d="M164.0,218 h333.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-333.8 z" fill="var(--buffa)"/>
+<text class="val" x="506.8" y="228">7.5×</text>
+<path d="M164.0,232 h168.2 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-168.2 z" fill="var(--prost)"/>
+<text class="val" x="341.2" y="242">0.91×</text>
+<path d="M164.0,246 h139.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-139.9 z" fill="var(--es)"/>
+<text class="val" x="312.9" y="256">0.63×</text>
+<text class="row" x="154" y="303.0" text-anchor="end">small invalid</text>
+<path d="M164.0,272 h497.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-497.3 z" fill="var(--zig)"/>
+<line class="was" x1="661.7" y1="270.0" x2="661.7" y2="286.0"/>
+<text class="val" x="670.3" y="282">61×, 45 ns</text>
+<path d="M164.0,286 h404.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-404.9 z" fill="var(--buffa)"/>
+<text class="val" x="577.9" y="296">19×</text>
+<path d="M164.0,300 h179.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-179.3 z" fill="var(--prost)"/>
+<text class="val" x="352.3" y="310">1.0×</text>
+<path d="M164.0,314 h138.6 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-138.6 z" fill="var(--es)"/>
+<text class="val" x="311.6" y="324">0.62×</text>
+<text class="row" x="154" y="371.0" text-anchor="end">medium valid</text>
+<path d="M164.0,340 h392.0 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-392.0 z" fill="var(--zig)"/>
+<line class="was" x1="558.1" y1="338.0" x2="558.1" y2="354.0"/>
+<text class="val" x="565.1" y="350">16×, 508 ns</text>
+<path d="M164.0,354 h350.5 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-350.5 z" fill="var(--buffa)"/>
+<text class="val" x="523.5" y="364">9.3×</text>
+<path d="M164.0,368 h66.5 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-66.5 z" fill="var(--prost)"/>
+<text class="val" x="239.5" y="378">0.25×</text>
+<path d="M164.0,382 h42.3 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-42.3 z" fill="var(--es)"/>
+<text class="val" x="215.3" y="392">0.18×</text>
+<text class="row" x="154" y="439.0" text-anchor="end">medium invalid</text>
+<path d="M164.0,408 h451.2 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-451.2 z" fill="var(--zig)"/>
+<line class="was" x1="616.0" y1="406.0" x2="616.0" y2="422.0"/>
+<text class="val" x="624.2" y="418">34×, 469 ns</text>
+<path d="M164.0,422 h377.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-377.8 z" fill="var(--buffa)"/>
+<text class="val" x="550.8" y="432">13×</text>
+<path d="M164.0,436 h100.1 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-100.1 z" fill="var(--prost)"/>
+<text class="val" x="273.1" y="446">0.38×</text>
+<path d="M164.0,450 h91.0 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-91.0 z" fill="var(--es)"/>
+<text class="val" x="264.0" y="460">0.34×</text>
+<text class="row" x="154" y="507.0" text-anchor="end">rules valid</text>
+<path d="M164.0,476 h503.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-503.8 z" fill="var(--zig)"/>
+<line class="was" x1="668.7" y1="474.0" x2="668.7" y2="490.0"/>
+<text class="val" x="676.8" y="486">66×, 160 ns</text>
+<path d="M164.0,490 h459.4 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-459.4 z" fill="var(--buffa)"/>
+<text class="val" x="632.4" y="500">38×</text>
+<path d="M164.0,504 h120.5 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-120.5 z" fill="var(--prost)"/>
+<text class="val" x="293.5" y="514">0.49×</text>
+<path d="M164.0,518 h115.9 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-115.9 z" fill="var(--es)"/>
+<text class="val" x="288.9" y="528">0.46×</text>
+<text class="row" x="154" y="575.0" text-anchor="end">rules invalid</text>
+<path d="M164.0,544 h509.6 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-509.6 z" fill="var(--zig)"/>
+<line class="was" x1="673.7" y1="542.0" x2="673.7" y2="558.0"/>
+<text class="val" x="682.6" y="554">71×, 164 ns <tspan class="better">▲5%</tspan></text>
+<path d="M164.0,558 h443.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-443.8 z" fill="var(--buffa)"/>
+<text class="val" x="616.8" y="568">31×</text>
+<path d="M164.0,572 h133.8 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-133.8 z" fill="var(--prost)"/>
+<text class="val" x="306.8" y="582">0.58×</text>
+<path d="M164.0,586 h119.7 a4.0,4.0 0 0 1 4.0,4.0 v4.0 a4.0,4.0 0 0 1 -4.0,4.0 h-119.7 z" fill="var(--es)"/>
+<text class="val" x="292.7" y="596">0.49×</text>
+<line x1="344.0" y1="196" x2="344.0" y2="602" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="note" x="348.0" y="194">1× = as fast as protovalidate-go</text>
+<text class="sub" x="24" y="662">▲ marks a value 5% or more better than v0.13.0's, ▼ one that much worse, and a dashed line v0.13.0's value.</text>
+</svg>

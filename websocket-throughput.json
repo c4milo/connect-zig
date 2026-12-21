@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "chart": "websocket-throughput",
+ "machine": "AMD EPYC 9V45 96-Core Processor, x86_64",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "small throughput": {
+   "label": "small, messages a second, closed loop",
+   "value": 1262648.0,
+   "higher_is_better": true,
+   "base": {
+    "label": "v0.13.0",
+    "value": 1265348.8,
+    "rounds": [
+     1265348.8,
+     1277683.2,
+     1224387.2
+    ],
+    "value_rounds": [
+     1255814.4,
+     1262648.0,
+     1277614.4
+    ]
+   }
+  },
+  "medium throughput": {
+   "label": "medium, messages a second, closed loop",
+   "value": 420192.0,
+   "higher_is_better": true,
+   "base": {
+    "label": "v0.13.0",
+    "value": 417709.2,
+    "rounds": [
+     417709.2,
+     418404.0,
+     414970.8
+    ],
+    "value_rounds": [
+     420192.0,
+     411712.8,
+     422091.6
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,86 @@
+{
+ "version": 1,
+ "chart": "websocket-latency",
+ "machine": "AMD EPYC 9V45 96-Core Processor, x86_64",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "small p50": {
+   "label": "small, p50 \u00b5s, open loop",
+   "value": 26.6,
+   "higher_is_better": false,
+   "base": {
+    "label": "v0.13.0",
+    "value": 26.1,
+    "rounds": [
+     26.1,
+     26.1,
+     26.6
+    ],
+    "value_rounds": [
+     26.6,
+     26.6,
+     26.6
+    ]
+   }
+  },
+  "small p99": {
+   "label": "small, p99 \u00b5s, open loop",
+   "value": 270.3,
+   "higher_is_better": false,
+   "base": {
+    "label": "v0.13.0",
+    "value": 41.0,
+    "rounds": [
+     39.9,
+     217.1,
+     41.0
+    ],
+    "value_rounds": [
+     270.3,
+     39.9,
+     426.0
+    ]
+   }
+  },
+  "medium p50": {
+   "label": "medium, p50 \u00b5s, open loop",
+   "value": 29.2,
+   "higher_is_better": false,
+   "base": {
+    "label": "v0.13.0",
+    "value": 29.2,
+    "rounds": [
+     29.2,
+     29.7,
+     29.2
+    ],
+    "value_rounds": [
+     29.2,
+     29.2,
+     29.7
+    ]
+   }
+  },
+  "medium p99": {
+   "label": "medium, p99 \u00b5s, open loop",
+   "value": 258.0,
+   "higher_is_better": false,
+   "base": {
+    "label": "v0.13.0",
+    "value": 233.5,
+    "rounds": [
+     63.5,
+     258.0,
+     233.5
+    ],
+    "value_rounds": [
+     258.0,
+     48.1,
+     311.3
+    ]
+   }
+  }
+ }
+}

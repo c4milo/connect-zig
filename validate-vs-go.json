@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "chart": "validate-vs-go",
+ "machine": "INTEL(R) XEON(R) PLATINUM 8573C, x86_64",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "small valid": {
+   "label": "small valid, speed in multiples of protovalidate-go's",
+   "value": 20.183937823834196,
+   "higher_is_better": true
+  },
+  "small invalid": {
+   "label": "small invalid, speed in multiples of protovalidate-go's",
+   "value": 56.43516483516484,
+   "higher_is_better": true
+  },
+  "medium valid": {
+   "label": "medium valid, speed in multiples of protovalidate-go's",
+   "value": 14.766469352682831,
+   "higher_is_better": true
+  },
+  "medium invalid": {
+   "label": "medium invalid, speed in multiples of protovalidate-go's",
+   "value": 31.712808098591548,
+   "higher_is_better": true
+  },
+  "rules valid": {
+   "label": "rules valid, speed in multiples of protovalidate-go's",
+   "value": 64.71619812583668,
+   "higher_is_better": true
+  },
+  "rules invalid": {
+   "label": "rules invalid, speed in multiples of protovalidate-go's",
+   "value": 73.22344827586207,
+   "higher_is_better": true
+  }
+ }
+}

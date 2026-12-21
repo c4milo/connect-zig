@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 312" width="840" height="312" role="img" aria-labelledby="t d">
+<title id="t">A routed unary call through connect-zig and connect-rust, against connect-go</title>
+<desc id="d">connect-zig is 8.3 to 11.0 times as fast as connect-go, 2.8 to 4.2 times connect-rust, on x86-64. Each bar is an implementation's speed in multiples of connect-go v1.21.1's, which is connect-go's time a call over the implementation's, for a small and a medium message in Connect and gRPC. connect-zig: Connect: Small, 40 B 8.3x, Medium, 1 KB 10.8x; gRPC: Small, 40 B 9.1x, Medium, 1 KB 11.0x. connect-rust 0.9.1: Connect: Small, 40 B 2.1x, Medium, 1 KB 3.8x; gRPC: Small, 40 B 2.1x, Medium, 1 KB 3.7x.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --rust:#eb6834; --unit:#52514e; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --rust:#d95926; --unit:#c3c2b7; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 14px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.note { font-size: 11.5px; fill: var(--ink2); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="312" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">connect-zig is 8.3 to 11.0 times as fast as connect-go, 2.8 to 4.2 times connect-rust, on x86-64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">One unary call in memory: router, route, protocol and codec, with no socket, no TLS and no HTTP/2 framing.</text>
+<text class="sub" x="24" y="92">Each bar is a speed in multiples of connect-go's: its time over the bar's time. A longer bar is faster.</text>
+<text class="sub" x="24" y="110">One CI job ran all three, and each answered the same octets: run 445, x86_64, AMD EPYC 7763 64-Core Processor.</text>
+<rect x="24" y="118" width="12" height="12" rx="2" fill="var(--zig)"/>
+<text class="legend" x="42" y="128">connect-zig</text>
+<rect x="143" y="118" width="12" height="12" rx="2" fill="var(--rust)"/>
+<text class="legend" x="161" y="128">connect-rust 0.9.1</text>
+<line x1="311" y1="124" x2="327" y2="124" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="legend" x="333" y="128">connect-go v1.21.1: the unit</text>
+<text class="panel" x="24" y="166">Connect</text>
+<line x1="136.0" y1="178" x2="136.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="136.0" y="266" text-anchor="middle">0×</text>
+<line x1="166.0" y1="178" x2="166.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="166.0" y="266" text-anchor="middle">2×</text>
+<line x1="196.0" y1="178" x2="196.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="196.0" y="266" text-anchor="middle">4×</text>
+<line x1="226.0" y1="178" x2="226.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="226.0" y="266" text-anchor="middle">6×</text>
+<line x1="256.0" y1="178" x2="256.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="256.0" y="266" text-anchor="middle">8×</text>
+<line x1="286.0" y1="178" x2="286.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="286.0" y="266" text-anchor="middle">10×</text>
+<line x1="316.0" y1="178" x2="316.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="316.0" y="266" text-anchor="middle">12×</text>
+<text class="row" x="126" y="200.0" text-anchor="end">Small, 40 B</text>
+<path d="M136.0,182 h120.3 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-120.3 z" fill="var(--zig)"/>
+
+<text class="val" x="265.4" y="192">8.3×, 0.42 µs</text>
+<path d="M136.0,197 h27.3 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-27.3 z" fill="var(--rust)"/>
+<text class="val" x="172.3" y="207">2.1×</text>
+<text class="row" x="126" y="238.0" text-anchor="end">Medium, 1 KB</text>
+<path d="M136.0,220 h158.8 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-158.8 z" fill="var(--zig)"/>
+
+<text class="val" x="303.8" y="230">10.8×, 2.22 µs</text>
+<path d="M136.0,235 h53.2 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-53.2 z" fill="var(--rust)"/>
+<text class="val" x="198.2" y="245">3.8×</text>
+<line x1="151.0" y1="174" x2="151.0" y2="252" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="note" x="155.0" y="172">1× = as fast as connect-go</text>
+<text class="panel" x="432" y="166">gRPC</text>
+<line x1="544.0" y1="178" x2="544.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="544.0" y="266" text-anchor="middle">0×</text>
+<line x1="574.0" y1="178" x2="574.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="574.0" y="266" text-anchor="middle">2×</text>
+<line x1="604.0" y1="178" x2="604.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="604.0" y="266" text-anchor="middle">4×</text>
+<line x1="634.0" y1="178" x2="634.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="634.0" y="266" text-anchor="middle">6×</text>
+<line x1="664.0" y1="178" x2="664.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="664.0" y="266" text-anchor="middle">8×</text>
+<line x1="694.0" y1="178" x2="694.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="694.0" y="266" text-anchor="middle">10×</text>
+<line x1="724.0" y1="178" x2="724.0" y2="252" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="724.0" y="266" text-anchor="middle">12×</text>
+<text class="row" x="534" y="200.0" text-anchor="end">Small, 40 B</text>
+<path d="M544.0,182 h132.2 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-132.2 z" fill="var(--zig)"/>
+
+<text class="val" x="685.2" y="192">9.1×, 0.46 µs</text>
+<path d="M544.0,197 h28.1 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-28.1 z" fill="var(--rust)"/>
+<text class="val" x="581.1" y="207">2.1×</text>
+<text class="row" x="534" y="238.0" text-anchor="end">Medium, 1 KB</text>
+<path d="M544.0,220 h161.3 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-161.3 z" fill="var(--zig)"/>
+
+<text class="val" x="714.3" y="230">11.0×, 2.27 µs</text>
+<path d="M544.0,235 h51.8 a4.0,4.0 0 0 1 4.0,4.0 v5.0 a4.0,4.0 0 0 1 -4.0,4.0 h-51.8 z" fill="var(--rust)"/>
+<text class="val" x="604.8" y="245">3.7×</text>
+<line x1="559.0" y1="174" x2="559.0" y2="252" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="sub" x="24" y="300">v0.13.0 ran on another CPU model, so this chart marks no change since it.</text>
+</svg>

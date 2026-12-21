@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 626" width="840" height="626" role="img" aria-labelledby="t d">
+<title id="t">The spans a second one core holds over TLS, connect-zig against Collector, Vector, connect-go, connect-rust, as one gateway core for 33,000 servers</title>
+<desc id="d">One core holds 7.3 times connect-go's and 2.6 times connect-rust's spans a second, on arm64. connect-zig 743,128 spans a second at p99 87.74 ms, Collector 218,072 spans a second at p99 97.26 ms, Vector 78,992 spans a second at p99 7.87 ms, connect-go 102,328 spans a second at p99 23.78 ms, connect-rust 284,800 spans a second at p99 3.82 ms. Latency at 71,200 spans a second, the highest rate that every server held: connect-zig p50 1.22 ms and p99 2.44 ms, Collector p50 1.56 ms and p99 5.3 ms, Vector p50 2.62 ms and p99 7.61 ms, connect-go p50 2.44 ms and p99 11.3 ms, connect-rust p50 1.38 ms and p99 2.96 ms.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --zigv:#8db8ea; --otel:#b07d00; --vector:#b8407f; --rotel:#722626; --go:#1a8a82; --gov:#8ccfc9; --rust:#b5562b; --rustv:#dfa283; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --zigv:#1f5596; --otel:#c99512; --vector:#d0599a; --rotel:#b84545; --go:#2fa59c; --gov:#1d625d; --rust:#d06d3f; --rustv:#8a4524; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 16px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 14px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="626" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">One core holds 7.3 times connect-go's and 2.6 times connect-rust's spans a second, on arm64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">Each server holds 516 connections over TLS, as one core of a 64-core gateway for 33,000 servers, and</text>
+<text class="sub" x="24" y="92">takes gzip OTLP exports of 16, 128 and 512 spans. The rate climbs until p99 passes 100 ms or a call is refused.</text>
+<text class="sub" x="24" y="110">Each bar is the median of the rounds, and its whisker spans the rates they held.</text>
+<text class="sub" x="24" y="128">Each row on the right counts a server's calls by their time, from the instant a call's schedule set, in one step</text>
+<text class="sub" x="24" y="146">of its first round, at the highest rate that every server here held. core is the share of its core that a server ran.</text>
+<text class="sub" x="24" y="164">One CI job ran all, and checked every span: run 445, Neoverse-N2, 4 CPUs.</text>
+<line x1="25" y1="173" x2="25" y2="187" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="legend" x="34" y="184">p50</text>
+<line x1="79" y1="173" x2="79" y2="187" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<text class="legend" x="88" y="184">p99</text>
+<line x1="133" y1="173" x2="133" y2="187" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="legend" x="142" y="184">100 ms limit on p99</text>
+<text class="panel" x="24" y="226">Spans a second one core holds</text>
+<text class="row" x="118" y="282.0" text-anchor="end">connect-zig</text>
+<path d="M128,268 h200.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-200.9 z" fill="var(--zig)"/>
+<line x1="332.9" y1="278.0" x2="338.0" y2="278.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="332.9" y1="274.0" x2="332.9" y2="282.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="338.0" y1="274.0" x2="338.0" y2="282.0" stroke="var(--ink)" stroke-width="1.5"/>
+
+<text class="val" x="132.0" y="301">743,128 spans/s, p99 87.74 ms</text>
+<text class="row" x="118" y="344.0" text-anchor="end">Collector</text>
+<path d="M128,330 h56.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-56.1 z" fill="var(--otel)"/>
+<line x1="186.6" y1="340.0" x2="188.1" y2="340.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="186.6" y1="336.0" x2="186.6" y2="344.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="188.1" y1="336.0" x2="188.1" y2="344.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="363">218,072 spans/s, p99 97.26 ms, connect-zig 3.4×</text>
+<text class="row" x="118" y="406.0" text-anchor="end">Vector</text>
+<path d="M128,392 h17.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-17.8 z" fill="var(--vector)"/>
+<line x1="149.8" y1="402.0" x2="149.8" y2="402.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="149.8" y1="398.0" x2="149.8" y2="406.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="149.8" y1="398.0" x2="149.8" y2="406.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="425">78,992 spans/s, p99 7.87 ms, connect-zig 9.4×</text>
+<text class="row" x="118" y="468.0" text-anchor="end">connect-go</text>
+<path d="M128,454 h24.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-24.2 z" fill="var(--go)"/>
+<line x1="156.2" y1="464.0" x2="156.2" y2="464.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="156.2" y1="460.0" x2="156.2" y2="468.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="156.2" y1="460.0" x2="156.2" y2="468.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="487">102,328 spans/s, p99 23.78 ms, connect-zig 7.3×</text>
+<text class="row" x="118" y="530.0" text-anchor="end">connect-rust</text>
+<path d="M128,516 h74.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-74.5 z" fill="var(--rust)"/>
+<line x1="204.6" y1="526.0" x2="206.5" y2="526.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="204.6" y1="522.0" x2="204.6" y2="530.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="206.5" y1="522.0" x2="206.5" y2="530.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="132.0" y="549">284,800 spans/s, p99 3.82 ms, connect-zig 2.6×</text>
+<text class="panel" x="448" y="226">Latency at 71,200 spans a second</text>
+<text class="tick" x="448" y="242">the highest rate that every server held</text>
+<path d="M558.5,268V302M558.5,330V364M558.5,392V426M558.5,454V488M558.5,516V550" fill="none" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="558.5" y="576" text-anchor="middle">1 ms</text>
+<path d="M681.2,268V302M681.2,330V364M681.2,392V426M681.2,454V488M681.2,516V550" fill="none" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="681.2" y="576" text-anchor="middle">10 ms</text>
+<path d="M804.0,268V302M804.0,330V364M804.0,392V426M804.0,454V488M804.0,516V550" fill="none" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="804.0" y="576" text-anchor="middle">100 ms</text>
+<path d="M804.0,268V302M804.0,330V364M804.0,392V426M804.0,454V488M804.0,516V550" fill="none" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="4 3"/>
+<text class="tick" x="804.0" y="592" text-anchor="end">time of a call</text>
+<line x1="448.0" y1="302" x2="804.0" y2="302" stroke="var(--grid)" stroke-width="1"/>
+<text class="val" x="448.0" y="262"><tspan class="tick">p50 </tspan>1.22 ms<tspan class="tick"> · p99 </tspan>2.44 ms</text>
+<text class="tick" x="804.0" y="262" text-anchor="end">core 14%</text>
+<path d="M448.0,302V300.5H454.1V300.5H460.3V300.5H466.4V300.5H472.6V300.5H478.7V300.5H484.8V300.5H491.0V300.5H497.1V300.5H503.2V300.2H509.4V299.4H515.5V298.5H521.7V298.2H527.8V296.1H533.9V294.7H540.1V293.2H546.2V290.4H552.3V285.2H558.5V280.4H564.6V276.7H570.8V275.9H576.9V279.4H583.0V281.7H589.2V286.1H595.3V293.6H601.4V299.3H607.6V300.5H613.7V300.5H619.9V302Z" fill="var(--zig)"/>
+<line x1="569.1" y1="266" x2="569.1" y2="305" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="606.0" y1="266" x2="606.0" y2="305" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<line x1="448.0" y1="364" x2="804.0" y2="364" stroke="var(--grid)" stroke-width="1"/>
+<text class="val" x="448.0" y="324"><tspan class="tick">p50 </tspan>1.56 ms<tspan class="tick"> · p99 </tspan>5.3 ms</text>
+<text class="tick" x="804.0" y="324" text-anchor="end">core 37%</text>
+<path d="M484.8,364V362.5H491.0V362.5H497.1V362.5H503.2V362.5H509.4V362.5H515.5V362.5H521.7V362.3H527.8V361.5H533.9V360.0H540.1V358.1H546.2V355.2H552.3V354.0H558.5V353.2H564.6V346.3H570.8V342.4H576.9V341.4H583.0V339.5H589.2V341.0H595.3V343.8H601.4V352.2H607.6V355.4H613.7V359.6H619.9V359.7H626.0V362.0H632.1V362.5H638.3V362.5H644.4V362.5H650.6V362.5H656.7V362.5H662.8V362.5H669.0V362.5H675.1V362.5H681.2V362.5H687.4V362.5H693.5V362.5H699.7V362.5H705.8V364Z" fill="var(--otel)"/>
+<line x1="582.2" y1="328" x2="582.2" y2="367" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="647.4" y1="328" x2="647.4" y2="367" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<line x1="448.0" y1="426" x2="804.0" y2="426" stroke="var(--grid)" stroke-width="1"/>
+<text class="val" x="448.0" y="386"><tspan class="tick">p50 </tspan>2.62 ms<tspan class="tick"> · p99 </tspan>7.61 ms</text>
+<text class="tick" x="804.0" y="386" text-anchor="end">core 83%</text>
+<path d="M503.2,426V424.5H509.4V424.5H515.5V424.5H521.7V424.5H527.8V424.5H533.9V424.5H540.1V424.1H546.2V423.3H552.3V422.4H558.5V421.3H564.6V421.4H570.8V419.3H576.9V416.5H583.0V412.6H589.2V409.4H595.3V408.6H601.4V409.6H607.6V412.3H613.7V415.8H619.9V419.3H626.0V419.5H632.1V416.6H638.3V412.2H644.4V408.7H650.6V409.2H656.7V416.0H662.8V421.2H669.0V424.5H675.1V424.5H681.2V426Z" fill="var(--vector)"/>
+<line x1="609.8" y1="390" x2="609.8" y2="429" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="666.7" y1="390" x2="666.7" y2="429" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<line x1="448.0" y1="488" x2="804.0" y2="488" stroke="var(--grid)" stroke-width="1"/>
+<text class="val" x="448.0" y="448"><tspan class="tick">p50 </tspan>2.44 ms<tspan class="tick"> · p99 </tspan>11.3 ms</text>
+<text class="tick" x="804.0" y="448" text-anchor="end">core 71%</text>
+<path d="M497.1,488V486.5H503.2V486.5H509.4V486.5H515.5V486.5H521.7V486.5H527.8V486.5H533.9V486.4H540.1V485.7H546.2V485.2H552.3V484.6H558.5V483.2H564.6V481.5H570.8V477.2H576.9V474.4H583.0V471.9H589.2V472.6H595.3V473.6H601.4V473.8H607.6V473.2H613.7V478.6H619.9V479.5H626.0V478.7H632.1V477.7H638.3V478.1H644.4V479.9H650.6V481.7H656.7V482.8H662.8V483.1H669.0V482.8H675.1V484.0H681.2V484.9H687.4V486.2H693.5V486.5H699.7V486.5H705.8V486.5H711.9V488Z" fill="var(--go)"/>
+<line x1="606.0" y1="452" x2="606.0" y2="491" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="687.9" y1="452" x2="687.9" y2="491" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<line x1="448.0" y1="550" x2="804.0" y2="550" stroke="var(--grid)" stroke-width="1"/>
+<text class="val" x="448.0" y="510"><tspan class="tick">p50 </tspan>1.38 ms<tspan class="tick"> · p99 </tspan>2.96 ms</text>
+<text class="tick" x="804.0" y="510" text-anchor="end">core 25%</text>
+<path d="M466.4,550V548.5H472.6V548.5H478.7V548.5H484.8V548.5H491.0V548.2H497.1V548.4H503.2V548.4H509.4V548.3H515.5V548.2H521.7V548.0H527.8V546.8H533.9V546.7H540.1V546.1H546.2V545.0H552.3V541.6H558.5V535.0H564.6V523.2H570.8V516.0H576.9V517.1H583.0V525.2H589.2V534.5H595.3V539.4H601.4V542.6H607.6V545.9H613.7V547.9H619.9V548.5H626.0V548.5H632.1V550Z" fill="var(--rust)"/>
+<line x1="575.7" y1="514" x2="575.7" y2="553" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="616.3" y1="514" x2="616.3" y2="553" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+<text class="sub" x="24" y="614">v0.13.0 ran on another CPU model, so this chart marks no change since it.</text>
+</svg>

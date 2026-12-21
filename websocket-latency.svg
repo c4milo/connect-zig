@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 358" width="840" height="358" role="img" aria-labelledby="t d">
+<title id="t">Connect over WebSocket: latency of this commit against v0.13.0</title>
+<desc id="d">connect-zig echoes a small message over WebSocket in 27 µs at the p50, on x86-64. small, p50 µs, open loop: 27, v0.13.0 26; small, p99 µs, open loop: 270, v0.13.0 41; medium, p50 µs, open loop: 29, v0.13.0 29; medium, p99 µs, open loop: 258, v0.13.0 234.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.whisker { stroke: var(--ink2); stroke-width: 1.5; }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="358" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">connect-zig echoes a small message over WebSocket in 27 µs at the p50, on x86-64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">A bidirectional call, Chat of the streaming example, over TLS: small messages of 64 octets, medium messages of 1,024 octets.</text>
+<text class="sub" x="24" y="92">An open loop at 5% of the lower peak of round 0 (small 62,978/s, medium 21,340/s), timed from each planned instant.</text>
+<text class="sub" x="24" y="110">Each bar is this commit's median of 3 rounds, and its whisker spans them. A dashed line is v0.13.0's.</text>
+<text class="sub" x="24" y="128">One CI job ran both builds in turns: run 445, AMD EPYC 9V45 96-Core Processor, x86_64.</text>
+<line x1="134.0" y1="152" x2="134.0" y2="274" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="134.0" y="288" text-anchor="middle">10 µs</text>
+<line x1="362.0" y1="152" x2="362.0" y2="274" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="362.0" y="288" text-anchor="middle">100 µs</text>
+<line x1="590.0" y1="152" x2="590.0" y2="274" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="590.0" y="288" text-anchor="middle">1,000 µs</text>
+<text class="row" x="124" y="169.0" text-anchor="end">small p50</text>
+<path d="M134.0,156 h92.9 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-92.9 z" fill="var(--zig)"/>
+<line class="whisker" x1="230.9" y1="165.0" x2="230.9" y2="165.0"/>
+<line class="was" x1="229.0" y1="154.0" x2="229.0" y2="176.0"/>
+<text class="val" x="236.0" y="170">27 µs, v0.13.0 26 µs</text>
+<text class="row" x="124" y="201.0" text-anchor="end">small p99</text>
+<path d="M134.0,188 h322.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-322.5 z" fill="var(--zig)"/>
+<line class="whisker" x1="271.0" y1="197.0" x2="505.5" y2="197.0"/>
+<line class="was" x1="273.7" y1="186.0" x2="273.7" y2="208.0"/>
+<text class="val" x="510.5" y="202">270 µs, v0.13.0 41 µs</text>
+<text class="row" x="124" y="233.0" text-anchor="end">medium p50</text>
+<path d="M134.0,220 h102.1 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-102.1 z" fill="var(--zig)"/>
+<line class="whisker" x1="240.1" y1="229.0" x2="241.8" y2="229.0"/>
+<line class="was" x1="240.1" y1="218.0" x2="240.1" y2="240.0"/>
+<text class="val" x="247.1" y="234">29 µs, v0.13.0 29 µs</text>
+<text class="row" x="124" y="265.0" text-anchor="end">medium p99</text>
+<path d="M134.0,252 h317.8 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-317.8 z" fill="var(--zig)"/>
+<line class="whisker" x1="289.5" y1="261.0" x2="474.4" y2="261.0"/>
+<line class="was" x1="446.0" y1="250.0" x2="446.0" y2="272.0"/>
+<text class="val" x="479.4" y="266">258 µs, v0.13.0 234 µs</text>
+<text class="sub" x="24" y="324">▲ marks a value 5% or more better than v0.13.0's, ▼ one that much worse, and a dashed line v0.13.0's value.</text>
+<text class="sub" x="24" y="346">v0.13.0 ran in turns with this build in the same job. A mark needs each round past each round of v0.13.0.</text>
+</svg>

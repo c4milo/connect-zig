@@ -1,0 +1,37 @@
+{
+ "version": 1,
+ "chart": "transcoding-vs-others",
+ "machine": "AMD EPYC 9V74 80-Core Processor, 4 CPUs",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "get": {
+   "label": "get, peak in calls a second",
+   "value": 115079,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 51061
+   }
+  },
+  "list": {
+   "label": "list, peak in calls a second",
+   "value": 111142,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 38370
+   }
+  },
+  "create": {
+   "label": "create, peak in calls a second",
+   "value": 99847,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 41114
+   }
+  }
+ }
+}

@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 664" width="840" height="664" role="img" aria-labelledby="t d">
+<title id="t">What gzip, zstd and brotli leave of each Connect receiver's rate over TLS, as a share of the same receiver uncompressed</title>
+<desc id="d">In gzip, zstd and brotli, connect-zig holds 102%, 107% and 78% of its uncompressed rate, on x86-64. connect-zig uncompressed: 939,600 spans a second held, 2,123 calls a second at peak; connect-zig gzip: 962,542 spans a second held, 102% of uncompressed, 2,298 calls a second at peak; connect-zig zstd: 1,010,078 spans a second held, 107% of uncompressed, 2,359 calls a second at peak; connect-zig brotli: 756,253 spans a second held, 78% of uncompressed, 1,868 calls a second at peak; connect-go uncompressed: 219,912 spans a second held, 501 calls a second at peak; connect-go gzip: 149,520 spans a second held, 71% of uncompressed, 431 calls a second at peak; connect-go zstd: 173,032 spans a second held, 83% of uncompressed, 453 calls a second at peak; connect-go brotli: 168,402 spans a second held, 77% of uncompressed, 432 calls a second at peak; connect-rust uncompressed: 596,998 spans a second held, 1,569 calls a second at peak; connect-rust gzip: 432,912 spans a second held, 73% of uncompressed, 1,133 calls a second at peak; connect-rust zstd: 583,840 spans a second held, 98% of uncompressed, 1,443 calls a second at peak; connect-rust brotli: 444,296 spans a second held, 74% of uncompressed, 1,169 calls a second at peak.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; --go:#1a8a82; --rust:#b5562b; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; --go:#2fa59c; --rust:#d06d3f; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 16px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 13px; font-weight: 600; }
+.server { font-size: 12.5px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; fill: var(--ink2); }
+.tick { font-size: 11px; fill: var(--muted); }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="664" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">In gzip, zstd and brotli, connect-zig holds 102%, 107% and 78% of its uncompressed rate, on x86-64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">Each receiver runs on one core over TLS, on its library's own decoders. stdx's encoders wrote each export as a</text>
+<text class="sub" x="24" y="92">connect-zig client does: gzip at stdx's default level, zstd and brotli at level 1. Each bar is a share of the</text>
+<text class="sub" x="24" y="110">same receiver uncompressed, net of the kernel, TLS, and HTTP/2 work a smaller export saves. A whisker spans the rounds: in the climb,</text>
+<text class="sub" x="24" y="128">each round's share of uncompressed in the same round.</text>
+<text class="sub" x="24" y="146">One CI job ran all, and checked every span: run 445, Intel(R) Xeon(R) 6975P-C, 4 CPUs.</text>
+<text class="panel" x="146" y="182">Spans a second held in the climb</text>
+<text class="panel" x="516" y="182">Calls a second at peak, 512 spans</text>
+<line x1="297.5" y1="198" x2="297.5" y2="626" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3"/>
+<text class="tick" x="297.5" y="196" text-anchor="middle">100%</text>
+<line x1="658.5" y1="198" x2="658.5" y2="626" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 3"/>
+<text class="tick" x="658.5" y="196" text-anchor="middle">100%</text>
+<text class="server" x="24" y="229.0">connect-zig</text>
+<text class="row" x="134" y="251.0" text-anchor="end">uncompressed</text>
+<rect x="146" y="238" width="151.5" height="18" rx="3" fill="var(--zig)"/>
+<line x1="293.8" y1="247.0" x2="316.0" y2="247.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="293.8" y1="243.0" x2="293.8" y2="251.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="316.0" y1="243.0" x2="316.0" y2="251.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="324.0" y="251.0">939,600/s</text>
+<rect x="516" y="238" width="142.5" height="18" rx="3" fill="var(--zig)"/>
+<line x1="656.9" y1="247.0" x2="661.0" y2="247.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="656.9" y1="243.0" x2="656.9" y2="251.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="661.0" y1="243.0" x2="661.0" y2="251.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="669.0" y="251.0">2,123/s</text>
+<text class="row" x="134" y="277.0" text-anchor="end">gzip</text>
+
+<rect x="146" y="264" width="154.6" height="18" rx="3" fill="var(--zig)"/>
+<line x1="288.4" y1="273.0" x2="305.1" y2="273.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="288.4" y1="269.0" x2="288.4" y2="277.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="305.1" y1="269.0" x2="305.1" y2="277.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="313.1" y="277.0">102% · 962,542/s</text>
+
+<rect x="516" y="264" width="154.2" height="18" rx="3" fill="var(--zig)"/>
+<line x1="667.7" y1="273.0" x2="670.4" y2="273.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="667.7" y1="269.0" x2="667.7" y2="277.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="670.4" y1="269.0" x2="670.4" y2="277.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="678.4" y="277.0">108% · 2,298/s</text>
+<text class="row" x="134" y="303.0" text-anchor="end">zstd</text>
+
+<rect x="146" y="290" width="162.1" height="18" rx="3" fill="var(--zig)"/>
+<line x1="291.5" y1="299.0" x2="309.6" y2="299.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="291.5" y1="295.0" x2="291.5" y2="303.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="309.6" y1="295.0" x2="309.6" y2="303.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="317.6" y="303.0">107% · 1,010,078/s</text>
+
+<rect x="516" y="290" width="158.3" height="18" rx="3" fill="var(--zig)"/>
+<line x1="674.0" y1="299.0" x2="676.0" y2="299.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="674.0" y1="295.0" x2="674.0" y2="303.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="676.0" y1="295.0" x2="676.0" y2="303.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="684.0" y="303.0">111% · 2,359/s</text>
+<text class="row" x="134" y="329.0" text-anchor="end">brotli</text>
+
+<rect x="146" y="316" width="118.2" height="18" rx="3" fill="var(--zig)"/>
+<line x1="255.1" y1="325.0" x2="270.2" y2="325.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="255.1" y1="321.0" x2="255.1" y2="329.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="270.2" y1="321.0" x2="270.2" y2="329.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="278.2" y="329.0">78% · 756,253/s</text>
+
+<rect x="516" y="316" width="125.4" height="18" rx="3" fill="var(--zig)"/>
+<line x1="640.2" y1="325.0" x2="641.9" y2="325.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="640.2" y1="321.0" x2="640.2" y2="329.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="641.9" y1="321.0" x2="641.9" y2="329.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="649.9" y="329.0">88% · 1,868/s</text>
+<text class="server" x="24" y="369.0">connect-go</text>
+<text class="row" x="134" y="391.0" text-anchor="end">uncompressed</text>
+<rect x="146" y="378" width="151.5" height="18" rx="3" fill="var(--go)"/>
+<line x1="282.0" y1="387.0" x2="301.4" y2="387.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="282.0" y1="383.0" x2="282.0" y2="391.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="301.4" y1="383.0" x2="301.4" y2="391.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="309.4" y="391.0">219,912/s</text>
+<rect x="516" y="378" width="142.5" height="18" rx="3" fill="var(--go)"/>
+<line x1="656.8" y1="387.0" x2="659.3" y2="387.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="656.8" y1="383.0" x2="656.8" y2="391.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="659.3" y1="383.0" x2="659.3" y2="391.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="667.3" y="391.0">501/s</text>
+<text class="row" x="134" y="417.0" text-anchor="end">gzip</text>
+<rect x="146" y="404" width="107.6" height="18" rx="3" fill="var(--go)"/>
+<line x1="241.5" y1="413.0" x2="261.2" y2="413.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="241.5" y1="409.0" x2="241.5" y2="417.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="261.2" y1="409.0" x2="261.2" y2="417.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="269.2" y="417.0">71% · 149,520/s</text>
+<rect x="516" y="404" width="122.6" height="18" rx="3" fill="var(--go)"/>
+<line x1="636.6" y1="413.0" x2="639.4" y2="413.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="636.6" y1="409.0" x2="636.6" y2="417.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="639.4" y1="409.0" x2="639.4" y2="417.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="647.4" y="417.0">86% · 431/s</text>
+<text class="row" x="134" y="443.0" text-anchor="end">zstd</text>
+<rect x="146" y="430" width="125.8" height="18" rx="3" fill="var(--go)"/>
+<line x1="262.7" y1="439.0" x2="274.8" y2="439.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="262.7" y1="435.0" x2="262.7" y2="443.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="274.8" y1="435.0" x2="274.8" y2="443.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="282.8" y="443.0">83% · 173,032/s</text>
+<rect x="516" y="430" width="128.8" height="18" rx="3" fill="var(--go)"/>
+<line x1="642.8" y1="439.0" x2="644.8" y2="439.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="642.8" y1="435.0" x2="642.8" y2="443.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="652.8" y="443.0">90% · 453/s</text>
+<text class="row" x="134" y="469.0" text-anchor="end">brotli</text>
+<rect x="146" y="456" width="116.7" height="18" rx="3" fill="var(--go)"/>
+<line x1="249.0" y1="465.0" x2="274.8" y2="465.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="249.0" y1="461.0" x2="249.0" y2="469.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="274.8" y1="461.0" x2="274.8" y2="469.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="282.8" y="469.0">77% · 168,402/s</text>
+<rect x="516" y="456" width="122.9" height="18" rx="3" fill="var(--go)"/>
+<line x1="638.9" y1="465.0" x2="639.7" y2="465.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="639.7" y1="461.0" x2="639.7" y2="469.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="647.7" y="469.0">86% · 432/s</text>
+<text class="server" x="24" y="509.0">connect-rust</text>
+<text class="row" x="134" y="531.0" text-anchor="end">uncompressed</text>
+<rect x="146" y="518" width="151.5" height="18" rx="3" fill="var(--rust)"/>
+<line x1="289.8" y1="527.0" x2="301.4" y2="527.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="289.8" y1="523.0" x2="289.8" y2="531.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="301.4" y1="523.0" x2="301.4" y2="531.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="309.4" y="531.0">596,998/s</text>
+<rect x="516" y="518" width="142.5" height="18" rx="3" fill="var(--rust)"/>
+<line x1="656.2" y1="527.0" x2="659.3" y2="527.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="656.2" y1="523.0" x2="656.2" y2="531.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="659.3" y1="523.0" x2="659.3" y2="531.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="667.3" y="531.0">1,569/s</text>
+<text class="row" x="134" y="557.0" text-anchor="end">gzip</text>
+<rect x="146" y="544" width="110.6" height="18" rx="3" fill="var(--rust)"/>
+<line x1="255.1" y1="553.0" x2="258.1" y2="553.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="255.1" y1="549.0" x2="255.1" y2="557.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="258.1" y1="549.0" x2="258.1" y2="557.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="266.1" y="557.0">73% · 432,912/s</text>
+<rect x="516" y="544" width="102.9" height="18" rx="3" fill="var(--rust)"/>
+<line x1="615.4" y1="553.0" x2="619.7" y2="553.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="615.4" y1="549.0" x2="615.4" y2="557.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="619.7" y1="549.0" x2="619.7" y2="557.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="627.7" y="557.0">72% · 1,133/s</text>
+<text class="row" x="134" y="583.0" text-anchor="end">zstd</text>
+<rect x="146" y="570" width="148.5" height="18" rx="3" fill="var(--rust)"/>
+<line x1="286.9" y1="579.0" x2="302.1" y2="579.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="286.9" y1="575.0" x2="286.9" y2="583.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="302.1" y1="575.0" x2="302.1" y2="583.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="310.1" y="583.0">98% · 583,840/s</text>
+<rect x="516" y="570" width="131.0" height="18" rx="3" fill="var(--rust)"/>
+<line x1="644.8" y1="579.0" x2="647.3" y2="579.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="644.8" y1="575.0" x2="644.8" y2="583.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="647.3" y1="575.0" x2="647.3" y2="583.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="655.3" y="583.0">92% · 1,443/s</text>
+<text class="row" x="134" y="609.0" text-anchor="end">brotli</text>
+<rect x="146" y="596" width="112.1" height="18" rx="3" fill="var(--rust)"/>
+<line x1="258.1" y1="605.0" x2="261.2" y2="605.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="261.2" y1="601.0" x2="261.2" y2="609.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="269.2" y="609.0">74% · 444,296/s</text>
+<rect x="516" y="596" width="106.2" height="18" rx="3" fill="var(--rust)"/>
+<line x1="621.5" y1="605.0" x2="622.8" y2="605.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="621.5" y1="601.0" x2="621.5" y2="609.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="622.8" y1="601.0" x2="622.8" y2="609.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="630.8" y="609.0">75% · 1,169/s</text>
+<text class="sub" x="24" y="652">v0.13.0 ran on another CPU model, so this chart marks no change since it.</text>
+</svg>

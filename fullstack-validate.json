@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "chart": "fullstack-validate",
+ "machine": "Intel(R) Xeon(R) 6975P-C, 4 CPUs",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "connect-zig": {
+   "label": "connect-zig, spans a second over TLS",
+   "value": 979000.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust",
+    "value": 431621.0
+   }
+  },
+  "connect-zig + protovalidate": {
+   "label": "connect-zig + protovalidate, spans a second over TLS",
+   "value": 746258.0,
+   "higher_is_better": true,
+   "reference": {
+    "label": "connect-rust + protovalidate-buffa",
+    "value": 382693.0
+   }
+  }
+ }
+}

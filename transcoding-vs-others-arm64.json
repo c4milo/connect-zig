@@ -1,0 +1,37 @@
+{
+ "version": 1,
+ "chart": "transcoding-vs-others",
+ "machine": "Neoverse-N2, 4 CPUs",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "get": {
+   "label": "get, peak in calls a second",
+   "value": 120109,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 37695
+   }
+  },
+  "list": {
+   "label": "list, peak in calls a second",
+   "value": 116163,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 26954
+   }
+  },
+  "create": {
+   "label": "create, peak in calls a second",
+   "value": 101844,
+   "higher_is_better": true,
+   "reference": {
+    "label": "vanguard-go",
+    "value": 29174
+   }
+  }
+ }
+}

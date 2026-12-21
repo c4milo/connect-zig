@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 294" width="840" height="294" role="img" aria-labelledby="t d">
+<title id="t">Connect over WebSocket: throughput of this commit against v0.13.0</title>
+<desc id="d">connect-zig echoes 861,315 small messages a second over WebSocket, on arm64. small, messages a second, closed loop: 861,315, v0.13.0 866,875; medium, messages a second, closed loop: 121,310, v0.13.0 121,489.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --zig:#2a78d6; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --zig:#3987e5; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.whisker { stroke: var(--ink2); stroke-width: 1.5; }
+.better { fill: #1a7f37; } .worse { fill: #cf222e; }
+@media (prefers-color-scheme: dark) { .better { fill: #3fb950; } .worse { fill: #f85149; } }
+.was { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 2 2; }
+</style>
+<rect width="840" height="294" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">connect-zig echoes 861,315 small messages a second over WebSocket, on arm64</text>
+<text class="sub" x="24" y="56">connect-zig v0.14.0, commit 7365f9e</text>
+<text class="sub" x="24" y="74">A bidirectional call, Chat of the streaming example, over TLS: small messages of 64 octets, medium messages of 1,024 octets.</text>
+<text class="sub" x="24" y="92">Each bar counts the echoes of a closed loop: 8 calls, each with a fixed count of messages in flight.</text>
+<text class="sub" x="24" y="110">Each bar is this commit's median of 3 rounds, and its whisker spans them. A dashed line is v0.13.0's.</text>
+<text class="sub" x="24" y="128">One CI job ran both builds in turns: run 445, Neoverse-V3, aarch64.</text>
+<line x1="134.0" y1="152" x2="134.0" y2="210" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="134.0" y="224" text-anchor="middle">0</text>
+<line x1="229.6" y1="152" x2="229.6" y2="210" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="229.6" y="224" text-anchor="middle">200,000</text>
+<line x1="325.1" y1="152" x2="325.1" y2="210" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="325.1" y="224" text-anchor="middle">400,000</text>
+<line x1="420.7" y1="152" x2="420.7" y2="210" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="420.7" y="224" text-anchor="middle">600,000</text>
+<line x1="516.2" y1="152" x2="516.2" y2="210" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="516.2" y="224" text-anchor="middle">800,000</text>
+<text class="row" x="124" y="169.0" text-anchor="end">small</text>
+<path d="M134.0,156 h407.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-407.5 z" fill="var(--zig)"/>
+<line class="whisker" x1="545.3" y1="165.0" x2="548.5" y2="165.0"/>
+<line class="was" x1="548.2" y1="154.0" x2="548.2" y2="176.0"/>
+<text class="val" x="555.2" y="170">861,315/s, v0.13.0 866,875/s</text>
+<text class="row" x="124" y="201.0" text-anchor="end">medium</text>
+<path d="M134.0,188 h54.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-54.0 z" fill="var(--zig)"/>
+<line class="whisker" x1="191.8" y1="197.0" x2="192.3" y2="197.0"/>
+<line class="was" x1="192.0" y1="186.0" x2="192.0" y2="208.0"/>
+<text class="val" x="199.0" y="202">121,310/s, v0.13.0 121,489/s</text>
+<text class="sub" x="24" y="260">▲ marks a value 5% or more better than v0.13.0's, ▼ one that much worse, and a dashed line v0.13.0's value.</text>
+<text class="sub" x="24" y="282">v0.13.0 ran in turns with this build in the same job. A mark needs each round past each round of v0.13.0.</text>
+</svg>

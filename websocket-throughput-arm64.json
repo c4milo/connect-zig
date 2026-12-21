@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "chart": "websocket-throughput",
+ "machine": "Neoverse-V3, aarch64",
+ "run": "445",
+ "commit": "7365f9e",
+ "tag": "v0.14.0",
+ "values": {
+  "small throughput": {
+   "label": "small, messages a second, closed loop",
+   "value": 861315.2,
+   "higher_is_better": true,
+   "base": {
+    "label": "v0.13.0",
+    "value": 866875.2,
+    "rounds": [
+     866931.2,
+     866875.2,
+     860556.8
+    ],
+    "value_rounds": [
+     867617.6,
+     861315.2,
+     860739.2
+    ]
+   }
+  },
+  "medium throughput": {
+   "label": "medium, messages a second, closed loop",
+   "value": 121310.4,
+   "higher_is_better": true,
+   "base": {
+    "label": "v0.13.0",
+    "value": 121489.2,
+    "rounds": [
+     121546.3,
+     120067.2,
+     121489.2
+    ],
+    "value_rounds": [
+     121993.2,
+     120911.6,
+     121310.4
+    ]
+   }
+  }
+ }
+}
