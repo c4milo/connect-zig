@@ -20,7 +20,8 @@ checks="format citations doc-snippets scripts complexity commits test fuzz fuzz-
 benchmarks="bench-compare fullstack fullstack-peak fullstack-cleartext fullstack-compression fullstack-compression-cleartext validate-compare transcoding-bench websocket-bench"
 # The checks that run on a tag alone: the benchmarks, and the long pass of the fuzzer, which a job
 # of each push has no time for (decision 54). Every other check runs on each push and pull request.
-tag_checks="${benchmarks} fuzz-long"
+# The branch claude/u64-count-probe runs its probe alone.
+tag_checks="perf"
 # The checks that run a second time on an arm64 runner: `test` because an aarch64 Linux link can
 # fail where x86-64's passes, the next three, `transcoding-bench` and `websocket-bench` for the
 # arm64 charts, and `validate-compare` for its hardware counters, which GitHub's x86-64 runners
@@ -209,7 +210,7 @@ check() {
             report_only "$1" "${full}"
             draw_charts "${full}" "$1"
             return "${full_status}" ;;
-        perf) tools/perf_check.sh ;;
+        perf) tools/u64_probe.sh ;;
         generated) tools/generate_check.sh ;;
         interop) tools/interop_check.sh ;;
         interop-languages) tools/interop_languages_check.sh ;;
