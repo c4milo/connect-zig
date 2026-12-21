@@ -4451,6 +4451,51 @@ ran on Linux x86-64 with Zig 0.16.0.
     `peer_reset` that gives `internal`; `closed` that gives `deadline_exceeded`; and the result
     ignored again.
 
+- **Step 79, the time of each echo in the browser's recording** (step 70). It ran on Linux
+  arm64 with Zig 0.16.0, on 2026-12-20, at commit `c6e737b`, in OrbStack's virtual machine of
+  10 cores on an Apple M1 Pro. Other work held the Mac's load average at 5.6 to 6.3. The browser
+  and the server shared the machine's cores.
+  - A call notes the time at which it gives each message to Buf's client, and takes the oldest
+    time at each echo, since `Chat` answers in order. `page/latency.js` puts each time in a
+    histogram of 145 buckets, 8 for each doubling from 4 µs. A percentile is the upper bound of
+    its bucket, at most 9% above the time. Each sample holds the sum of the workers' histograms.
+  - `demo.py` serves the page with cross-origin isolation, so Chrome's clock reads in steps of
+    5 µs. Without it the step is 100 µs, and step 70's single call took about 104 µs an echo.
+    The session's `meta.isolated` was true.
+  - The view shows the p50 and the p99 of the last second beside the two rates, and a second
+    chart of each sample's p99 with its p50. The summary adds each stage's p50 and p99. At the
+    end, the large numbers show the least time that a stage held.
+  - `python3 tools/browser_demo/demo.py record` printed "recorded 85 samples of 5 stages".
+    Chrome 156 with no window ran `@connectrpc/connect-web` 2.4.1 against the example's server,
+    built ReleaseSafe, on one thread, over TLS. The page read 768,847 echoes, and no call
+    failed.
+
+    | Stage | Messages a second | MiB a second | Echo p50 | Echo p99 | Server | Network process |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1 call, 1 message in flight, 64 bytes | 6,397 | 0.4 | 0.15 ms | 0.23 ms | 11% | 36% |
+    | 1 call, 16 in flight, 64 bytes | 55,661 | 3.4 | 0.28 ms | 0.56 ms | 36% | 95% |
+    | 8 calls, 16 in flight on each, 64 bytes | 58,925 | 3.6 | 1.9 ms | 5.3 ms | 39% | 93% |
+    | 8 calls, 12 in flight on each, 1,000 bytes | 47,583 | 45.4 | 1.9 ms | 4.5 ms | 49% | 89% |
+    | 8 calls, 3 in flight on each, 4,000 bytes | 23,449 | 89.5 | 1.0 ms | 2.4 ms | 60% | 75% |
+
+  - Each p50 is close to the messages in flight over the rate (Little's law). For the third
+    stage, 128 messages over 58,925 a second give 2.2 ms, and the p50 was 1.9 ms. So a time
+    grows with the wait behind the other messages, not with the server's work.
+  - The server's thread ran at 60% of a core at most, and Chrome's network process at 75% to
+    95% of one with more than one message in flight. As in step 70, the browser's side sets
+    these rates.
+  - `demo.py render` wrote `examples/streaming/browser.gif`, 614 KiB, and
+    `examples/streaming/browser.mp4`, 871 KiB at 30 frames a second, both 28.5 s long.
+    `session.json` holds one sample on each line.
+  - `python3 -m unittest tools/browser_demo/demo_test.py` passed its 17 tests in the virtual
+    machine, and 14 on the Mac, where 3 need `/proc`. Mutations, 12, each `CAUGHT`: 5 of
+    `page/latency.js`, 5 of `page/timeline.js`, and 2 of `demo.py`. The first form of the
+    percentile test did not catch a rank that rounds down, and a case of 3 times now catches it.
+  - `tools/complexity_check.sh`, ruff 0.17.6's lint and format check, and
+    `python3 tools/doc_snippets.py` passed.
+  - Not run: `tools/ci.sh` and `zig build test`. No file of the build, of `src/`, or of an
+    example's code changed.
+
 ### Work not done yet
 
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a

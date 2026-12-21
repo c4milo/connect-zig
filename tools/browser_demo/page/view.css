@@ -70,12 +70,12 @@ h1 {
 }
 .numbers {
   display: flex;
-  gap: 56px;
-  margin-top: 22px;
+  gap: 44px;
+  margin-top: 18px;
 }
 .numbers b {
   display: block;
-  font-size: 64px;
+  font-size: 56px;
   line-height: 1.05;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -85,19 +85,22 @@ h1 {
   color: #7cc4ff;
 }
 .numbers div:nth-child(3) b {
-  color: #e8e8ea;
+  color: #58c98b;
+}
+.numbers div:nth-child(4) b {
+  color: #c792ea;
 }
 .numbers span {
   color: #a9abb3;
 }
 .stage {
-  margin: 18px 0 8px;
+  margin: 14px 0 8px;
   font-size: 18px;
   font-weight: 600;
 }
 .chart {
   position: relative;
-  height: 150px;
+  height: 110px;
   border-bottom: 1px solid #3a3c44;
   border-top: 1px dashed #2e3036;
 }
@@ -126,10 +129,27 @@ h1 {
   background: #f7a41d;
   border-radius: 2px 2px 0 0;
 }
+.chart.times {
+  height: 72px;
+  margin-top: 8px;
+  border-top: 0;
+}
+.times .group i {
+  position: relative;
+  background: #c792ea;
+}
+.times .group u {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #58c98b;
+  border-radius: 2px 2px 0 0;
+}
 .gauges {
   display: flex;
   gap: 56px;
-  margin-top: 18px;
+  margin-top: 14px;
 }
 .gauge {
   flex: 1;
@@ -159,9 +179,9 @@ h1 {
 }
 .summary {
   width: 100%;
-  margin-top: 14px;
+  margin-top: 12px;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .summary th {
@@ -171,11 +191,12 @@ h1 {
   padding: 3px 12px 3px 0;
 }
 .summary td {
+  white-space: nowrap;
   padding: 3px 12px 3px 0;
   border-top: 1px solid #2e3036;
 }
 .verdict {
-  margin: 18px 0 0;
+  margin: 12px 0 0;
   font-size: 17px;
   font-weight: 600;
 }

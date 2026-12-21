@@ -2,6 +2,7 @@
 // streaming example's server, from Web Workers, and draws the echoes it counts. Open it as
 // index.html?base=<the server's origin>. With `record` in its query, it also posts each sample
 // to the program that serves it, tools/browser_demo/demo.py, which records the run.
+import { add, empty } from "./latency.js";
 import { SAMPLE_MS, STAGES } from "./stages.js";
 import { frame, points } from "./timeline.js";
 import { create } from "./view.js";
@@ -41,17 +42,21 @@ function redraw(done) {
   draw(frame(session, all, all.length, done), all);
 }
 
-// Keeps the echoes of each call of a stage after `ms` milliseconds.
-async function sample(stage, ms, received) {
-  const taken = { stage, ms, received: received.flat() };
+// Keeps what each worker of a stage reported after `ms` milliseconds: the echoes of each call,
+// and the sum of the histograms of their times.
+async function sample(stage, ms, reports) {
+  const received = reports.flatMap((report) => report.received);
+  const latency = reports.reduce((sum, report) => add(sum, report.latency), empty());
+  const taken = { stage, ms, received, latency };
   session.samples.push(taken);
   await report("/sample", taken);
   redraw(false);
 }
 
-// Starts one worker of a stage. Its reports go to `received[slot]`, and `ended` runs once each
-// of its calls ended.
-function startWorker(stage, received, slot, ended) {
+// Starts one worker of a stage. Its reports go to `reports[slot]`, and `ended` runs once each
+// of its calls ended. The session's meta says whether each worker's clock had cross-origin
+// isolation.
+function startWorker(stage, reports, slot, ended) {
   const worker = new Worker("worker.js", { type: "module" });
   worker.onmessage = (event) => {
     if (event.data.done) {
@@ -60,28 +65,34 @@ function startWorker(stage, received, slot, ended) {
       ended();
       return;
     }
-    received[slot] = event.data.received;
+    reports[slot] = event.data;
+    session.meta.isolated = (session.meta.isolated ?? true) && event.data.isolated;
   };
   worker.postMessage({ base, streams: stage.streams, inFlight: stage.inFlight, bytes: stage.bytes });
   return worker;
 }
 
+// A worker's report before its first one: no echo yet.
+function nothing(stage) {
+  return { received: new Array(stage.streams).fill(0), latency: empty() };
+}
+
 async function runStage(stage, index) {
-  const received = Array.from({ length: stage.workers }, () => new Array(stage.streams).fill(0));
+  const reports = Array.from({ length: stage.workers }, () => nothing(stage));
   let left = stage.workers;
   let finish = null;
   const finished = new Promise((resolve) => {
     finish = resolve;
   });
-  const workers = received.map((_, slot) =>
-    startWorker(stage, received, slot, () => {
+  const workers = reports.map((_, slot) =>
+    startWorker(stage, reports, slot, () => {
       left -= 1;
       if (left === 0) finish();
     }),
   );
   const started = performance.now();
-  await sample(index, 0, received);
-  const timer = setInterval(() => sample(index, performance.now() - started, received), SAMPLE_MS);
+  await sample(index, 0, reports);
+  const timer = setInterval(() => sample(index, performance.now() - started, reports), SAMPLE_MS);
   await sleep(stage.seconds * MS_PER_S);
   clearInterval(timer);
   for (const worker of workers) worker.postMessage("stop");

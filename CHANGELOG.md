@@ -83,19 +83,24 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
 - **A recording of a browser's bidirectional streams, under load.** Chrome calls the streaming
   example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`, from Web Workers,
   against the example's server on one thread. The recording replays what that run measured, in
-  five stages that raise the calls, the messages in flight, and the length of a message.
+  five stages that raise the calls, the messages in flight, and the length of a message. The
+  page times each echo, and shows its p50 and its p99.
 
-  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way and each process's share of a core](examples/streaming/browser.gif)
+  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five stages of load, and the page shows the messages a second each way, the p50 and the p99 of an echo's time, and each process's share of a core](examples/streaming/browser.gif)
 
-  - 8 calls of 64-byte messages moved 32,849 messages a second each way. 8 calls of 4,000-byte
-    messages moved 81.3 MiB a second each way. The page read 440,219 echoes, and no call
+  - 8 calls of 64-byte messages moved 58,925 messages a second each way. 8 calls of 4,000-byte
+    messages moved 89.5 MiB a second each way. The page read 768,847 echoes, and no call
     failed.
-  - The server's one thread ran at 35% of a core at most. Chrome's network process ran at 89%
-    to 99% of one in the stages of 8 calls. So the browser's side sets these rates, and the run
-    gives no limit of connect-zig.
-  - It ran on 2026-12-19, at commit `bda55d8`, with Chrome 158 and `@connectrpc/connect-web`
-    2.4.1, on a cloud machine of 4 cores of an Intel Xeon at 2.30 GHz. The browser and the
-    server shared those cores.
+  - With 1 message in flight, an echo took 0.15 ms at the p50 and 0.23 ms at the p99. With 16
+    in flight on each of 8 calls, a message waits behind the others: the p50 was 1.9 ms, and
+    the p99 5.3 ms.
+  - The server's one thread ran at 60% of a core at most. Chrome's network process ran at 75%
+    to 95% of one with more than one message in flight. So the browser's side sets these rates,
+    and the run gives no limit of connect-zig.
+  - It ran on 2026-12-20, at commit `c6e737b`, with Chrome 156 and `@connectrpc/connect-web`
+    2.4.1, in a Linux virtual machine of 10 cores on an Apple M1 Pro. The browser and the
+    server shared those cores. [browser.mp4](examples/streaming/browser.mp4) holds the
+    recording as a video.
   - `python3 tools/browser_demo/demo.py` records and renders it again, and its `serve` runs the
     page for your own browser. [tools/browser_demo](tools/browser_demo) says what each number
     counts.

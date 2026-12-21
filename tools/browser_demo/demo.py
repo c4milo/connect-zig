@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Records a browser's bidirectional streams over WebSocket, and renders the run as a GIF.
+"""Records a browser's bidirectional streams over WebSocket, and renders the run as a GIF and an MP4.
 
     python3 tools/browser_demo/demo.py [record | render | serve]
 
 `record` builds the streaming example's server and the page of tools/browser_demo/page, starts
 both, and starts Chrome on the page. The page runs each stage of page/stages.js for real, from
-Web Workers, with Buf's client for the browser, and posts each sample of the echoes it counted.
-The script keeps each sample with its own clock, the CPU seconds of the server and the CPU
-seconds of Chrome's network process, and writes the run to tools/browser_demo/session.json. It
-reads /proc, so it records on Linux.
+Web Workers, with Buf's client for the browser, and posts each sample of the echoes it counted,
+with the histogram of their times. The script serves the page with cross-origin isolation, so
+the page's clock reads in steps of 5 microseconds. It keeps each sample with its own clock, the
+CPU seconds of the server and the CPU seconds of Chrome's network process, and writes the run to
+tools/browser_demo/session.json. It reads /proc, so it records on Linux. Where /proc/cpuinfo
+names no CPU model, as in a virtual machine, `MACHINE` names it.
 
 `render` renders composition.html over that session with HyperFrames into
-examples/streaming/browser.gif. With no word, the script records and renders.
+examples/streaming/browser.gif and examples/streaming/browser.mp4. With no word, the script
+records and renders.
 
 `serve` starts the server and the page for a person's own browser, prints the page's address,
 and runs until it is interrupted. It records nothing.
@@ -41,15 +44,21 @@ PAGE = HERE / "page"
 SESSION = HERE / "session.json"
 TEMPLATE = HERE / "composition.html"
 EXAMPLE = ROOT / "examples" / "streaming"
-OUTPUT = EXAMPLE / "browser.gif"
+GIF = EXAMPLE / "browser.gif"
+MP4 = EXAMPLE / "browser.mp4"
 HYPERFRAMES = "hyperframes@0.9.52"
-FPS = "12"
+# Frames a second of the GIF and of the MP4.
+GIF_FPS = "12"
+MP4_FPS = "30"
+# The headers of cross-origin isolation, which give the page and its workers a clock in steps of
+# 5 microseconds. A WebSocket connection to the server's other origin still opens under them.
+ISOLATION = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"}
 # The seconds the recording shows the page before the first sample, and the summary at the end.
 TIMING = {"lead_s": 1.5, "hold_s": 7.0}
 # The files the server is built from, whose commit a recording names: these paths, but their
 # documents and recordings.
 SERVER_PATHS = ["build.zig", "build.zig.zon", "build", "src", "examples/streaming", "examples/harness"]
-SERVER_PATHS += [":(exclude)*.md", ":(exclude)*.gif"]
+SERVER_PATHS += [":(exclude)*.md", ":(exclude)*.gif", ":(exclude)*.mp4"]
 CHROME_NAMES = ["chromium", "chromium-browser", "google-chrome"]
 NETWORK_PROCESS = "--utility-sub-type=network.mojom.NetworkService"
 # The most processes between Chrome and one that it started, which a walk to the first reads.
@@ -99,9 +108,11 @@ def network_pid(chrome):
 
 
 def machine():
-    """The CPU model and the cores of this machine, as the recording names them."""
+    """The CPU model and the cores of this machine, as the recording names them. `MACHINE` names
+    the model where /proc/cpuinfo names none."""
     models = re.findall(r"^model name\s*:\s*(.+)$", pathlib.Path("/proc/cpuinfo").read_text(), re.MULTILINE)
-    model = re.sub(r"\s+", " ", models[0]) if models else os.uname().machine
+    named = re.sub(r"\s+", " ", models[0]) if models else None
+    model = named or os.environ.get("MACHINE") or os.uname().machine
     return f"{model}, {os.cpu_count()} cores, {os.uname().sysname}"
 
 
@@ -182,6 +193,11 @@ def handler_of(recorder, folder):
             take(body)
             self.send_response(http.HTTPStatus.NO_CONTENT)
             self.end_headers()
+
+        def end_headers(self):
+            for name, value in ISOLATION.items():
+                self.send_header(name, value)
+            super().end_headers()
 
         def log_message(self, *args):
             pass
@@ -288,8 +304,15 @@ def record():
     meta = dict(result["meta"], server=server, machine=machine(), date=datetime.date.today().isoformat())
     session = {"meta": meta, "timing": TIMING, "sample_ms": result["sample_ms"], "stages": result["stages"]}
     session["samples"] = recorder.samples
-    SESSION.write_text(json.dumps(session, indent=1) + "\n")
+    SESSION.write_text(session_text(session))
     print(f"recorded {len(recorder.samples)} samples of {len(result['stages'])} stages")
+
+
+def session_text(session):
+    """The session as JSON, with each sample on a line of its own."""
+    head = json.dumps({key: value for key, value in session.items() if key != "samples"}, indent=1)
+    samples = ",\n".join("  " + json.dumps(sample, separators=(",", ":")) for sample in session["samples"])
+    return head[:-2] + ',\n "samples": [\n' + samples + "\n ]\n}\n"
 
 
 def duration(session):
@@ -308,7 +331,7 @@ def composition(session, dist):
 
 
 def render():
-    """Renders the session with HyperFrames into examples/streaming/browser.gif."""
+    """Renders the session with HyperFrames into examples/streaming/browser.gif and browser.mp4."""
     session = json.loads(SESSION.read_text())
     env = dict(os.environ, HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1", HYPERFRAMES_SKIP_SKILLS="1")
     hyperframes = ["npx", "-y", HYPERFRAMES]
@@ -318,9 +341,12 @@ def render():
         init = [*hyperframes, "init", str(project), "--example", "blank", "--non-interactive", "--skip-skills"]
         subprocess.run(init, env=env, check=True, capture_output=True)
         (project / "index.html").write_text(composition(session, dist))
-        gif = ["--format", "gif", "--fps", FPS, "--gif-loop", "0", "--quiet", "-o", str(OUTPUT)]
-        subprocess.run([*hyperframes, "render", str(project), *gif], env=env, check=True)
-    print(f"{OUTPUT.relative_to(ROOT)}: {duration(session)} s, {OUTPUT.stat().st_size // 1024} KiB")
+        gif = ["--format", "gif", "--fps", GIF_FPS, "--gif-loop", "0", "--quiet", "-o", str(GIF)]
+        mp4 = ["--format", "mp4", "--fps", MP4_FPS, "--quiet", "-o", str(MP4)]
+        for options in [gif, mp4]:
+            subprocess.run([*hyperframes, "render", str(project), *options], env=env, check=True)
+    for output in [GIF, MP4]:
+        print(f"{output.relative_to(ROOT)}: {duration(session)} s, {output.stat().st_size // 1024} KiB")
 
 
 def main():
