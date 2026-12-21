@@ -119,10 +119,11 @@ names the code that ran. The last line names the machine and the date.
   garbage collector or a batch of echoes, and the messages that come due wait. The lag column
   gives the size of that part.
 - An open loop sends each message alone on 8 connections, and its round trip is longer than
-  that of one message in flight on one call. Its p99 changes little from 25% to 90% of the peak,
-  so the open loops show the browser's work on 8 calls, not a queue at the server. Its p50 moves
-  a lot from run to run, so the table gives each range. Step 80 of
-  [docs/design.md](../../docs/design.md) gives the numbers.
+  that of one message in flight on one call. Its p99 changes little from 25% to 90% of the peak.
+  A capture of the loopback device put connect-zig's part at 26 µs at the p50 and 1.7 ms at the
+  p99. Each worker's garbage collector and the virtual machine give the rest: the machine wakes
+  a thread that sleeps up to 4 ms late. The p50 moves a lot from run to run, so the table gives
+  each range. Steps 80 and 81 of [docs/design.md](../../docs/design.md) give the numbers.
 
 ## Run it
 

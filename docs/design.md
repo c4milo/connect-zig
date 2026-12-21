@@ -4602,13 +4602,63 @@ ran on Linux x86-64 with Zig 0.16.0.
   - The owner ruled on 2026-12-20, after this step's push, that the recording is the MP4 alone.
     `render` writes no GIF, `examples/streaming/browser.gif` is gone, and the example's README
     and the changelog link the MP4.
+- **Step 81, the cause of the open loops' tail in the browser's recording** (step 80, the owner's
+  request of 2026-12-20). Step 80 left open why the open loops took 5.5 to 7.2 ms at the p99, where
+  one call with 16 messages in flight took 0.51 ms. Scratch changes to the page and a scratch
+  wrapper of `demo.py` ran each test once, at commit `99223da`, in the virtual machine of step 80,
+  on 2026-12-20. No file of the repository changed for them.
+  - One worker with one paced call at 15,000 messages a second had a p99 of 2.3 ms. Its event
+    loop stopped for about 2 ms every 107 ms, and the pauses of its echoes fell at those stops.
+    8 calls in one worker gave 2.5 ms, so the count of calls is not the cause.
+  - V8's trace of each collection (`--js-flags=--trace-gc --trace-gc-nvp`) showed the stops. The
+    pacer ticked 141,000 times a second, and each tick posts a message event, which only a full
+    collection frees. The worker ran 8.4 full collections a second, at the rate of its stops.
+  - A pacer thread that sleeps in `Atomics.wait` and wakes the worker through
+    `Atomics.waitAsync` cut the full collections to 0.8 a second. Its wakes came 2 to 4 ms
+    late, so its p99 was 5.8 ms, and the round trip from send to echo rose from 0.15 to 0.64 ms
+    at the p50. So the pacer stays a spin.
+  - The closed loops stop too. At 59,000 messages a second, one call with 16 in flight ran 9.8
+    young-generation collections a second, each 2.5 ms at the median. Buf's client allocated
+    about 5.6 KB a message. A closed loop delays only its 16 messages at each stop, so the stops
+    show at its p99.9, 3.4 to 4.5 ms in four runs, and not at its p99.
+  - A worker that only spins, with no call, raised a paced worker's p99 from 2.1 to 4.3 ms, and
+    three such workers raised it to 9.7 ms. The paced worker's involuntary context switches rose
+    from 657 a second to 6,103 and to 18,411. Two paced workers had about 6,000 each.
+  - With two paced workers, each had no echo for 1 ms or more 41% to 54% of the time. Both had
+    none at once 33% to 45% of the time, where independent pauses give 18% to 29%. So a shared
+    cause delays both workers.
+  - A capture of the loopback device, with the kernel's timestamps, timed connect-zig's own
+    part. It counted from each message's segment to its echo's segment, on each connection
+    whose pairing held: 7 of 8 in the first stage, and each one in the others. pgbench on the
+    Mac was paused for it, and a Chrome renderer of the Mac held most of one core:
+
+    | Stage | Messages a second | p50, µs | p99, ms | p99.9, ms |
+    |---|---|---|---|---|
+    | 1 worker, 8 paced calls | 15,000 | 22 | 0.90 | 3.2 |
+    | 2 workers, 4 paced calls each | 15,000 | 26 | 1.65 | 4.5 |
+    | 1 call, 16 in flight | 37,000 | 18 | 0.46 | 1.5 |
+
+  - In the same run the browser gave a p99 of 5.8 ms for the second stage, and 4.9 ms from send
+    to echo. So most of the tail is in the browser, and the server adds a smaller one.
+  - A C program in the same virtual machine timed the wake of a thread through an `eventfd`,
+    every 67 µs. With a waker that spins, the wake took 47 µs at the p99. With a waker that
+    sleeps between wakes, it took 20 µs at the p50, 597 µs at the p99, and 3.8 ms at the p99.9.
+    connect-zig's thread sleeps between messages, and its tail on the wire has the same size.
+  - The capture also changed the browser's numbers. With it, the second stage's p50 was 0.17 ms;
+    without it, 1.0 ms in two runs. A process that keeps the machine's cores awake makes wakes
+    fast. This likely explains the two levels of step 80's p50; no test isolated it.
+  - So the open loops' tail comes from the browser's garbage collector and from the virtual
+    machine's late wakes. connect-zig's own time was 18 to 26 µs a message at the p50. The
+    recording gives no tail of connect-zig on a machine with no virtual machine.
+  - The changelog and `tools/browser_demo/README.md` said that the open loops showed the
+    browser's work on 8 calls, not a queue at the server. They now give the server's part and
+    the two causes. No code changed.
 
 ### Work not done yet
 
-- Why the open loops of the browser's recording took 5.5 to 7.2 ms at the p99 from 25% to 90%
-  of the peak, where one call with 16 messages in flight took 0.51 ms at a higher rate (step 80).
-  The p99 of the pacer's lag was 2.5 to 2.8 ms. Why their p50 was 0.86 to 1.1 ms at 25% and
-  0.21 to 0.26 ms at 75%. colibri and Chrome both set `TCP_NODELAY`.
+- The tail of a browser's call to connect-zig on a Linux machine with no virtual machine. In
+  OrbStack's virtual machine, a thread that sleeps wakes up to 3.8 ms late at the p99.9, and
+  that sets the open loops' tail (step 81).
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
   connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a

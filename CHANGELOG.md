@@ -94,9 +94,10 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     failed.
   - With 1 message in flight on 1 call, an echo took 0.15 ms at the p50 and 0.23 ms at the p99.
     With 16 in flight on 1 call, the p99 was 0.51 ms at 59,000 messages a second.
-  - The open loops' p99 was 5.5 to 7.2 ms from 25% to 90% of the peak, and the p99 of the
-    pacer's lag alone was 2.5 to 2.8 ms. So these times show the browser's work on 8 calls, not
-    a queue at the server.
+  - The open loops' p99 was 5.5 to 7.2 ms from 25% to 90% of the peak. A capture of the
+    loopback device timed connect-zig's part at 15,000 messages a second: 26 µs at the p50 and
+    1.7 ms at the p99. Each worker's garbage collector and the virtual machine give the rest.
+    The machine wakes a thread that sleeps up to 4 ms late (design §8 step 81).
   - The server's one thread ran at 62% of a core at most. Chrome's network process ran at 88% to
     99% of one at the highest rates. So the browser's side sets these rates, and the run gives
     no limit of connect-zig.
