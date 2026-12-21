@@ -89,8 +89,8 @@ comptime {
 ```
 
 `memset_applies` holds on Linux under Zig 0.16 alone, so the export does nothing on macOS. In
-connect-zig's WebSocket benchmark on arm64 Linux, it cut a 1 KiB echo with permessage-deflate
-from 12.0 µs to 7.0 µs.
+`bench-websocket`, connect-zig's in-memory WebSocket benchmark, on arm64 Linux, it cut a 1 KiB
+echo with permessage-deflate from 12.0 µs to 7.0 µs.
 
 ## 2. Generate code
 

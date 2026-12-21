@@ -31,8 +31,9 @@ stdx, so pin stdx at that commit when your `build.zig.zon` names it.
   shows.
 - **Linux programs: export stdx's `memset`.** Zig 0.16's `memset` stores one octet at a time on
   Linux. Add stdx beside connect-zig, and export its vector `memset` from your root file, as
-  [the guide](docs/guide.md#1-add-the-package) shows. Each example now does. In the WebSocket
-  benchmark on arm64 Linux, a 1 KiB echo with permessage-deflate fell from 12.0 µs to 7.0 µs.
+  [the guide](docs/guide.md#1-add-the-package) shows. Each example now does. In
+  `bench-websocket`, connect-zig's in-memory WebSocket benchmark, on arm64 Linux, a 1 KiB echo
+  with permessage-deflate fell from 12.0 µs to 7.0 µs.
 
 ### Fixed
 
