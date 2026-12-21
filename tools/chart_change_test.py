@@ -54,6 +54,43 @@ class ChangeTest(unittest.TestCase):
         self.assertIn("▼5%", self.change(100, 95).mark("a"))
         self.assertEqual(self.change(100, 95.1).mark("a"), "")
 
+    def based(self, base_rounds, rounds, higher_is_better=True):
+        """A change whose one value names a base: the previous tag's rounds in the same job."""
+        change = chart_change.Change(None, machine)
+        base = {"label": "v0.4.0", "value": sorted(base_rounds)[1], "rounds": base_rounds, "value_rounds": rounds}
+        change.record("a", "a", sorted(rounds)[1], higher_is_better, base=base)
+        return change
+
+    def test_a_value_with_a_base_compares_with_it_and_marks_when_each_round_lies_apart(self):
+        change = self.based([100, 98, 101], [106, 107, 110])
+        self.assertEqual(change.was("a"), 100)
+        self.assertTrue(change.apart("a"))
+        self.assertIn("▲7%", change.mark("a"))
+        lower = self.based([100, 98, 101], [90, 93, 94], higher_is_better=False)
+        self.assertIn("▲7%", lower.mark("a"))
+
+    def test_a_base_whose_rounds_overlap_marks_nothing(self):
+        change = self.based([100, 98, 108], [106, 107, 110])
+        self.assertFalse(change.apart("a"))
+        self.assertFalse(change.counts("a"))
+        self.assertEqual(change.mark("a"), "")
+
+    def test_a_base_with_no_rounds_marks_nothing(self):
+        change = chart_change.Change(None, machine)
+        base = {"label": "v0.4.0", "value": 100, "rounds": [], "value_rounds": [120]}
+        change.record("a", "a", 120, base=base)
+        self.assertFalse(change.apart("a"))
+        self.assertEqual(change.mark("a"), "")
+
+    def test_a_base_ignores_the_previous_file_and_the_machine(self):
+        previous = {"version": 1, "tag": "v0.3.0", "machine": "x86_64, Xeon", "values": {"a": {"value": 1}}}
+        change = chart_change.Change(previous, machine)
+        base = {"label": "v0.4.0", "value": 100, "rounds": [100], "value_rounds": [120]}
+        change.record("a", "a", 120, base=base)
+        self.assertEqual(change.share("a"), 0.19999999999999996)
+        self.assertIn("v0.4.0's", change.note())
+        self.assertIn("A mark needs each round past each round of v0.4.0.", change.base_note())
+
     def test_a_label_starts_past_the_line_of_a_greater_previous_value(self):
         change = self.change(100, 50)
         self.assertEqual(change.end("a", lambda value: value, 50), 102)

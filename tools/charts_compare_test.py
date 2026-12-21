@@ -56,6 +56,46 @@ class CompareTest(unittest.TestCase):
         self.assertIn("The previous tag has no file of values", text)
         self.assertTrue(text.startswith(charts_compare.heading))
 
+    def based(self, previous, base_rounds, rounds, on=machine):
+        """The comparison of a chart whose one value names a base, the previous tag's build in the
+        same job, with the previous tag's files of `previous`."""
+        with tempfile.TemporaryDirectory() as work:
+            before, after = pathlib.Path(work, "before"), pathlib.Path(work, "after")
+            for name, values in previous.items():
+                write(before, name, values, machine, "v0.4.0")
+            base = {"label": "v0.4.0", "value": sorted(base_rounds)[1], "rounds": base_rounds, "value_rounds": rounds}
+            record = {"label": "small rate", "value": sorted(rounds)[1], "higher_is_better": True, "base": base}
+            text = {
+                "version": chart_change.format_version,
+                "machine": on,
+                "tag": "v0.5.0",
+                "run": "1",
+                "values": {"r": record},
+            }
+            after.mkdir()
+            (after / "websocket.json").write_text(json.dumps(text))
+            return charts_compare.compare(before, after)
+
+    def test_a_value_with_a_base_compares_with_it_on_any_machine(self):
+        text = self.based({}, [100, 101, 99], [110, 112, 111], on="x86_64, Xeon")
+        self.assertIn("against v0.4.0: 1 better and 0 worse by 5% or more, of 1.", text)
+        self.assertIn(
+            "| websocket | small rate, against v0.4.0 in the same job | 100.00 | 111.00 | ▲ 11% better |", text
+        )
+        self.assertIn("compares with that tag's build, run in turns with this one on one runner.", text)
+        self.assertNotIn("another CPU model", text)
+
+    def test_a_base_compares_when_the_previous_tag_ran_on_another_machine(self):
+        text = self.based({"websocket": {"r": 50}}, [100, 101, 99], [110, 112, 111], on="x86_64, Xeon")
+        self.assertIn(
+            "| websocket | small rate, against v0.4.0 in the same job | 100.00 | 111.00 | ▲ 11% better |", text
+        )
+
+    def test_a_base_whose_rounds_overlap_counts_no_change(self):
+        text = self.based({"speed": {"a": 1}}, [100, 101, 112], [110, 108, 111])
+        self.assertIn("0 better and 0 worse by 5% or more, of 1.", text)
+        self.assertIn("| 101.00 | 110.00 | ≈ +8.9%, rounds overlap |", text)
+
     def test_a_value_with_a_reference_counts_its_change_against_it(self):
         def records(zig, rust, reference=True):
             record = {"label": "zig", "value": zig, "higher_is_better": True}
