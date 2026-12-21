@@ -113,7 +113,6 @@ pub const Stage = enum {
 pub const TimeLimit = struct { span_ns: u64, failure: connect.RpcError };
 
 comptime {
-    // A call's counts of messages are as wide as the longest deadline in ns (`Call.received`).
     const deadline_bits = @bitSizeOf(@FieldType(route_app.WebSocket, "deadline_ns"));
     assert(@bitSizeOf(@FieldType(Call, "received")) >= deadline_bits);
     assert(@bitSizeOf(@FieldType(Call, "sent")) >= deadline_bits);
@@ -129,9 +128,8 @@ pub const Call = struct {
     /// The request's query, after the path's "?", copied at the head, or empty.
     query: []const u8 = "",
     head_written: bool = false,
-    /// Messages the call read and wrote, which an interceptor may report. Each message takes more
-    /// than 1 ns, so a count reaches 2^64 only after 584 years, and neither count wraps. Each is
-    /// as wide as the longest deadline in ns (`WebSocket.deadline_ns`, asserted below).
+    /// Messages the call read and wrote, which an interceptor may report. Each count is as wide as
+    /// a deadline in ns (asserted above), and a message takes over 1 ns: none wraps in 584 years.
     received: u64 = 0,
     sent: u64 = 0,
     /// One envelope the response memory had no room for, which goes out before anything else the
