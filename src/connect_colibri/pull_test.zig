@@ -387,7 +387,7 @@ test "decision 33: the interceptors run once around a stream with next" {
     try testing.expectEqual(@as(usize, 1), fixture.app.finishes);
     try testing.expectEqual(@as(?connect.Code, .aborted), fixture.app.outcome);
     // The interceptors read the count of every note sent, those the route held among them.
-    try testing.expectEqual(@as(u32, 50), fixture.app.sent);
+    try testing.expectEqual(@as(u64, 50), fixture.app.sent);
 }
 
 test "decision 33: a call the route refused at its head runs no interceptor at next" {
@@ -410,4 +410,14 @@ test "decision 33: a route table tells a stream with next from one with a respon
     try testing.expect(@hasDecl(rpc.Route(App, support.count, support.Counter, support.options), "next"));
     try testing.expect(!@hasDecl(rpc.Route(App, support.count, support.on_count, support.options), "next"));
     try testing.expectEqual(connect.StreamType.server_stream, support.count.stream_type);
+}
+
+test "a stream with next counts its notes past a u32's largest value" {
+    const start: u64 = std.math.maxInt(u32);
+    var fixture: Fixture = .{ .engine = .{}, .app = .{ .count_start = start } };
+    fixture.call("/test.Svc/Count", "application/grpc+proto", notes_long, true);
+    // The memory fills, so the route holds a note and writes it once the engine takes.
+    try fixture.drain(window);
+    try testing.expectEqualStrings("0", fixture.engine.status());
+    try testing.expectEqual(start + notes_long, fixture.app.sent);
 }

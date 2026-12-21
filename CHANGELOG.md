@@ -10,6 +10,20 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
+### Upgrade
+
+- **Breaking, only for a program that keeps a count of messages.** `Context.received()` and
+  `Context.sent()` return a `u64`, not a `u32`. Widen the field or the buffer that holds one: a
+  `u64` has up to 20 digits, as [examples/streaming](examples/streaming/src/service/constants.zig)
+  shows.
+
+### Fixed
+
+- **A long stream no longer halts a server.** A call counted its messages in a `u32`, so a call
+  past 4,294,967,295 messages stopped a server built ReleaseSafe. A WebSocket call runs until its
+  deadline, one hour by default, and a stream over HTTP has a deadline only when its client sends
+  a timeout. The counts are now `u64`, which no call can fill.
+
 ### Benchmarks
 
 - Each release times a bidirectional call over WebSocket against the previous release, in turns

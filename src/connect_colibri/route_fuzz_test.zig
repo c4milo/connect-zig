@@ -329,7 +329,7 @@ fn check_read(call: *const Call, fixture: *const Fixture) !void {
     try testing.expectEqual(fixture.app.outcome, outcome);
     // A method that answers one message writes it after `on_finish`, which may still fail the call.
     const single = speaks.stream_type == .unary or speaks.stream_type == .client_stream;
-    const sent: u32 = if (!single) fixture.app.sent else if (outcome == null) 1 else 0;
+    const sent: u64 = if (!single) fixture.app.sent else if (outcome == null) 1 else 0;
     try testing.expectEqual(sent, read);
 }
 
@@ -436,7 +436,7 @@ test "fuzz: a route answers any request in its protocol, and keeps nothing for t
 }
 
 /// Requires the request that `check_first` sent to have succeeded with `sent` messages.
-fn expect_success(sent: u32) !void {
+fn expect_success(sent: u64) !void {
     const app = &drawn_fixture.app;
     try testing.expectEqual(@as(?connect.Code, null), app.outcome);
     try testing.expectEqual(@as(u32, 1), app.finishes);

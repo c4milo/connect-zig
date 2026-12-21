@@ -149,7 +149,7 @@ test "Connect protocol, \"Deadlines and Keepalive\": a silent client is closed a
     try testing.expectEqual(@as(usize, 0), fx.app.ends);
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);
     try testing.expectEqual(@as(?connect.Code, .unavailable), fx.app.outcome);
-    try testing.expectEqual(@as(u32, 1), fx.app.received);
+    try testing.expectEqual(@as(u64, 1), fx.app.received);
     // The close of the connection that follows runs no second `on_finish`.
     fx.finish(.sent);
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);

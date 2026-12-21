@@ -59,7 +59,8 @@ const joined_len_max = message_bytes;
 const head_len_max = 1024;
 /// The base of the counts a handler writes.
 const decimal = 10;
-const count_len_max = 10;
+/// The digits of a u64, at most: room for the count a handler writes.
+const count_len_max = 20;
 /// A text longer than the room of a call's M message and of its S message.
 const long_text = "a" ** constants.trailer_bytes;
 /// The key of RFC 6455 §1.3's example handshake.
@@ -73,7 +74,7 @@ pub const App = struct {
     /// The request messages whose repeated fields did not all fit a route's storage.
     messages_past_storage: u64 = 0,
     /// The message at which `on_message` fails, counted from 1.
-    fail_at: ?u32 = null,
+    fail_at: ?u64 = null,
     /// The interceptor refuses the call.
     refuse_call: bool = false,
     /// The time that the interceptor leaves a call it lets in (`Context.end_after`).
@@ -91,8 +92,10 @@ pub const App = struct {
     messages: usize = 0,
     finishes: usize = 0,
     outcome: ?connect.Code = null,
-    received: u32 = 0,
-    sent: u32 = 0,
+    received: u64 = 0,
+    sent: u64 = 0,
+    /// What `on_call` adds to both counts, so a test starts them at a u32's largest value.
+    count_start: u64 = 0,
     /// The handlers' calls.
     handled: usize = 0,
     ends: usize = 0,
@@ -109,6 +112,8 @@ pub const Watch = struct {
         if (app.refuse_call) return .{ .code = .permission_denied, .message = "not you" };
         app.calls += 1;
         app.timeout_ns = ctx.timeout_ns();
+        ctx.call.received += app.count_start;
+        ctx.call.sent += app.count_start;
         return null;
     }
 

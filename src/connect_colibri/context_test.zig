@@ -29,6 +29,9 @@ const notes_bytes = 64;
 const five_seconds_ns = 5_000_000_000;
 
 /// What the handlers and the interceptor read.
+/// The gzip coder of the unary call whose reply is compressed.
+threadlocal var gzip_encoder: connect.GzipEncoder align(@alignOf(connect.GzipEncoder)) = undefined;
+
 const App = struct {
     cpu_features: platform.CpuFeatures = support.cpu_features,
     path: []const u8 = "",
@@ -41,8 +44,11 @@ const App = struct {
     who_at_end: ?[]const u8 = null,
     header_count: usize = 0,
     query: []const u8 = "",
-    received: u32 = 0,
-    sent: u32 = 0,
+    received: u64 = 0,
+    sent: u64 = 0,
+    /// What `on_call` adds to both counts, so a test starts them at a u32's largest value.
+    count_start: u64 = 0,
+    codings: rpc.Codings = .{},
     /// The octets of the text the unary handler read.
     text_len: usize = 0,
 };
@@ -50,8 +56,10 @@ const App = struct {
 /// Reads the request through `AnyRequest`, marks the response through `AnyResponse`, and counts
 /// the call's messages once it ends.
 const Mark = struct {
-    pub fn on_call(app: *App, _: *rpc.Context, request: *const rpc.AnyRequest, response: *rpc.AnyResponse) ?connect.RpcError {
+    pub fn on_call(app: *App, ctx: *rpc.Context, request: *const rpc.AnyRequest, response: *rpc.AnyResponse) ?connect.RpcError {
         app.who_seen_by_interceptor = request.header("X-Who");
+        ctx.call.received += app.count_start;
+        ctx.call.sent += app.count_start;
         response.add_header("x-mark", "on-call") catch return .{ .code = .internal };
         return null;
     }
@@ -207,6 +215,7 @@ const Head = struct {
     query: ?[]const u8 = null,
     content_type: ?[]const u8 = "application/grpc+proto",
     timeout: ?[]const u8 = null,
+    accept_encoding: ?[]const u8 = null,
 };
 
 const Fixture = struct {
@@ -219,6 +228,7 @@ const Fixture = struct {
         if (head.content_type) |content_type| test_section.append("content-type", content_type) catch unreachable;
         test_section.append("x-who", "ada") catch unreachable;
         if (head.timeout) |timeout| test_section.append("grpc-timeout", timeout) catch unreachable;
+        if (head.accept_encoding) |coding| test_section.append("accept-encoding", coding) catch unreachable;
         // colibri's `Headers` reads the lines through this slice while the router handles the head.
         const lines = test_section.slice();
         // The route reads its body through `on_data`, so the head's reader holds no octet.
@@ -274,9 +284,9 @@ test "a unary handler reads the call through ctx and request, and writes through
     try testing.expectEqualStrings("ada", app.who_seen_by_interceptor.?);
     try testing.expectEqual(@as(usize, 3), app.header_count);
     try testing.expectEqualStrings("", app.query);
-    try testing.expectEqual(@as(u32, 1), app.received);
+    try testing.expectEqual(@as(u64, 1), app.received);
     // `on_finish` sees a one-message response before it goes out, so it may still refuse it.
-    try testing.expectEqual(@as(u32, 0), app.sent);
+    try testing.expectEqual(@as(u64, 0), app.sent);
     // What the handler and the interceptor wrote reaches the engine.
     try testing.expectEqualStrings("on-call", fixture.engine.field("x-mark").?);
     try testing.expectEqualStrings("say", fixture.engine.field("x-handler").?);
@@ -329,7 +339,7 @@ test "a stream's envelope that two events cut is read once, joined, and a cut en
     joined.give(envelope[envelope.len / 2 ..], false);
     joined.give("", true);
     try testing.expect(joined.engine.ended);
-    try testing.expectEqual(@as(u32, 1), joined.app.received);
+    try testing.expectEqual(@as(u64, 1), joined.app.received);
     try testing.expectEqualStrings("0", joined.engine.field("grpc-status").?);
     // gRPC's "Length-Prefixed-Message": a body that ends inside an envelope fails the call.
     var cut: Fixture = .{};
@@ -356,8 +366,8 @@ test "a client stream's handler reads each message and the headers through its r
     try testing.expect(fixture.engine.ended);
     try testing.expectEqualStrings("ada", fixture.app.who.?);
     try testing.expectEqual(@as(usize, 2), fixture.app.header_count);
-    try testing.expectEqual(@as(u32, 3), fixture.app.received);
-    try testing.expectEqual(@as(u32, 0), fixture.app.sent);
+    try testing.expectEqual(@as(u64, 3), fixture.app.received);
+    try testing.expectEqual(@as(u64, 0), fixture.app.sent);
 }
 
 test "a type handler's on_end reads the request's headers, after no message at all" {
@@ -366,7 +376,7 @@ test "a type handler's on_end reads the request's headers, after no message at a
     fixture.send(0);
     try testing.expect(fixture.engine.ended);
     try testing.expectEqualStrings("ada", fixture.app.who_at_end.?);
-    try testing.expectEqual(@as(u32, 0), fixture.app.received);
+    try testing.expectEqual(@as(u64, 0), fixture.app.received);
 }
 
 test "a server stream's handler writes headers, messages and trailers through its response stream" {
@@ -377,5 +387,39 @@ test "a server stream's handler writes headers, messages and trailers through it
     try testing.expectEqualStrings("open", fixture.engine.field("x-stream").?);
     try testing.expectEqualStrings("closed", fixture.engine.field("x-stream-end").?);
     try testing.expectEqualStrings("0", fixture.engine.field("grpc-status").?);
-    try testing.expectEqual(@as(u32, 1), fixture.app.sent);
+    try testing.expectEqual(@as(u64, 1), fixture.app.sent);
+}
+
+test "a call counts its messages past a u32's largest value" {
+    const start: u64 = std.math.maxInt(u32);
+    // A client stream, a type handler's stream, a server stream, and a unary call.
+    const cases = [_]struct { path: []const u8, sends: usize, received: u64, sent: u64 }{
+        .{ .path = "/test.Svc/Gather", .sends = 3, .received = start + 3, .sent = start },
+        .{ .path = "/test.Svc/Tally", .sends = 2, .received = start + 2, .sent = start },
+        .{ .path = "/test.Svc/Watch", .sends = 1, .received = start + 1, .sent = start + 1 },
+    };
+    for (cases) |case| {
+        var fixture: Fixture = .{};
+        fixture.app.count_start = start;
+        fixture.open(.{ .path = case.path }, false);
+        fixture.send(case.sends);
+        try testing.expect(fixture.engine.ended);
+        try testing.expectEqual(case.received, fixture.app.received);
+        try testing.expectEqual(case.sent, fixture.app.sent);
+    }
+    // A unary call writes its one message after `on_finish`, so the app never sees that count.
+    // The test checks that the call ends, with a reply plain and with a reply in gzip.
+    var unary: Fixture = .{};
+    unary.app.count_start = start;
+    unary.open(.{ .path = "/test.Svc/Say" }, false);
+    unary.send(1);
+    try testing.expect(unary.engine.ended);
+    var compressed: Fixture = .{};
+    compressed.app.count_start = start;
+    compressed.app.codings = .{ .encoders = .{ .gzip = &gzip_encoder } };
+    compressed.open(.{ .path = "/test.Svc/Say", .content_type = "application/proto", .accept_encoding = "gzip" }, false);
+    var payload: [note_bytes]u8 = undefined;
+    compressed.give(support.protobuf_encoder.encode(Note, &.{ .text = "hi" }, &payload, .{ .format = .binary }) catch unreachable, true);
+    try testing.expect(compressed.engine.ended);
+    try testing.expectEqual(start + 1, compressed.app.received);
 }

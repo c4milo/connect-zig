@@ -49,7 +49,7 @@ pub const App = struct {
     /// The code the call ended with, or null for a success.
     outcome: ?connect.Code = null,
     /// The messages the call counted as sent when it finished.
-    sent: u32 = 0,
+    sent: u64 = 0,
     /// The calls whose route failed, which the router's error handler answered.
     errors: u32 = 0,
 };

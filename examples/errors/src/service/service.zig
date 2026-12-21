@@ -63,7 +63,7 @@ fn with_interceptors(comptime interceptors: []const type) rpc.RouteOptions {
 /// Writes the counts of messages the call read and wrote as trailers. The trailers go out as
 /// soon as `on_finish` returns, so one room serves every call.
 fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
-    // A u32 has at most `count_len_max` digits, so each count fits.
+    // A u64 has at most `count_len_max` digits, so each count fits.
     const received = std.fmt.bufPrint(&room.received_digits, "{d}", .{ctx.received()}) catch unreachable;
     const sent = std.fmt.bufPrint(&room.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
     response.add_trailer(received_trailer, received) catch {};

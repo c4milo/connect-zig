@@ -38,7 +38,7 @@ fn start_chat() !*Fixture {
 fn expect_finished(fx: *const Fixture, code: connect.Code) !void {
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);
     try testing.expectEqual(@as(?connect.Code, code), fx.app.outcome);
-    try testing.expectEqual(@as(u32, 1), fx.app.received);
+    try testing.expectEqual(@as(u64, 1), fx.app.received);
     try testing.expectEqual(@as(usize, 0), fx.app.ends);
 }
 

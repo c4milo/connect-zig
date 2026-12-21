@@ -4689,6 +4689,9 @@ ran on Linux x86-64 with Zig 0.16.0.
     call in memory, with permessage-deflate off and on. `tools/perf_check.sh` counts it beside
     the other programs. Until `bench/instructions.txt` holds its rows, the check prints each
     count as new and passes.
+  - The work found that a call counted its messages in a `u32`, which a long stream could fill,
+    and a ReleaseSafe server then stopped. The owner ruled on 2026-12-20 that the counts become
+    `u64`. Each message takes more than 1 ns, so a count reaches 2^64 only after 584 years.
 
 ### Work not done yet
 

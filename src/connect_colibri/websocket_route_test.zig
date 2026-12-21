@@ -203,7 +203,7 @@ test "Connect protocol, \"WebSocket Streaming RPCs\": a client stream's handler 
     try testing.expectEqual(@as(usize, 1), fx.app.ends);
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);
     try testing.expectEqual(@as(?connect.Code, null), fx.app.outcome);
-    try testing.expectEqual(@as(u32, 2), fx.app.received);
+    try testing.expectEqual(@as(u64, 2), fx.app.received);
     // Connect protocol, "Connection Closure": the server reads on until the client's Close frame,
     // and then ends its response, which closes the connection.
     try testing.expect(!fx.engine.ended);
@@ -243,8 +243,8 @@ test "Connect protocol, \"Message Ordering and Cardinality\": a bidirectional st
     fx.send_text("C");
     try fx.expect_text("S{\"metadata\":{\"x-count\":[\"2\"]}}");
     try fx.expect_close(1000);
-    try testing.expectEqual(@as(u32, 2), fx.app.sent);
-    try testing.expectEqual(@as(u32, 2), fx.app.received);
+    try testing.expectEqual(@as(u64, 2), fx.app.sent);
+    try testing.expectEqual(@as(u64, 2), fx.app.received);
     try testing.expectEqual(@as(?connect.Code, null), fx.app.outcome);
 }
 
@@ -278,7 +278,7 @@ test "decision 60: a function handler takes its whole request at the client's en
     try fx.expect_note(.json, "many");
     try fx.expect_text("S{}");
     try fx.expect_close(1000);
-    try testing.expectEqual(@as(u32, 2), fx.app.received);
+    try testing.expectEqual(@as(u64, 2), fx.app.received);
     try testing.expectEqual(@as(usize, 1), fx.app.finishes);
 }
 
@@ -400,4 +400,21 @@ test "RFC 7692 §7: permessage-deflate with no context takeover compresses the m
     try fx.expect_text("S{\"metadata\":{\"x-count\":[\"4\"]}}");
     try fx.expect_close(1000);
     try testing.expectEqual(@as(usize, 1), fx.decoders_free());
+}
+
+test "a WebSocket call counts its messages past a u32's largest value" {
+    const fx = start();
+    fx.app.count_start = std.math.maxInt(u32);
+    fx.shake(.{ .path = chat_path });
+    fx.send_text("M[]");
+    fx.send_note(.json, "one");
+    try fx.expect_text("M[]");
+    try fx.expect_note(.json, "one");
+    fx.send_note(.json, "two");
+    try fx.expect_note(.json, "two");
+    fx.send_text("C");
+    try fx.expect_text("S{\"metadata\":{\"x-count\":[\"4294967297\"]}}");
+    try fx.expect_close(1000);
+    try testing.expectEqual(@as(u64, std.math.maxInt(u32)) + 2, fx.app.received);
+    try testing.expectEqual(@as(u64, std.math.maxInt(u32)) + 2, fx.app.sent);
 }

@@ -41,12 +41,12 @@ pub const Context = struct {
     }
 
     /// The messages the call read so far.
-    pub fn received(ctx: *const Context) u32 {
+    pub fn received(ctx: *const Context) u64 {
         return ctx.call.received;
     }
 
     /// The messages the call wrote so far.
-    pub fn sent(ctx: *const Context) u32 {
+    pub fn sent(ctx: *const Context) u64 {
         return ctx.call.sent;
     }
 

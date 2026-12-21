@@ -9,6 +9,7 @@ const http = @import("colibri").http;
 const constants = @import("constants.zig");
 const transcoding_raw = @import("transcoding/transcoding_raw.zig");
 const websocket_tunnel = @import("websocket_tunnel.zig");
+const route_app = @import("route_app.zig");
 
 /// The request's headers, copied at its head into the request's entry of the router pool, so the
 /// handler and its interceptors read them for the whole call.
@@ -111,6 +112,13 @@ pub const Stage = enum {
 /// A span from the instant `on_call` ran, and the error that ends a call that runs past it.
 pub const TimeLimit = struct { span_ns: u64, failure: connect.RpcError };
 
+comptime {
+    // A call's counts of messages are as wide as the longest deadline in ns (`Call.received`).
+    const deadline_bits = @bitSizeOf(@FieldType(route_app.WebSocket, "deadline_ns"));
+    assert(@bitSizeOf(@FieldType(Call, "received")) >= deadline_bits);
+    assert(@bitSizeOf(@FieldType(Call, "sent")) >= deadline_bits);
+}
+
 pub const Call = struct {
     reply: connect.server.Reply,
     response: *server.Response,
@@ -121,9 +129,11 @@ pub const Call = struct {
     /// The request's query, after the path's "?", copied at the head, or empty.
     query: []const u8 = "",
     head_written: bool = false,
-    /// Messages the call read and wrote, which an interceptor may report.
-    received: u32 = 0,
-    sent: u32 = 0,
+    /// Messages the call read and wrote, which an interceptor may report. Each message takes more
+    /// than 1 ns, so a count reaches 2^64 only after 584 years, and neither count wraps. Each is
+    /// as wide as the longest deadline in ns (`WebSocket.deadline_ns`, asserted below).
+    received: u64 = 0,
+    sent: u64 = 0,
     /// One envelope the response memory had no room for, which goes out before anything else the
     /// call writes (`write_held`). It points into the reply's scratch storage, and is empty when
     /// the call holds none. Only a route with `next` holds one (`pull.zig`).

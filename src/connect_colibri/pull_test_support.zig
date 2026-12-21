@@ -83,7 +83,10 @@ pub const App = struct {
     finishes: usize = 0,
     outcome: ?connect.Code = null,
     /// The messages the call counted as sent when it finished.
-    sent: u32 = 0,
+    sent: u64 = 0,
+    /// What `on_call` adds to the count of sent messages, so a test starts it at a u32's largest
+    /// value.
+    count_start: u64 = 0,
 };
 
 /// The error of a call that ends at the time that the interceptor left it.
@@ -96,6 +99,7 @@ pub const Watch = struct {
         app.calls += 1;
         if (app.time_limit_ns) |span_ns| ctx.end_after(span_ns, time_is_up);
         if (app.refuse_call) return .{ .code = .permission_denied, .message = "refused" };
+        ctx.call.sent += app.count_start;
         return null;
     }
 
