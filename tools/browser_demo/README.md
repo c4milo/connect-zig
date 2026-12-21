@@ -16,8 +16,8 @@ python3 tools/browser_demo/demo.py [record | render | serve]
   whose peak is the median of the five.
 - `render` renders [composition.html](composition.html) over that run with
   [HyperFrames](https://github.com/heygen-com/hyperframes) 0.9.52 into
-  `examples/streaming/browser.gif`, at 12 frames a second, and `examples/streaming/browser.mp4`,
-  at 30. The recording replays the run at three times its speed.
+  `examples/streaming/browser.mp4`, at 30 frames a second. The recording replays the run at
+  three times its speed.
 - `serve` starts the server and the page for your own browser, prints the page's address, and
   runs until you interrupt it. It records nothing.
 

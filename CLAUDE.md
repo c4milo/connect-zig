@@ -153,8 +153,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Browser demo: `python3 tools/browser_demo/demo.py [record | render | serve]` records a browser
   that calls the streaming example's `Chat` over WebSocket with Buf's `@connectrpc/connect-web`,
   in five closed loops and four open loops at a share of the peak, and times each echo from its
-  due time. It renders the run with HyperFrames into `examples/streaming/browser.gif`, which the
-  example's README and the changelog show, and `examples/streaming/browser.mp4`. `record` runs
+  due time. It renders the run with HyperFrames into `examples/streaming/browser.mp4`, which the
+  example's README and the changelog link. `record` runs
   the page five times, each with a new server and a new Chrome with no window, against the
   example's `zig build serve`, whose second word permits the page's origin. It serves the page
   with cross-origin isolation, so Chrome's clock reads in steps of 5 µs. It keeps each run's

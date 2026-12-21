@@ -87,7 +87,7 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
   peak rate, each message at its due time. The page times each echo from its due time, and the
   end gives the median of five runs, with the least and the most.
 
-  ![A browser's page: Chrome calls Chat over WebSocket with Buf's client in five closed loops and four paced stages, and the page shows the messages a second each way, the p50 and the p99 of an echo's time on a log axis, each process's share of a core, and at the end the median of five runs with their range](examples/streaming/browser.gif)
+  [browser.mp4](examples/streaming/browser.mp4) holds the recording, 41.5 s long.
 
   - 8 calls of 64-byte messages moved 59,000 messages a second each way, 55,000 to 65,000 over
     the five runs. 8 calls of 4,000-byte messages moved 98 MiB a second each way. No call
@@ -102,8 +102,7 @@ one colibri and one stdx. So if your `build.zig.zon` also names colibri or stdx,
     no limit of connect-zig.
   - It ran on 2026-12-20, at commit `463fd32`, with Chrome 156 and `@connectrpc/connect-web`
     2.4.1, in a Linux virtual machine of 10 cores on an Apple M1 Pro. The browser and the
-    server shared those cores. [browser.mp4](examples/streaming/browser.mp4) holds the
-    recording as a video.
+    server shared those cores.
   - `python3 tools/browser_demo/demo.py` records and renders it again, and its `serve` runs the
     page for your own browser. [tools/browser_demo](tools/browser_demo) says what each number
     counts.

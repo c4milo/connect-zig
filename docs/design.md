@@ -4599,6 +4599,9 @@ ran on Linux x86-64 with Zig 0.16.0.
     at commit `463fd32` too, and CI's `scripts` job passed on that commit.
   - Not run: `tools/ci.sh` and `zig build test`. No file of the build, of `src/`, or of an
     example's code changed.
+  - The owner ruled on 2026-12-20, after this step's push, that the recording is the MP4 alone.
+    `render` writes no GIF, `examples/streaming/browser.gif` is gone, and the example's README
+    and the changelog link the MP4.
 
 ### Work not done yet
 

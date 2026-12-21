@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Records a browser's bidirectional streams over WebSocket, and renders the run as a GIF and an MP4.
+"""Records a browser's bidirectional streams over WebSocket, and renders the run as an MP4.
 
     python3 tools/browser_demo/demo.py [record | render | serve]
 
@@ -15,8 +15,7 @@ records on Linux. Where /proc/cpuinfo names no CPU model, as in a virtual machin
 names it.
 
 `render` renders composition.html over that session with HyperFrames into
-examples/streaming/browser.gif and examples/streaming/browser.mp4. With no word, the script
-records and renders.
+examples/streaming/browser.mp4. With no word, the script records and renders.
 
 `serve` starts the server and the page for a person's own browser, prints the page's address,
 and runs until it is interrupted. It records nothing.
@@ -46,11 +45,9 @@ PAGE = HERE / "page"
 SESSION = HERE / "session.json"
 TEMPLATE = HERE / "composition.html"
 EXAMPLE = ROOT / "examples" / "streaming"
-GIF = EXAMPLE / "browser.gif"
 MP4 = EXAMPLE / "browser.mp4"
 HYPERFRAMES = "hyperframes@0.9.52"
-# Frames a second of the GIF and of the MP4.
-GIF_FPS = "12"
+# Frames a second of the MP4.
 MP4_FPS = "30"
 # The headers of cross-origin isolation, which give the page and its workers a clock in steps of
 # 5 microseconds. A WebSocket connection to the server's other origin still opens under them.
@@ -381,7 +378,7 @@ def composition(session, dist):
 
 
 def render():
-    """Renders the session with HyperFrames into examples/streaming/browser.gif and browser.mp4."""
+    """Renders the session with HyperFrames into examples/streaming/browser.mp4."""
     session = json.loads(SESSION.read_text())
     env = dict(os.environ, HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1", HYPERFRAMES_SKIP_SKILLS="1")
     hyperframes = ["npx", "-y", HYPERFRAMES]
@@ -391,12 +388,9 @@ def render():
         init = [*hyperframes, "init", str(project), "--example", "blank", "--non-interactive", "--skip-skills"]
         subprocess.run(init, env=env, check=True, capture_output=True)
         (project / "index.html").write_text(composition(session, dist))
-        gif = ["--format", "gif", "--fps", GIF_FPS, "--gif-loop", "0", "--quiet", "-o", str(GIF)]
         mp4 = ["--format", "mp4", "--fps", MP4_FPS, "--quiet", "-o", str(MP4)]
-        for options in [gif, mp4]:
-            subprocess.run([*hyperframes, "render", str(project), *options], env=env, check=True)
-    for output in [GIF, MP4]:
-        print(f"{output.relative_to(ROOT)}: {duration(session)} s, {output.stat().st_size // 1024} KiB")
+        subprocess.run([*hyperframes, "render", str(project), *mp4], env=env, check=True)
+    print(f"{MP4.relative_to(ROOT)}: {duration(session)} s, {MP4.stat().st_size // 1024} KiB")
 
 
 def main():
