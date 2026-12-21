@@ -13,6 +13,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 root="$(pwd)"
+# The split showed on an AMD EPYC 9V45 alone, so the probe runs there alone and stops at once on
+# any other model.
+model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)"
+case "${model}" in
+    *"AMD EPYC 9V45"*) ;;
+    *)
+        echo "Machine: ${model}, $(uname -m): not the AMD EPYC 9V45, so the probe stops"
+        exit 0
+        ;;
+esac
 go="${GO:-go}"
 seconds=10 warm_seconds=2 connections=8
 small=64 medium=1024
