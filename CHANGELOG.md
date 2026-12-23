@@ -8,6 +8,13 @@ are in [docs/decisions.md](docs/decisions.md), and the steps and their measureme
 connect-zig follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may
 change the public API, and the entry marks each change that does.
 
+## Unreleased
+
+### Fixed
+
+- A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on
+  connect-zig. Its build no longer fails.
+
 ## v0.15.0 (2026-12-21)
 
 connect-zig v0.15.0 moves to colibri v0.30.0 and stdx v0.13.0. colibri gives new names to seven

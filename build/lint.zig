@@ -18,8 +18,10 @@ const commit_lint_range = "origin/main..HEAD";
 const hooks_directory = ".githooks";
 const pre_push_hook = hooks_directory ++ "/pre-push";
 
-/// Adds the lint steps and returns `lint`, or null while pepegrillo is not fetched yet.
-pub fn add(b: *std.Build) ?*std.Build.Step {
+/// Adds the lint steps and returns `lint`, or null while pepegrillo is not fetched yet. `asking` is
+/// the struct of build.zig, by which Zig finds the package that names pepegrillo. With another
+/// one, Zig reads the root project's manifest, which may name a pepegrillo of its own.
+pub fn add(b: *std.Build, comptime asking: type) ?*std.Build.Step {
     const dependency = b.lazyDependency("pepegrillo", .{}) orelse return null;
     const pepegrillo = dependency.module("pepegrillo");
 
@@ -63,7 +65,7 @@ pub fn add(b: *std.Build) ?*std.Build.Step {
     b.step("lint-commits", "Check the commit messages of " ++ commit_lint_range).dependOn(&commits_run.step);
     // `zig build guide` installs pepegrillo's performance method and API guide to zig-out/docs,
     // at the commit build.zig.zon pins (docs/performance.md).
-    const pepegrillo_build = b.lazyImport(@This(), "pepegrillo") orelse return step;
+    const pepegrillo_build = b.lazyImport(asking, "pepegrillo") orelse return step;
     pepegrillo_build.add_guide_step(b, dependency);
     return step;
 }

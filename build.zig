@@ -80,7 +80,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(protovalidate.add(b, graph));
     test_step.dependOn(options_check.add(b, graph));
     test_step.dependOn(transcoding_check.add(b, graph));
-    if (lint.add(b)) |lint_step| test_step.dependOn(lint_step);
+    if (lint.add(b, @This())) |lint_step| test_step.dependOn(lint_step);
     line_coverage.add(b, graph, plugin);
     lean.add(b, graph);
     bench.add(b, graph.public_names, target, graph.oidc != null);
