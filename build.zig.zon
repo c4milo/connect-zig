@@ -34,8 +34,8 @@
         // The generator of `examples/waiting`, never linked into the library (decision 63). Lazy, and
         // requested only when connect-zig is the root build, like pepegrillo.
         .oruga = .{
-            .url = "git+https://github.com/c4milo/oruga#5e0c4469d135f275d7a9421e1785e8058b74b3f8",
-            .hash = "oruga-0.2.0-KnCDO0xnBACciFoy1nLSmnU8ajPzm3PCjWQJ61XMZfrw",
+            .url = "git+https://github.com/c4milo/oruga#9c908339aba502135962befd168c345399b3a242",
+            .hash = "oruga-0.2.1-KnCDO7d3BAAbRf7wjJ23XuqrP9cYuzjaJrX_QXsN0O_m",
             .lazy = true,
         },
     },
