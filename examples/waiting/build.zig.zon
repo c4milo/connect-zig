@@ -14,8 +14,8 @@
         },
         // The generator that turns each function with a `wait` into a state machine, at build time.
         .oruga = .{
-            .url = "git+https://github.com/c4milo/oruga#6de8117e1b3d497f1ab93517456cf698655b3ed4",
-            .hash = "oruga-0.0.0-KnCDO2ywAwDBvWZfOdi4gNDZE1sr-Rx8ibqjzaVie4NJ",
+            .url = "git+https://github.com/c4milo/oruga#5e0c4469d135f275d7a9421e1785e8058b74b3f8",
+            .hash = "oruga-0.2.0-KnCDO0xnBACciFoy1nLSmnU8ajPzm3PCjWQJ61XMZfrw",
         },
         .harness = .{ .path = "../harness" },
     },
