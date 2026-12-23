@@ -18,6 +18,8 @@ const transcoding_fields = @import("transcoding_fields.zig");
 const transcoding_raw = @import("transcoding_raw.zig");
 const route = @import("../route.zig");
 const route_app = @import("../route_app.zig");
+const waiting_calls = @import("../waiting/waiting_calls.zig");
+const waiting_route = @import("../waiting/waiting_route.zig");
 
 /// The router entries that serve the `google.api.http` rules of `methods` through HTTP transcoding.
 /// `methods` is a tuple of `.{ method, handler }`, with the function that serves each method in the
@@ -49,6 +51,7 @@ fn entry_of(comptime App: type, comptime methods: anytype, comptime options: rou
 
 /// The struct route of the rules of `group`.
 fn Route(comptime App: type, comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group) type {
+    if (waits(methods, options, group)) return WaitingRoute(App, methods, options, group);
     return struct {
         pub const State = GroupState(methods, options, group);
 
@@ -62,18 +65,78 @@ fn Route(comptime App: type, comptime methods: anytype, comptime options: route.
     };
 }
 
-fn spec_of(comptime methods: anytype, comptime options: route.Options, comptime binding: pattern.Binding) route.RouteSpec {
-    return .{ .method = methods[binding.method][0], .options = options, .transcoded = true };
+/// Whether a call of one of the rules of `group` waits (decision 63). Then each does, since the
+/// rules share a route.
+fn waits(comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group) bool {
+    for (group.bindings) |binding| {
+        if (dispatch.call_waits(methods[binding.method][0], methods[binding.method][1], options.interceptors)) return true;
+    }
+    return false;
+}
+
+/// The struct route of the rules of `group`, for calls that wait. Each callback goes on with the
+/// call of the rule that the head chose.
+fn WaitingRoute(comptime App: type, comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group) type {
+    const Chosen = ChosenRule(methods, options, group);
+    return struct {
+        pub const State = waiting_route.State;
+
+        pub fn on_request(app: *App, ctx: *server.RequestContext, held: *State, request: *const server.Request, response: *server.Response) !void {
+            const state = try waiting_route.open(GroupState(methods, options, group), app, ctx, held, response) orelse return;
+            // A path that no rule takes chooses none, and ends the call at its head.
+            state.transcoded.member = 0;
+            try serve_head(methods, options, group, app, ctx, state, request, response);
+            return Chosen.run(void, waiting_route.settle_head, app, held.entry.?, .{ app, ctx, state, held.entry.? });
+        }
+
+        pub fn on_data(app: *App, ctx: *server.RequestContext, held: *State, body: *server.RequestBodyStream, response: *server.Response) !void {
+            const entry = held.entry orelse return route.drain(body);
+            return Chosen.run(anyerror!void, waiting_route.data, app, entry, .{ app, ctx, entry, body, response });
+        }
+
+        pub fn next(app: *App, ctx: *server.RequestContext, held: *State, response: *server.Response) !void {
+            const entry = held.entry orelse return;
+            return Chosen.run(anyerror!void, waiting_route.go_on, app, entry, .{ app, ctx, entry, response });
+        }
+
+        pub fn on_timer(app: *App, ctx: *server.RequestContext, held: *State, response: *server.Response) !void {
+            return Chosen.run(anyerror!void, waiting_route.pass_timer, app, held.entry.?, .{ app, ctx, held.entry.?, response });
+        }
+
+        pub fn on_finished(app: *App, _: *server.RequestContext, held: *State, result: server.Result) void {
+            const entry = held.entry orelse return;
+            return Chosen.run(void, waiting_route.finish, app, entry, .{ app, entry, result });
+        }
+    };
+}
+
+/// Calls a function of `waiting_route.zig` for the rule that the head of a call chose.
+fn ChosenRule(comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group) type {
+    return struct {
+        fn run(comptime Result: type, comptime function: anytype, app: anytype, entry: *const waiting_calls.Entry, arguments: anytype) Result {
+            const state: *const GroupState(methods, options, group) = @ptrCast(app.waiting.memory_of(entry));
+            const chosen = state.transcoded.member;
+            inline for (group.bindings, 0..) |binding, index| {
+                const typed = .{ spec_of(methods, options, group, binding), methods[binding.method][1] };
+                if (chosen == index) return @call(.auto, function, typed ++ arguments);
+            }
+            unreachable;
+        }
+    };
+}
+
+fn spec_of(comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group, comptime binding: pattern.Binding) route.RouteSpec {
+    return .{ .method = methods[binding.method][0], .options = options, .transcoded = true, .waits = waits(methods, options, group) };
 }
 
 /// One state for each rule of a route: each is a unary method with a function handler under
 /// one `options`, so `route.CallState` gives each the same type.
 fn GroupState(comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group) type {
     const first = group.bindings[0];
-    const State = route.CallState(spec_of(methods, options, first), methods[first.method][1]);
+    const State = route.CallState(spec_of(methods, options, group, first), methods[first.method][1]);
     for (group.bindings) |binding| {
         dispatch.check(methods[binding.method][0], methods[binding.method][1]);
-        assert(route.CallState(spec_of(methods, options, binding), methods[binding.method][1]) == State);
+        assert(route.CallState(spec_of(methods, options, group, binding), methods[binding.method][1]) == State);
     }
     return State;
 }
@@ -87,7 +150,7 @@ fn serve_head(comptime methods: anytype, comptime options: route.Options, compti
     state.transcoded.member = member;
     const Path = pattern.Path(group.parameter_count, group.wildcard);
     inline for (group.bindings, 0..) |binding, index| {
-        if (member == index) return begin(methods, options, binding, app, ctx, state, ctx.path(Path), response, query);
+        if (member == index) return begin(methods, options, group, binding, app, ctx, state, ctx.path(Path), response, query);
     }
     unreachable;
 }
@@ -114,8 +177,8 @@ fn options_of(comptime method: connect.Method, app: anytype) connect.server.Opti
 }
 
 /// Reads the fields of the path and the query, and starts the call of the rule's method.
-fn begin(comptime methods: anytype, comptime options: route.Options, comptime binding: pattern.Binding, app: anytype, ctx: *server.RequestContext, state: anytype, path: anytype, response: *server.Response, query: ?[]const u8) !void {
-    const spec = comptime spec_of(methods, options, binding);
+fn begin(comptime methods: anytype, comptime options: route.Options, comptime group: pattern.Group, comptime binding: pattern.Binding, app: anytype, ctx: *server.RequestContext, state: anytype, path: anytype, response: *server.Response, query: ?[]const u8) !void {
+    const spec = comptime spec_of(methods, options, group, binding);
     const accept_options = options_of(spec.method, app);
     const decision: connect.server.Decision = decide: {
         const fields = transcoding_fields.read(binding, path, query orelse "", &state.transcoded) catch |failure| switch (failure) {
@@ -140,7 +203,7 @@ fn serve_data(comptime methods: anytype, comptime options: route.Options, compti
     state.call.response = response;
     state.call.context = ctx;
     inline for (group.bindings, 0..) |binding, index| {
-        if (state.transcoded.member == index) return route.serve_gathered(spec_of(methods, options, binding), methods[binding.method][1], app, state, body);
+        if (state.transcoded.member == index) return route.serve_gathered(spec_of(methods, options, group, binding), methods[binding.method][1], app, state, body);
     }
     unreachable;
 }

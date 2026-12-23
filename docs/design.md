@@ -4701,6 +4701,30 @@ ran on Linux x86-64 with Zig 0.16.0.
     deflate did not change. The owner ruled on 2026-12-21 that each program exports it, through
     a stdx of its own (decision 52 as kept that day).
 
+- **Step 83, handlers that wait** (decision 63). A unary handler, a server stream's handler, and
+  an interceptor's `on_call` wait for something of the program and go on later, on the program's
+  own loop.
+  - `src/connect_colibri/waiting/`: `waiting_calls.zig` holds the pool of `App.waiting` and
+    `wake`, `waiting_call.zig` one call from its first step to its end, `waiting_route.zig` its
+    callbacks, and `waiting_send.zig` the stream of a handler that waits. A transcoded route uses
+    the same callbacks, for the rule that the head chose.
+  - New public names of `connect_colibri`: `WaitingCalls`, `WaitingCallsOptions`, and
+    `WaitingResponseStream`. New names of `Context`: `now_ns`, `deadline_ns`, `wait_token`,
+    `fail`, `room`, and `copy`. New options of a route: `wait_ns_max`, `wait_room_bytes`, and
+    `Values`.
+  - It takes colibri at the commit that holds `wake` (colibri decision 199), which no release
+    holds yet.
+  - colibri's `server.Event` gained `wake`, which stopped the build of `examples/std_io`, as `timer`
+    did in step 68. Its switch names `.wake` now.
+  - A call that waits takes 51 KiB of the pool in `examples/waiting`, whose messages have 256
+    octets: most of it is the copy of the request's headers and query that each call keeps.
+  - A call that does not wait costs 6 to 8 instructions more, 0.02% to 0.19% of a call of
+    `bench-call`, from the second pointer of `Context`. `tools/perf_check.sh`'s gate is 2%.
+  - The tests run over Connect, gRPC, gRPC-Web, a GET, and the rules of transcoding, and end a
+    call in each way: its answer, an error, its deadline, a client that leaves, a full pool.
+  - `examples/waiting` runs handlers that oruga wrote, in memory over h2 and h3. Its `check.sh`
+    calls them with curl over TLS on h11 and h2.
+
 ### Work not done yet
 - A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about
   4,800 more instructions (5%) and 1 µs (14%) of the 1 KiB echo, measured as an upper bound

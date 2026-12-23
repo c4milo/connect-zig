@@ -2662,3 +2662,44 @@ first. Cite an entry by number in code and commits ("decision 6").
       collector and the virtual machine's late wakes set (design §8 step 81); the previous tag's
       file of values, which compares two runners; and connect-go as a reference server, whose
       first mark comes two tags after the check lands.
+
+63. **A handler may wait for something of the program, such as a row of a database, and answer
+    later on the same event loop.** Asked for by the owner on 2026-12-22, who chose the limits,
+    `Context.now_ns`, and a stackless generator over fibers on cards that day.
+    - The rule: a function handler of a unary method or a server stream waits when it returns a
+      frame in place of the error. A frame is a struct with `WaitResult`, an error union of
+      `void`; `wait_poll`, which runs it until it waits and returns null then; and `wait_stop`,
+      which tells it to end. An interceptor's `on_call` may return one too. The generator oruga
+      writes a frame from a function that reads from top to bottom. The library names no
+      generator, so a frame written by hand works too.
+    - A handler that does not wait keeps its type, its route, and its code. The choice is made
+      at compile time, for each route.
+    - The program's `App` holds the calls that wait in a field `waiting`, an
+      `rpc.WaitingCalls(.{ .calls = n, .call_bytes = m })`. A build with too few octets stops,
+      and names the count. A request past `calls` gets 503.
+    - Why a pool of the program, and not the request's entry of colibri's router: a handler that
+      stops may still have to clean up, such as by a rollback, after its request ended. colibri
+      gives the entry to the next request then.
+    - `ctx.wait_token()` names the call. The program's loop passes it to `App.waiting.wake` with
+      what serves the routes. A call that still answers runs in colibri's next callback of its
+      request (colibri decision 199). One that cleans up runs inside `wake`. A token of a call
+      that ended wakes nothing, so a late answer needs no check.
+    - The limits: 60 s for a unary call, 1 hour for a stream, or the route's `wait_ns_max`. A
+      client's shorter timeout and an interceptor's shorter `end_after` stand. At the deadline
+      the client reads `deadline_exceeded` at once, and the handler cleans up after that.
+    - The deadline and the end of the request stop the handler alike. `on_finish` runs once for
+      each call that `on_call` let in, before the handler cleans up.
+    - An error that `ctx.fail` made reaches the client. Each other error reads as `internal`,
+      with no name, since a name such as `RelationDoesNotExist` tells what the program is made of.
+    - The call copies its request's body and the program's `.Values`, since colibri lends both
+      during a callback alone. `ctx.room` and `ctx.copy` give memory for a reply, which a local of
+      the handler cannot hold, since the route writes the reply after the handler ended.
+    - A server stream's `send` is a thing to wait for. So a client that reads slowly holds back
+      the handler, and the response memory stays bounded.
+    - Beaten: fibers, whose stacks each call pays for; a thread for each call, which breaks a
+      program with one loop for each core; a type handler with an `on_event`, which splits each
+      handler by hand; and a wait in the request's entry of the router, which has no room for a
+      rollback after the request.
+    - Not built: a client stream or a bidirectional stream that waits, a type handler that waits,
+      a wait in `on_finish` or `on_message`, and a wait over WebSocket. Each stops the build with
+      a message.

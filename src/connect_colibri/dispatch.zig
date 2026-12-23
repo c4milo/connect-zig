@@ -117,6 +117,35 @@ pub fn reads_pieces(comptime method: connect.Method, comptime handler: anytype) 
     return is_streaming(handler) and method.stream_type != .server_stream;
 }
 
+/// Whether `function`, a handler or an interceptor's `on_call`, waits: it returns a frame
+/// (decision 63, `waiting/waiting_call.zig`).
+pub fn waits(comptime function: anytype) bool {
+    return FrameOf(function) != null;
+}
+
+/// The frame that `function` returns, or null for one that returns its result.
+pub fn FrameOf(comptime function: anytype) ?type {
+    if (@typeInfo(@TypeOf(function)) != .@"fn") return null;
+    const Result = @typeInfo(@TypeOf(function)).@"fn".return_type orelse return null;
+    if (@typeInfo(Result) != .@"struct" or !@hasDecl(Result, "wait_poll")) return null;
+    return Result;
+}
+
+/// Whether a call of `handler` waits, in the handler or in the `on_call` of an interceptor of
+/// `list`. Fails the build for a stream type whose calls cannot wait yet.
+pub fn call_waits(comptime method: connect.Method, comptime handler: anytype, comptime list: []const type) bool {
+    const is_waiting = waits(handler) or for (list) |Interceptor| {
+        if (@hasDecl(Interceptor, "on_call") and waits(Interceptor.on_call)) break true;
+    } else false;
+    if (!is_waiting) return false;
+    if (is_streaming(handler)) @compileError("connect_colibri: a type handler does not wait yet, and no interceptor of its route does (decision 63)");
+    switch (method.stream_type) {
+        .unary, .server_stream => {},
+        .client_stream, .bidi_stream => @compileError("connect_colibri: only the call of a unary method or a server stream waits yet (decision 63)"),
+    }
+    return true;
+}
+
 /// Fails the build when a type handler lacks a declaration its stream type calls, or declares
 /// `next` for a stream that answers with one message.
 pub fn check(comptime method: connect.Method, comptime handler: anytype) void {
@@ -204,7 +233,7 @@ fn stream_hook(comptime I: type, comptime T: type, app: anytype) ?RequestStream(
 /// goes out, so `on_finish` may still turn it into an error. A transcoded reply whose raw body
 /// has a content type that is no field value fails (`call_file.reply_refusal`). The interceptors
 /// see that error. An interceptor that clears it does not send the head: the call still fails.
-fn respond_one(comptime T: type, comptime I: type, app: anytype, call: *Call, failure: ?connect.RpcError, response: *const T, transcoded: anytype) !void {
+pub fn respond_one(comptime T: type, comptime I: type, app: anytype, call: *Call, failure: ?connect.RpcError, response: *const T, transcoded: anytype) !void {
     const refused = failure orelse call_file.reply_refusal(T, response, transcoded);
     const outcome = I.on_finish(app, call, refused) orelse call_file.reply_refusal(T, response, transcoded);
     if (outcome == null) try call_file.send_one(T, call, response, transcoded);

@@ -87,7 +87,15 @@ pub const App = struct {
     /// What `on_call` adds to the count of sent messages, so a test starts it at a u32's largest
     /// value.
     count_start: u64 = 0,
+    /// The calls that wait, for the routes of `waiting/waiting_test_support.zig`.
+    waiting: rpc.WaitingCalls(.{ .calls = waiting_calls_max, .call_bytes = waiting_call_bytes }) = .{},
+    /// What those routes' handlers wait for, and what they did.
+    work: @import("waiting/waiting_test_support.zig").Work = .{},
 };
+
+/// The calls that wait at once in a test, and the octets of each.
+pub const waiting_calls_max = 2;
+const waiting_call_bytes = 65_536;
 
 /// The error of a call that ends at the time that the interceptor left it.
 pub const time_is_up: connect.RpcError = .{ .code = .unauthenticated, .message = "time is up" };
@@ -227,6 +235,8 @@ pub const Engine = struct {
     /// timers the route set.
     timer_ns: ?u64 = null,
     timers: usize = 0,
+    /// The program woke the request, and the router has not run it yet (colibri decision 199).
+    woken: bool = false,
 
     pub fn respond(engine: *Engine, _: server.RequestId, response: server.ResponseHeader) server.SendError!void {
         engine.heads += 1;
@@ -278,6 +288,10 @@ pub const Engine = struct {
     pub fn set_timer(engine: *Engine, _: server.RequestId, after_ns: ?u64) error{RequestUnknown}!void {
         engine.timer_ns = after_ns;
         engine.timers += @intFromBool(after_ns != null);
+    }
+
+    pub fn wake(engine: *Engine, _: server.RequestId) error{RequestUnknown}!void {
+        engine.woken = true;
     }
 
     pub fn cancel(engine: *Engine, _: server.RequestId) void {

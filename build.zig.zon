@@ -6,8 +6,8 @@
     .dependencies = .{
         // The HTTP transport of `connect_colibri`, which takes chapulin through stdx.crypto.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#2b7a9ec8486f8fd450ef68920578789acd1dd41e",
-            .hash = "colibri-0.30.0-Wo-Avo9f2wR3wVxiLBjsfrd4Fo5n3rP2Xx-cSy8VQPqt",
+            .url = "git+https://github.com/c4milo/colibri#3444a6d1323c179acf34b9aeb516c27f9fcf840c",
+            .hash = "colibri-0.30.0-Wo-Avmvi2wRVdxkUCvFEL9TAbxJfSMDkZPy77A0j87Gj",
         },
         // JSON for proto3 JSON and the Connect error bodies, the compression codecs, the
         // regular expressions of `protovalidate`'s `pattern` and CEL's `matches`, the type of CPU
@@ -29,6 +29,13 @@
         .rotor = .{
             .url = "git+https://github.com/c4milo/rotor#02004e537ecffca7073b785ecf014ce30043ff0a",
             .hash = "rotor-0.11.0-YZkxRLRBJwCfjjdmV2aj1tylQyxCUMW6VVFd4zEzcTsD",
+            .lazy = true,
+        },
+        // The generator of `examples/waiting`, never linked into the library (decision 63). Lazy, and
+        // requested only when connect-zig is the root build, like pepegrillo.
+        .oruga = .{
+            .url = "git+https://github.com/c4milo/oruga#33ee1ba57eb149eaee64fdfaf338ba7bbf4d66ff",
+            .hash = "oruga-0.0.0-KnCDO4SqAwAlFDYWi59DTwhSdFRqi2oQ5JrXCzPtp6kC",
             .lazy = true,
         },
     },

@@ -24,7 +24,10 @@ const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const pull = @import("pull.zig");
 const transcoding_fields = @import("transcoding/transcoding_fields.zig");
+const request_end = @import("request_end.zig");
 const route_app = @import("route_app.zig");
+const waiting_call = @import("waiting/waiting_call.zig");
+const waiting_route = @import("waiting/waiting_route.zig");
 
 pub const Options = struct {
     /// The longest message the route reads or writes, encoded or decoded.
@@ -49,6 +52,17 @@ pub const Options = struct {
     /// octets more for each (decision 60). Null takes one message of `message_bytes`. A type
     /// handler takes each message as it arrives, and needs none.
     request_bytes: ?usize = null,
+    /// The longest that a call that waits runs, in nanoseconds, or null for
+    /// `constants.wait_unary_ns_max_default` or `constants.wait_stream_ns_max_default` (decision
+    /// 63). A client's shorter timeout stands.
+    wait_ns_max: ?u64 = null,
+    /// The octets that `Context.room` and `Context.copy` give a call that waits, or null for
+    /// `message_bytes`.
+    wait_room_bytes: ?usize = null,
+    /// The type of the program's values, for a call that waits: the route table's `.Values`. The
+    /// call copies them at the head, since it may outlast its request. With `void`, a read of
+    /// `Context.values` in a call that waits halts.
+    Values: type = void,
 };
 
 /// What a route keeps in its request's entry of the router pool. The request and the reply each
@@ -108,6 +122,11 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
 /// - client stream: `fn (*App, *Context, *RequestStream(Req), *Response(Res)) ?connect.RpcError`
 /// - bidirectional stream: `fn (*App, *Context, *RequestStream(Req), *ResponseStream(Res)) ?connect.RpcError`
 ///
+/// A function handler of a unary method or a server stream may wait (decision 63): it returns a
+/// frame in place of the error (`waiting/waiting_call.zig`), and a server stream's then takes a
+/// `*WaitingResponseStream(Res)`. The program's `App` holds the pool of such calls in a field
+/// `waiting`, a `WaitingCalls`.
+///
 /// A type handler of a client or bidirectional stream declares an optional `State` and:
 ///
 /// - `on_message(*App, *Context, *State, *const Request(Req), *ResponseStream(Res))` for a
@@ -130,7 +149,8 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
 /// longer than it, once decompressed, fails the call with `resource_exhausted`.
 pub fn Route(comptime App: type, comptime method: connect.Method, comptime handler: anytype, comptime options: Options) type {
     comptime dispatch.check(method, handler);
-    const spec: RouteSpec = .{ .method = method, .options = options };
+    const spec: RouteSpec = .{ .method = method, .options = options, .waits = dispatch.call_waits(method, handler, options.interceptors) };
+    if (spec.waits) return waiting_route.Route(App, spec, handler);
     const Stream = struct {
         pub const State = CallState(spec, handler);
 
@@ -189,7 +209,13 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
 
 /// What a route's free functions need to know about it at compile time. `transcoded` marks a route
 /// of a `google.api.http` rule (`transcoding/transcoding.zig`).
-pub const RouteSpec = struct { method: connect.Method, options: Options, transcoded: bool = false };
+pub const RouteSpec = struct {
+    method: connect.Method,
+    options: Options,
+    transcoded: bool = false,
+    /// The call waits, so it lives in the program's pool (decision 63).
+    waits: bool = false,
+};
 
 /// Reads the head: copies the headers and the query, accepts or refuses the request, and starts
 /// the call. A transcoded route's `begin` (`transcoding/transcoding.zig`) calls the same helpers.
@@ -197,7 +223,7 @@ pub const RouteSpec = struct { method: connect.Method, options: Options, transco
 /// the helpers cost a small routed call about 10 instructions. The codings are read first and the
 /// options are a literal, as before HTTP transcoding: options from a function cost a small Connect
 /// call 11 instructions more (design §8 step 49).
-fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), request: *const server.Request, response: *server.Response) !void {
+pub fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: *CallState(spec, handler), request: *const server.Request, response: *server.Response) !void {
     const codings = route_app.codings_of(app);
     const query = copy_head(app, state, spec.options.message_bytes, request) catch |failure| return answer_status(state, response, head_status(failure));
     const decision = connect.server.accept(request.method, query, state.headers.lookup(), &.{
@@ -297,6 +323,7 @@ fn serve_whole(comptime spec: RouteSpec, comptime handler: anytype, app: anytype
     if (read_in_place(state.call.reply.accepted) and body.len > state.limit) {
         return stop(dispatch.Interceptors(spec.options.interceptors), app, state, too_large);
     }
+    if (comptime spec.waits) return waiting_call.start(spec, handler, app, state, body);
     var messages = connect.server.Messages.init(&state.call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
     // Decision 57: a transcoded route reads and writes its message as its rule says. The choice is
     // made here at compile time, so a call of another protocol runs no transcoding branch.
@@ -406,34 +433,8 @@ fn finish_unended(comptime I: type, app: anytype, state: anytype, result: server
     if (!state.started) return;
     if (state.call.stage == .finished) return;
     assert(state.call.stage == .running);
-    _ = I.on_finish(app, &state.call, unended_failure(result));
+    _ = I.on_finish(app, &state.call, request_end.unended_failure(result));
 }
-
-/// What `on_finish` sees for a call whose request ended before the route ended the call, by how
-/// colibri ended the request (colibri decision 126; the owner's ruling of 2026-12-20).
-fn unended_failure(result: server.Result) connect.RpcError {
-    return switch (result) {
-        // colibri decision 103: the response is whole, and the route wrote no end of the call
-        // in it, so colibri's error handler answered an error of the route.
-        .sent => answered_by_server,
-        .cancelled => |reason| switch (reason) {
-            // colibri decision 110: one of colibri's deadlines passed, and it reset the stream.
-            .timeout => server_deadline_passed,
-            // colibri decision 119: the peer reset the stream, the connection stopped, colibri
-            // refused the request, or the program cancelled it.
-            .peer_reset, .closed, .refused, .program => request_ended,
-        },
-    };
-}
-
-/// statuscodes.md, INTERNAL: the server answered the request in place of the route, at an error
-/// of the route.
-const answered_by_server: connect.RpcError = .{ .code = .internal, .message = "the server answered the request before the end of the call" };
-/// statuscodes.md, DEADLINE_EXCEEDED: a deadline of the server ended the request. colibri's
-/// deadlines are rules of HTTP, and none is the call's own, which the program keeps (decision 3).
-const server_deadline_passed: connect.RpcError = .{ .code = .deadline_exceeded, .message = "a deadline of the server ended the request" };
-/// statuscodes.md, CANCELLED: the request ended before the route ended the call.
-const request_ended: connect.RpcError = .{ .code = .canceled, .message = "the request ended before the end of the call" };
 
 /// Ends the call with `failure`, and drops the rest of the body.
 fn stop_reading(comptime I: type, app: anytype, state: anytype, body: *server.RequestBodyStream, failure: connect.RpcError) !void {
@@ -443,7 +444,7 @@ fn stop_reading(comptime I: type, app: anytype, state: anytype, body: *server.Re
 
 /// Reads and drops each piece that arrived, so colibri holds none of a body the call reads no
 /// more. A piece starts with the octets kept before, so they go too.
-fn drain(body: *server.RequestBodyStream) void {
+pub fn drain(body: *server.RequestBodyStream) void {
     for (0..constants.pieces_per_data_max) |_| _ = body.next() orelse return;
 }
 
@@ -460,7 +461,7 @@ pub fn read_in_place(accepted: connect.server.Accepted) bool {
 }
 
 /// statuscodes.md, RESOURCE_EXHAUSTED: a message over the server's limit.
-const too_large: connect.RpcError = .{ .code = .resource_exhausted, .message = "message larger than the server reads" };
+pub const too_large: connect.RpcError = .{ .code = .resource_exhausted, .message = "message larger than the server reads" };
 
 /// statuscodes.md, RESOURCE_EXHAUSTED: a body in more pieces than one `on_data` reads.
 const too_many_pieces: connect.RpcError = .{ .code = .resource_exhausted, .message = "request body in more pieces than the server reads" };

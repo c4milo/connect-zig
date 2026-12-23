@@ -49,6 +49,10 @@ pub const messages_per_read_max = 65_536;
 /// stream's end, each. colibri calls `next` again while the engine takes what it is given, and
 /// the response memory or the engine fills long before this many envelopes.
 pub const messages_per_writable_max = 65_536;
+/// The longest that a call of one response message waits by default (decision 63).
+pub const wait_unary_ns_max_default: u64 = 60_000_000_000;
+/// The longest that a server stream whose handler waits runs by default (decision 63).
+pub const wait_stream_ns_max_default: u64 = 3_600_000_000_000;
 /// The pieces of a body one `on_data` reads, at most. Each holds one new octet at least. With no
 /// middleware's `wrap_body`, colibri gives an event's octets in one piece.
 pub const pieces_per_data_max = 65_536;
@@ -114,6 +118,9 @@ pub const websocket_idle_checks = 4;
 pub const status_bad_request: http.Status = .bad_request;
 /// RFC 9110 §15.2.2: Switching Protocols.
 pub const status_switching_protocols: http.Status = .switching_protocols;
+/// RFC 9110 §15.6.4: Service Unavailable, which the Connect protocol ("HTTP to Error Code") and
+/// gRPC's http-grpc-status-mapping.md both read as `unavailable`.
+pub const status_unavailable: http.Status = .service_unavailable;
 /// RFC 9110 §15.5.5: Not Found.
 pub const status_not_found: http.Status = .not_found;
 /// RFC 9110 §15.5.6: Method Not Allowed.

@@ -14,10 +14,13 @@ const assert = std.debug.assert;
 const connect = @import("connect");
 const call_file = @import("call.zig");
 const Call = call_file.Call;
+const waiting_calls = @import("waiting/waiting_calls.zig");
 
 /// The call: what it is, and the program's values for it.
 pub const Context = struct {
     call: *Call,
+    /// The call's place in the program's pool, for a call that waits (decision 63).
+    entry: ?*waiting_calls.Entry = null,
 
     /// The path that names the method: "/connectrpc.eliza.v1.ElizaService/Say".
     pub fn path(ctx: *const Context) []const u8 {
@@ -55,6 +58,59 @@ pub const Context = struct {
     /// call: each callback of a stream reads the same ones.
     pub fn values(ctx: *const Context, comptime Values: type) *Values {
         return ctx.call.values(Values);
+    }
+
+    /// The instant of the event that the handler runs in, on the clock of the program's loop
+    /// (colibri's `RequestContext.now_ns`). The library reads no clock.
+    pub fn now_ns(ctx: *const Context) u64 {
+        if (ctx.entry) |entry| return entry.now_ns;
+        return ctx.call.context.now_ns();
+    }
+
+    /// The instant at which the route ends this call, for a call that waits: the client's
+    /// timeout, the route's `wait_ns_max` or an interceptor's `end_after`, whichever is first. A
+    /// handler gives it to what it waits for. Work that cleans up takes a deadline of its own,
+    /// since this one may have passed.
+    pub fn deadline_ns(ctx: *const Context) u64 {
+        return ctx.waiting().deadline_ns;
+    }
+
+    /// The word that names this call to `WaitingCalls.wake`, for a call that waits. A handler
+    /// gives it to what it waits for, and it is never 0.
+    pub fn wait_token(ctx: *const Context) u64 {
+        return ctx.waiting().token();
+    }
+
+    /// Keeps `failure` as the error that ends a call that waits, for a handler or an `on_call`
+    /// that returns what this returns: `return ctx.fail(.{ .code = .not_found })`. `failure`'s
+    /// strings last until the call ends, so they point into no row of a query.
+    pub fn fail(ctx: *const Context, failure: connect.RpcError) error{Failed} {
+        ctx.waiting().failure = failure;
+        return error.Failed;
+    }
+
+    /// Memory for `count` items of a reply, for a call that waits. It lasts until the call ends,
+    /// unlike a local of the handler, which may end before the route writes the reply. A route's
+    /// `wait_room_bytes` bounds what a call takes.
+    pub fn room(ctx: *const Context, comptime T: type, count: usize) error{RoomFull}![]T {
+        const entry = ctx.waiting();
+        const skipped = std.mem.alignPointerOffset(entry.room.ptr, @alignOf(T)) orelse return error.RoomFull;
+        const len = std.math.mul(usize, count, @sizeOf(T)) catch return error.RoomFull;
+        if (skipped > entry.room.len or len > entry.room.len - skipped) return error.RoomFull;
+        const taken = entry.room[skipped..][0..len];
+        entry.room = entry.room[skipped + len ..];
+        return @alignCast(std.mem.bytesAsSlice(T, taken));
+    }
+
+    /// `text`, copied into `room`: a string of a row that the handler gives to its reply.
+    pub fn copy(ctx: *const Context, text: []const u8) error{RoomFull}![]const u8 {
+        const kept = try ctx.room(u8, text.len);
+        @memcpy(kept, text);
+        return kept;
+    }
+
+    fn waiting(ctx: *const Context) *waiting_calls.Entry {
+        return ctx.entry orelse std.debug.panic("connect_colibri: {s} does not wait, so its context has no deadline, token or kept error (decision 63)", .{ctx.call.path});
     }
 
     /// Ends the call `span_ns` nanoseconds from now with `failure`, unless it ended first. Only
@@ -223,8 +279,9 @@ pub fn ResponseStream(comptime T: type) type {
 }
 
 comptime {
-    // A view holds the call alone, so a callback's views cost a pointer each.
-    assert(@sizeOf(Context) == @sizeOf(*Call));
+    // A context is two pointers, and each other view holds the call alone.
+    assert(@sizeOf(Context) == @sizeOf([2]*Call));
+    assert(@sizeOf(AnyRequest) == @sizeOf(*Call) and @sizeOf(AnyResponse) == @sizeOf(*Call));
 }
 
 const testing = std.testing;
