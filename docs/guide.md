@@ -214,7 +214,7 @@ pub fn wait_for_note(app: *App, ctx: *rpc.Context, request: *const rpc.Request(w
     if (request.message.after_id < 0) return ctx.fail(.{ .code = .invalid_argument, .message = "after_id is negative" });
     app.readers += 1;
     defer app.readers -= 1;
-    const note = try wait(board.NextNote{ .app = app, .token = ctx.wait_token(), .after_id = request.message.after_id });
+    const note = try await(board.NextNote{ .app = app, .token = ctx.wait_token(), .after_id = request.message.after_id });
     response.message = .{ .note = .{ .id = note.id, .text = try ctx.copy(note.text()) } };
 }
 ```

@@ -12,7 +12,7 @@ change the public API, and the entry marks each change that does.
 
 ### Added
 
-- **A handler can wait.** Write `const row = try wait(query)` in a unary or a server-streaming
+- **A handler can wait.** Write `const row = try await(query)` in a unary or a server-streaming
   handler, and the call answers once the row is there. The same event loop serves other calls
   meanwhile, with no thread and no fiber. An interceptor's `on_call` can wait too, as for a
   session in a database. The build runs [oruga](https://github.com/c4milo/oruga) over the file of

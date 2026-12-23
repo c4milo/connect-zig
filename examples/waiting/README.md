@@ -15,7 +15,7 @@ Both also end calls at their deadline.
 | Path | Holds |
 | --- | --- |
 | [proto/waiting/v1/waiting.proto](proto/waiting/v1/waiting.proto) | The schema |
-| [src/handlers.zig](src/handlers.zig) | The handlers, with each `wait` |
+| [src/handlers.zig](src/handlers.zig) | The handlers, with each `await` |
 | [src/board.zig](src/board.zig) | The `App`, and `NextNote`, the thing that a handler waits for |
 | [src/notes.zig](src/notes.zig) | The notes, and the tokens of the calls that wait |
 | [src/routes.zig](src/routes.zig) | The route table |
