@@ -25,6 +25,7 @@ Start at the top: each project adds one layer to the one before it.
 | [eliza](eliza) | The ELIZA service, with a client and a server over colibri's h11, h2, and h3 |
 | [streaming](streaming) | Bidirectional, client, and server streams, a stream that fails, full-duplex over h2 and h3, and a call over WebSocket as a browser makes it |
 | [interceptors](interceptors) | Server interceptors that log and authenticate, and a client interceptor |
+| [waiting](waiting) | Handlers that wait for something of the program, and answer later on the same event loop |
 | [errors](errors) | Errors with typed details in Connect, gRPC, and gRPC-Web |
 | [oidc](oidc) | A service behind OpenID Connect bearer tokens, with an issuer that changes its key |
 | [github](github) | A GitHub-style API: tokens, rate limits, pages, field masks, private resources, streams |

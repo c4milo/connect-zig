@@ -99,6 +99,8 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     comptime if (connect.websocket.carries(method.stream_type)) {
         dispatch.check(method, handler);
         if (dispatch.pulls(handler)) @compileError("a handler with `next` is not served over WebSocket yet (decision 60)");
+        // It fails the build for each stream that WebSocket carries, when something of it waits.
+        assert(!dispatch.call_waits(method, handler, options.interceptors));
     };
     return struct {
         pub const State = CallState(spec, handler);
@@ -151,16 +153,25 @@ pub fn entry(comptime App: type, comptime method: connect.Method, comptime handl
 /// protocol, "WebSocket-Request": a request with the upgrade headers is never a
 /// Unary-Get-Request, and a path that serves HTTP alone rejects the handshake with 400.
 pub fn HttpOnly(comptime App: type, comptime Inner: type) type {
-    // A method served as a GET is unary, and a unary handler's route declares no `next`.
-    comptime assert(!@hasDecl(Inner, "next"));
-    return struct {
-        pub const State = Inner.State;
-        pub const on_data = Inner.on_data;
-
-        pub fn on_request(app: *App, ctx: *server.RequestContext, state: *State, request: *const server.Request, response: *server.Response) !void {
+    const Head = struct {
+        pub fn on_request(app: *App, ctx: *server.RequestContext, state: *Inner.State, request: *const server.Request, response: *server.Response) !void {
             if (request.websocket) return route.answer_status(state, response, constants.status_bad_request);
             return Inner.on_request(app, ctx, state, request, response);
         }
+    };
+    // A method served as a GET is unary, so its route declares `next` only when its call waits.
+    if (@hasDecl(Inner, "next")) return struct {
+        pub const State = Inner.State;
+        pub const on_request = Head.on_request;
+        pub const on_data = Inner.on_data;
+        pub const next = Inner.next;
+        pub const on_timer = Inner.on_timer;
+        pub const on_finished = Inner.on_finished;
+    };
+    return struct {
+        pub const State = Inner.State;
+        pub const on_request = Head.on_request;
+        pub const on_data = Inner.on_data;
     };
 }
 

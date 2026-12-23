@@ -20,6 +20,7 @@ const projects = [_]Project{
     .{ .name = "eliza", .description = "Run the ELIZA example over colibri's h2, h11 and h3" },
     .{ .name = "streaming", .description = "Run bidirectional, client and server streams" },
     .{ .name = "interceptors", .description = "Run calls through server and client interceptors" },
+    .{ .name = "waiting", .description = "Run handlers that wait for a note, in memory and on a socket" },
     .{ .name = "errors", .description = "Run calls that fail with typed error details" },
     .{ .name = "github", .description = "Run a session against a GitHub-style API" },
     .{ .name = "oidc", .description = "Run calls behind OpenID Connect bearer tokens" },
@@ -38,6 +39,8 @@ pub fn add(b: *std.Build, graph: Graph) *std.Build.Step {
     // The examples run on Rotor, which this build fetches so that `--system` finds it: Zig then
     // runs the build again with the package in place.
     _ = b.lazyDependency("rotor", .{ .target = graph.target, .release = graph.optimize == .ReleaseSafe }) orelse return step;
+    // The generator of `examples/waiting`, for the same reason.
+    _ = b.lazyDependency("oruga", .{}) orelse return step;
     for (projects) |project| {
         const tested = child(b, graph, project.name, &.{"test"});
         step.dependOn(&tested.step);

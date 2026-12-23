@@ -10,6 +10,20 @@ change the public API, and the entry marks each change that does.
 
 ## Unreleased
 
+### Added
+
+- **A handler can wait.** Write `const row = try wait(query)` in a unary or a server-streaming
+  handler, and the call answers once the row is there. The same event loop serves other calls
+  meanwhile, with no thread and no fiber. An interceptor's `on_call` can wait too, as for a
+  session in a database. The build runs [oruga](https://github.com/c4milo/oruga) over the file of
+  such handlers. "A handler that waits" in [docs/guide.md](docs/guide.md) shows the setup, and
+  [examples/waiting](examples/waiting) is a whole program.
+  - Your `App` needs a field `waiting`, a pool that you size, only when a handler waits.
+  - A call ends after 60 s, and a stream after 1 hour, unless you set the route's `wait_ns_max`
+    or the client's timeout is shorter. The handler's `defer` and `errdefer` still run.
+  - Client streams, bidirectional streams, type handlers, and WebSocket calls cannot wait yet.
+- **`ctx.now_ns()`** gives the instant of the event that a handler runs in, on your loop's clock.
+
 ### Fixed
 
 - A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on

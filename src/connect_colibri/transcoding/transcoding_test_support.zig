@@ -86,7 +86,12 @@ pub const App = struct {
     protocol: ?connect.Protocol = null,
     path: []const u8 = "",
     outcome: ?connect.Code = null,
+    /// The calls that wait, for `waiting/waiting_protocol_test.zig`, and the token of the last.
+    waiting: rpc.WaitingCalls(.{ .calls = 1, .call_bytes = waiting_call_bytes }) = .{},
+    token: u64 = 0,
 };
+
+const waiting_call_bytes = 65_536;
 
 /// An interceptor that records each call and how it ended.
 pub const Watch = struct {
@@ -201,6 +206,8 @@ pub const Engine = struct {
     body_len: usize = 0,
     ended: bool = false,
     user_data: usize = 0,
+    /// The program woke the request, and the router has not run it yet (colibri decision 199).
+    woken: bool = false,
 
     pub fn respond(engine: *Engine, _: server.RequestId, response: server.ResponseHeader) server.SendError!void {
         engine.status = response.status;
@@ -234,6 +241,12 @@ pub const Engine = struct {
     pub fn set_user_data(engine: *Engine, _: server.RequestId, user_data: usize) error{RequestUnknown}!void {
         engine.user_data = user_data;
     }
+
+    pub fn wake(engine: *Engine, _: server.RequestId) error{RequestUnknown}!void {
+        engine.woken = true;
+    }
+
+    pub fn set_timer(_: *Engine, _: server.RequestId, _: ?u64) error{RequestUnknown}!void {}
 
     pub fn cancel(_: *Engine, _: server.RequestId) void {}
 
@@ -325,9 +338,26 @@ pub fn FixtureOf(comptime Pool: type) type {
                 .end = ends,
             } });
             if (!ends) fixture.handle(.{ .body = .{ .id = id, .user_data = fixture.engine.user_data, .bytes = call.body, .end = true } });
+            if (!fixture.engine.ended) fixture.go_on(id);
             assert(fixture.engine.ended);
             fixture.handle(.{ .finished = .{ .id = id, .user_data = fixture.engine.user_data, .result = .sent } });
         }
+
+        /// Wakes the call that waits, over other octets where its head's lines were.
+        fn go_on(fixture: *Self, id: server.RequestId) void {
+            write_lines(.{ .path = "", .content_type = "text/x-another-request", .accept_encoding = "none" });
+            assert(fixture.app.waiting.wake(&fixture.app, Host{ .fixture = fixture }, fixture.app.token, 0));
+            assert(fixture.engine.woken);
+            fixture.handle(.{ .wake = .{ .id = id, .user_data = fixture.engine.user_data } });
+        }
+
+        const Host = struct {
+            fixture: *Self,
+
+            pub fn wake(host: Host, handle_of: server.RequestHandle) bool {
+                return host.fixture.pool.wake(&host.fixture.engine, handle_of);
+            }
+        };
 
         fn handle(fixture: *Self, received: server.Event) void {
             const handled = fixture.pool.handle(&fixture.app, &fixture.engine, &received);

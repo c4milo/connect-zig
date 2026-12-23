@@ -114,6 +114,13 @@ pub const Fixture = struct {
         fixture.handle(.{ .writable = .{ .id = request_id, .user_data = fixture.engine.user_data } });
     }
 
+    /// Reports the wake that the program or the router asked for (colibri decision 199).
+    pub fn wake(fixture: *Fixture) void {
+        assert(fixture.engine.woken);
+        fixture.engine.woken = false;
+        fixture.handle(.{ .wake = .{ .id = request_id, .user_data = fixture.engine.user_data } });
+    }
+
     /// Reports that the request's timer passed, as colibri does once, at the timer's instant
     /// or later (colibri decision 192).
     pub fn pass_timer(fixture: *Fixture) void {

@@ -27,6 +27,10 @@ const files = struct {
     pub const websocket_tunnel = @import("websocket_tunnel.zig");
     pub const websocket_timing = @import("websocket_timing.zig");
     pub const websocket_headers = @import("websocket_headers.zig");
+    pub const waiting_calls = @import("waiting/waiting_calls.zig");
+    pub const waiting_call = @import("waiting/waiting_call.zig");
+    pub const waiting_route = @import("waiting/waiting_route.zig");
+    pub const waiting_send = @import("waiting/waiting_send.zig");
     pub const transcoding = @import("transcoding/transcoding.zig");
     pub const transcoding_pattern = @import("transcoding/transcoding_pattern.zig");
     pub const transcoding_allow = @import("transcoding/transcoding_allow.zig");
@@ -57,6 +61,10 @@ pub const Response = files.context.Response;
 pub const ResponseStream = files.context.ResponseStream;
 pub const AnyRequest = files.context.AnyRequest;
 pub const AnyResponse = files.context.AnyResponse;
+/// The pool of the calls whose handlers wait, and the response stream of one (decision 63).
+pub const WaitingCalls = files.waiting_calls.WaitingCalls;
+pub const WaitingCallsOptions = files.waiting_calls.Options;
+pub const WaitingResponseStream = files.waiting_send.WaitingResponseStream;
 /// What a type handler's `next` answers when its route asks for the stream's next message.
 pub const Next = files.pull.Next;
 /// A client call over colibri's pool.
@@ -76,13 +84,14 @@ pub const ClientWebSocketOptions = files.client_websocket.Options;
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",           "Route",                  "RouteOptions",          "Codings",                "post",              "get",
-        "Refusals",            "Context",                "Request",               "RequestStream",          "Response",          "ResponseStream",
-        "AnyRequest",          "AnyResponse",            "ClientCall",            "ClientCallOptions",      "ClientCallBuffers", "failure_of",
-        "ClientSendError",     "full_duplex",            "Next",                  "http",                   "websocket",         "WebSocket",
-        "ClientWebSocketCall", "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions",
+        "constants",             "Route",                  "RouteOptions",          "Codings",                "post",              "get",
+        "Refusals",              "Context",                "Request",               "RequestStream",          "Response",          "ResponseStream",
+        "AnyRequest",            "AnyResponse",            "ClientCall",            "ClientCallOptions",      "ClientCallBuffers", "failure_of",
+        "ClientSendError",       "full_duplex",            "Next",                  "http",                   "websocket",         "WebSocket",
+        "ClientWebSocketCall",   "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions", "WaitingCalls",      "WaitingCallsOptions",
+        "WaitingResponseStream",
     });
-    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after" });
+    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after", "now_ns", "deadline_ns", "wait_token", "fail", "room", "copy" });
 }
 
 test {
@@ -95,6 +104,8 @@ test {
     _ = @import("client_websocket_timer_test.zig");
     _ = @import("client_websocket_deflate_test.zig");
     _ = @import("pull_test.zig");
+    _ = @import("waiting/waiting_protocol_test.zig");
+    _ = @import("waiting/waiting_test.zig");
     _ = @import("route_test.zig");
     _ = @import("route_finish_test.zig");
     _ = @import("route_limit_test.zig");

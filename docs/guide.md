@@ -203,6 +203,49 @@ fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, fail
 }
 ```
 
+### A handler that waits
+
+A handler may wait for something of your program, such as a row of a database, while the same
+event loop serves other calls ([decision 63](decisions.md)). It then returns `!void`, and marks
+each wait. From [examples/waiting](../examples/waiting):
+
+```zig
+pub fn wait_for_note(app: *App, ctx: *rpc.Context, request: *const rpc.Request(waiting.WaitForNoteRequest), response: *rpc.Response(waiting.WaitForNoteResponse)) !void {
+    if (request.message.after_id < 0) return ctx.fail(.{ .code = .invalid_argument, .message = "after_id is negative" });
+    app.readers += 1;
+    defer app.readers -= 1;
+    const note = try wait(board.NextNote{ .app = app, .token = ctx.wait_token(), .after_id = request.message.after_id });
+    response.message = .{ .note = .{ .id = note.id, .text = try ctx.copy(note.text()) } };
+}
+```
+
+1. The generator [oruga](https://github.com/c4milo/oruga) turns the file into state machines
+   while your program builds. Your `build.zig` calls it for each file with such handlers, as the
+   example's does. You can also write the state machine by hand.
+2. Your `App` holds the calls that wait, in a field `waiting`:
+   `rpc.WaitingCalls(.{ .calls = 8, .call_bytes = 52 * 1024 })`. When `call_bytes` is too small,
+   the build stops and names the count.
+3. What a handler waits for is a struct with `WaitResult`, `wait_poll`, and `wait_stop`. It keeps
+   `ctx.wait_token()`. When the answer is there, your loop calls
+   `app.waiting.wake(app, server, token, now_ns)`, where `server` is your `colibri.Server`.
+
+- **Deadline.** A unary call ends after 60 s and a stream after 1 hour, or after the route's
+  `wait_ns_max`. A client's shorter timeout stands. The client reads `deadline_exceeded` at once.
+- **Cleanup.** At the deadline, or when the client leaves, the wait ends with `error.Stopped`. Each
+  `defer` and `errdefer` then runs, and may wait too, as a rollback does.
+- **Errors.** Return `ctx.fail(.{ .code = .not_found })` for an error that the client reads. Each
+  other error reaches it as `internal`, with no name.
+- **Replies.** The route writes the reply after the handler ended, so a string of a row or of a
+  local goes through `ctx.copy`, and a list through `ctx.room(T, count)`. The route's
+  `wait_room_bytes` bounds both.
+- **Streams.** A server stream takes an `*rpc.WaitingResponseStream(Res)`, and waits for each
+  `stream.send(&message)`. A client that reads slowly holds the handler back.
+- **Values.** Set the route option `Values` to the route table's `.Values`, and `ctx.values` works
+  in a call that waits.
+- **Interceptors.** `on_call` may wait too, as for a session in a database.
+
+A client stream, a bidirectional stream, a type handler, and a call over WebSocket do not wait.
+
 ## 4. Route it
 
 The routes share one context, your `App`. It holds your program's state, and the CPU features

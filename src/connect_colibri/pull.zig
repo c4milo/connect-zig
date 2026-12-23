@@ -62,6 +62,12 @@ pub fn serve(comptime method: connect.Method, comptime handler: type, comptime I
 pub fn end(comptime I: type, app: anytype, call: *Call, outgoing: *Outgoing, failure: ?connect.RpcError) !void {
     assert(outgoing.phase == .messages);
     try begin_end(I, app, call, outgoing, failure);
+    return write_rest(call, outgoing);
+}
+
+/// Writes what is left of a stream whose end was built, while the response memory takes it. A
+/// call that waits has no `next` for `serve` to ask (decision 63).
+pub fn write_rest(call: *Call, outgoing: *Outgoing) !void {
     // Bounded: the held message, the end of the body and the trailers take a pass each.
     for (0..end_passes_max) |_| {
         if (outgoing.phase == .done) return;
@@ -97,7 +103,7 @@ fn send_next(comptime method: connect.Method, comptime handler: type, comptime I
 
 /// Encodes `message` straight into the response memory, or, when it has no room there, into the
 /// reply's scratch storage, where the call holds it as one envelope for `write_held`.
-fn write_or_hold(comptime T: type, call: *Call, message: *const T) connect.server.ReplyError!void {
+pub fn write_or_hold(comptime T: type, call: *Call, message: *const T) connect.server.ReplyError!void {
     assert(call.held.len == 0);
     if (try call.reply.write_direct(T, message, call.response.body())) {
         call.sent += 1;

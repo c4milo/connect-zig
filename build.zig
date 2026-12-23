@@ -22,6 +22,7 @@ const protovalidate = @import("build/protovalidate.zig");
 const schema_programs = @import("build/schema_programs.zig");
 const options_check = @import("build/options_check.zig");
 const transcoding_check = @import("build/transcoding_check.zig");
+const waiting_check = @import("build/waiting_check.zig");
 
 const Graph = @import("build/graph.zig").Graph;
 
@@ -80,6 +81,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(protovalidate.add(b, graph));
     test_step.dependOn(options_check.add(b, graph));
     test_step.dependOn(transcoding_check.add(b, graph));
+    test_step.dependOn(waiting_check.add(b, graph));
     if (lint.add(b, @This())) |lint_step| test_step.dependOn(lint_step);
     line_coverage.add(b, graph, plugin);
     lean.add(b, graph);

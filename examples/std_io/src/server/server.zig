@@ -411,7 +411,7 @@ fn route(io: Io, state: *State, event: *const server.Event) void {
             if (!entry.open) state.free_sockets.post(io);
         },
         // The router takes every event of a request, and the server never shuts the engine down.
-        .request, .body, .trailers, .writable, .timer, .finished, .closed => {},
+        .request, .body, .trailers, .writable, .timer, .wake, .finished, .closed => {},
     }
 }
 
