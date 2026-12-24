@@ -22,6 +22,12 @@ change the public API, and the entry marks each change that does.
   - A call ends after 60 s, and a stream after 1 hour, unless you set the route's `wait_ns_max`
     or the client's timeout is shorter. The handler's `defer` and `errdefer` still run.
   - Client streams, bidirectional streams, type handlers, and WebSocket calls cannot wait yet.
+- **`oidc` takes the tokens of SPIFFE.** Start a `Verifier` with `.tokens = .jwt_svid` and no
+  `issuer`, and give `set_keys` the bundle of the trust domain. `claims.subject()` is then the
+  SPIFFE ID of the program that calls, up to 255 octets. Compare it, because the keys verify each
+  program of the trust domain.
+- **`verifier.set_audience(audience)`** replaces the audience that a token must name, and keeps
+  the keys. A service can so have an audience for each customer.
 - **`ctx.now_ns()`** gives the instant of the event that a handler runs in, on your loop's clock.
 
 ### Changed

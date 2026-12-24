@@ -26,6 +26,24 @@ pub const Algorithms = struct {
     eddsa: bool = true,
 };
 
+/// Who signed the tokens a verifier takes. A verifier takes one kind, which the program states, so
+/// a key of one kind never verifies a token of the other.
+pub const Tokens = enum {
+    /// An OpenID provider (OpenID Connect Core 1.0 §2).
+    openid_connect,
+    /// A SPIFFE trust domain, whose tokens are JWT-SVIDs (docs/specs/spiffe/JWT-SVID.md).
+    jwt_svid,
+
+    /// The "use" of a key that signs these tokens. RFC 7517 §4.2 names "sig" for a signature.
+    /// JWT-SVID §6.1 names "jwt-svid".
+    pub fn key_use(tokens: Tokens) []const u8 {
+        return switch (tokens) {
+            .openid_connect => "sig",
+            .jwt_svid => "jwt-svid",
+        };
+    }
+};
+
 pub fn allows(algorithms: Algorithms, algorithm: Algorithm) bool {
     return switch (algorithm) {
         .rs256 => algorithms.rs256,

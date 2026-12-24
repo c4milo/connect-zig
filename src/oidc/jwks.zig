@@ -38,11 +38,12 @@ pub const KeySet = struct {
     count: usize = 0,
 
     /// Replaces the set with the keys of `text` that verify a signature in one of `algorithms`.
+    /// They are the keys that sign `tokens`.
     /// RFC 7517 §5: a reader passes over a key of a type it does not know, one that lacks a
     /// member, and one whose values are out of range. More than `keys_max` keys that remain is
     /// `error.TooManyKeys`. After an error the set holds no key. The JSON reader uses the
     /// program's CPU features, `cpu_features`.
-    pub fn read(set: *KeySet, text: []const u8, scratch: []u8, algorithms: token.Algorithms, cpu_features: platform.CpuFeatures) Error!void {
+    pub fn read(set: *KeySet, text: []const u8, scratch: []u8, tokens: token.Tokens, algorithms: token.Algorithms, cpu_features: platform.CpuFeatures) Error!void {
         set.count = 0;
         errdefer set.count = 0;
         var reader: Reader = undefined;
@@ -53,7 +54,7 @@ pub const KeySet = struct {
         // Bounded: each member takes at least one octet of the input.
         for (0..text.len + 1) |_| {
             _ = try members.next() orelse break;
-            try set.read_keys(&reader, algorithms);
+            try set.read_keys(&reader, tokens, algorithms);
         } else unreachable;
         try reader.expect(.end);
         // RFC 7517 §5.1: "keys" MUST be present.
@@ -61,7 +62,7 @@ pub const KeySet = struct {
     }
 
     /// RFC 7517 §5.1: the value of "keys" is an array of JWK values, and a JWK is an object (§4).
-    fn read_keys(set: *KeySet, reader: *Reader, algorithms: token.Algorithms) Error!void {
+    fn read_keys(set: *KeySet, reader: *Reader, tokens: token.Tokens, algorithms: token.Algorithms) Error!void {
         try reader.expect(.begin_array);
         // Bounded: each key takes at least one octet of the input.
         for (0..reader.input.len + 1) |_| {
@@ -70,7 +71,7 @@ pub const KeySet = struct {
                 .begin_object => {},
                 else => return error.Malformed,
             }
-            var draft: Draft = .{};
+            var draft: Draft = .{ .tokens = tokens };
             try draft.read(reader);
             const algorithm = draft.algorithm() orelse continue;
             if (!token.allows(algorithms, algorithm)) continue;
@@ -111,10 +112,12 @@ const Curve = enum { @"P-256", Ed25519 };
 
 /// What a JWK's members said, before the key is known to be one the verifier keeps.
 const Draft = struct {
+    tokens: token.Tokens,
     /// False once a member holds a value that no key the verifier keeps has.
     usable: bool = true,
     key_type: ?KeyType = null,
     curve: ?Curve = null,
+    use_named: bool = false,
     algorithm_named: bool = false,
     algorithm_name: ?Algorithm = null,
     has_id: bool = false,
@@ -159,8 +162,12 @@ const Draft = struct {
                 draft.algorithm_named = true;
                 draft.algorithm_name = token.algorithm_of(text);
             },
-            // RFC 7517 §4.2: a key whose "use" is not "sig" does not verify a signature.
-            .use => draft.usable = draft.usable and std.mem.eql(u8, text, "sig"),
+            // RFC 7517 §4.2: a key with another "use" is for something else. A SPIFFE bundle holds the
+            // keys of the trust domain's X.509 certificates too (SPIFFE Bundle §4.2.2).
+            .use => {
+                draft.use_named = true;
+                draft.usable = draft.usable and std.mem.eql(u8, text, draft.tokens.key_use());
+            },
             .kid => {
                 draft.has_id = true;
                 draft.id_len = text.len;
@@ -185,6 +192,9 @@ const Draft = struct {
     /// The one algorithm the key verifies with, or null for a key the verifier does not keep.
     fn algorithm(draft: *const Draft) ?Algorithm {
         if (!draft.usable) return null;
+        // SPIFFE Bundle §4.2.2: "use" MUST be set, and a reader ignores a key without it. RFC 7517
+        // §4.2 makes it optional.
+        if (draft.tokens == .jwt_svid and !draft.use_named) return null;
         const of_type = draft.family_algorithm() orelse return null;
         // RFC 7517 §4.4: an "alg" names the one algorithm the key is for. A key for another
         // algorithm of its family, RS384 or PS256 among them, is not kept.

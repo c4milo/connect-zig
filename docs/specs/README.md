@@ -15,6 +15,9 @@ reads no file of this folder.
 | `google/rpc/code.proto` | The codes of `google.rpc.Code`, of the same commit. Each code's comment names its HTTP status. | The HTTP status of a REST error. |
 | `google/rpc/status.proto` | `google.rpc.Status`, of the same commit. | The body of a REST error, and gRPC's `grpc-status-details-bin`. |
 | `google/LICENSE` | The license of googleapis, Apache 2.0. | The terms of the copy. |
+| `spiffe/JWT-SVID.md` | The token of a SPIFFE identity: `standards/JWT-SVID.md` of [spiffe/spiffe](https://github.com/spiffe/spiffe) at commit `14c9d4ff5094a8a6bd1613136bba3d4e46a799f7`. | The tokens that `oidc` takes with `.tokens = .jwt_svid` (decision 64): their claims, and the "use" of their keys. |
+| `spiffe/SPIFFE_Trust_Domain_and_Bundle.md` | The keys of a SPIFFE trust domain, from the same commit. | Which keys of a bundle verify a token (§4.2.2). |
+| `spiffe/LICENSE` | The license of the SPIFFE standards, Apache 2.0. | The terms of the copy. |
 
 protovalidate's own rules are in `src/protovalidate/proto/buf/validate/validate.proto`, which
 `tools/protovalidate_conformance_check.sh` holds to its release. `tools/cel_conformance_check.sh`
