@@ -24,10 +24,19 @@ change the public API, and the entry marks each change that does.
   - Client streams, bidirectional streams, type handlers, and WebSocket calls cannot wait yet.
 - **`ctx.now_ns()`** gives the instant of the event that a handler runs in, on your loop's clock.
 
+### Changed
+
+- connect-zig pins newer commits of colibri, stdx, and Rotor. A program links one of each. So if
+  your `build.zig.zon` also names one of them, pin the commit that connect-zig's `build.zig.zon`
+  names. `connect_zig.colibri` now holds `s3`, which signs requests to an S3 store, and your calls
+  of connect-zig do not change.
+
 ### Fixed
 
 - A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on
   connect-zig. Its build no longer fails.
+- A static musl program that exports stdx's `memset` starts. With stdx v0.13.0, it stopped before
+  `main`.
 
 ## v0.15.0 (2026-12-21)
 

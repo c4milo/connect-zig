@@ -6,16 +6,16 @@
     .dependencies = .{
         // The HTTP transport of `connect_colibri`, which takes chapulin through stdx.crypto.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#3444a6d1323c179acf34b9aeb516c27f9fcf840c",
-            .hash = "colibri-0.30.0-Wo-Avmvi2wRVdxkUCvFEL9TAbxJfSMDkZPy77A0j87Gj",
+            .url = "git+https://github.com/c4milo/colibri#42e4ec68ff6e96ef266e68da4c5258a14c85770c",
+            .hash = "colibri-0.30.0-Wo-AvnFv3QRdVzyJOsQU1ytPGKNt3nOYOIgj9wdL6b8j",
         },
         // JSON for proto3 JSON and the Connect error bodies, the compression codecs, the
         // regular expressions of `protovalidate`'s `pattern` and CEL's `matches`, the type of CPU
         // features each of them takes, `platform.CpuFeatures`, and `crypto.jws`, the JWS calls of
         // the `oidc` module (decision 34). The commit colibri pins.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#942d4fcbbbb03dd8978befae7ef25c055e6b5897",
-            .hash = "stdx-0.13.0-BD60tv6_aQBScV8n4AwO1bOnQQk6f4We0MQ5lOxi376g",
+            .url = "git+https://github.com/c4milo/stdx#e3729a1260e76b74dd5e91ccba579dcd8208caaa",
+            .hash = "stdx-0.13.0-BD60tk7PbQBCn4E8bT6zL4U4TR_bdWLIqQaeNXm_CY6I",
         },
         // Developer tooling only, never linked into the library (decision 15). Lazy, and requested
         // only when connect-zig is the root build.
@@ -24,11 +24,11 @@
             .hash = "pepegrillo-0.0.0-axiFUKPcDQC2IQGzXfCagOe2KdcB_Ad8t8Gb63yQCBsf",
             .lazy = true,
         },
-        // The event loop of the examples, at the commit colibri pins: Rotor 02004e53. Lazy, and
+        // The event loop of the examples, at the commit colibri pins: Rotor 8079d234. Lazy, and
         // requested only when connect-zig is the root build, like pepegrillo.
         .rotor = .{
-            .url = "git+https://github.com/c4milo/rotor#02004e537ecffca7073b785ecf014ce30043ff0a",
-            .hash = "rotor-0.11.0-YZkxRLRBJwCfjjdmV2aj1tylQyxCUMW6VVFd4zEzcTsD",
+            .url = "git+https://github.com/c4milo/rotor#8079d2343c77ef3ececf5ad30d4363cadfa1b08a",
+            .hash = "rotor-0.12.0-YZkxRKFJKgBpEWaOnXSatyMc9AGQGMk5Pds4To4lgFHB",
             .lazy = true,
         },
         // The generator of `examples/waiting`, never linked into the library (decision 63). Lazy, and
