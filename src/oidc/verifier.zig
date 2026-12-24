@@ -16,19 +16,28 @@ pub const Claims = claims_file.Claims;
 
 pub const VerifierOptions = struct {
     /// The issuer whose tokens the verifier takes, as its discovery document names it (OpenID
-    /// Connect Discovery 1.0 §3): a token's "iss" must equal it, octet for octet.
+    /// Connect Discovery 1.0 §3): a token's "iss" must equal it, octet for octet. It stays empty for
+    /// `.jwt_svid`.
     issuer: []const u8 = "",
     /// The name of this service among the issuer's audiences: a token's "aud" must hold it.
+    /// `Verifier.set_audience` replaces it.
     audience: []const u8 = "",
     /// The seconds the verifier's clock may differ from the issuer's (RFC 7519 §4.1.4), at most
     /// `constants.leeway_s_max`.
     leeway_s: u32 = 0,
     algorithms: Algorithms = .{},
+    /// `.jwt_svid` takes the JWT-SVIDs of one SPIFFE trust domain. `Claims.subject` is then the
+    /// SPIFFE ID of the program that shows the token, which the caller compares, because the keys
+    /// verify every program of the trust domain. `set_keys` takes the trust domain's bundle. Two
+    /// rules differ: the token needs no "iss" (JWT-SVID §3 asks for "sub", "aud", and "exp"), and
+    /// a key has the "use" "jwt-svid".
+    tokens: Tokens = .openid_connect,
     /// The program's CPU features, which every JSON reader of the verifier and of its `Claims`
     /// uses. The program detects them once with stdx's `platform.CpuFeatures.detect`.
     cpu_features: platform.CpuFeatures,
 
     pub const Algorithms = token_file.Algorithms;
+    pub const Tokens = token_file.Tokens;
 };
 
 /// Why `verify` refused a token.
@@ -54,6 +63,7 @@ pub const Error = error{
 const key_sets = 2;
 
 pub const Verifier = struct {
+    tokens: VerifierOptions.Tokens,
     algorithms: VerifierOptions.Algorithms,
     leeway_s: u32,
     cpu_features: platform.CpuFeatures,
@@ -77,18 +87,21 @@ pub const Verifier = struct {
     pub const KeysError = error{ Malformed, TooManyKeys, NoKeys };
 
     /// Starts a verifier with no key and no time. It copies what it keeps from `options`. An
-    /// empty issuer or audience, or one longer than its bound, is refused.
+    /// empty issuer or audience, or one longer than its bound, is refused. So is an issuer for
+    /// `.jwt_svid`, which would compare nothing.
     pub fn init(verifier: *Verifier, options: *const VerifierOptions) InitError!void {
         // The object's build record matches the headers this module compiled with (chapulin's
         // build.h).
         assert(crypto.tls.build_matches());
-        if (options.issuer.len == 0 or options.issuer.len > constants.issuer_bytes_max) return error.IssuerInvalid;
-        if (options.audience.len == 0 or options.audience.len > constants.audience_bytes_max) return error.AudienceInvalid;
+        const needs_issuer = options.tokens == .openid_connect;
+        if ((options.issuer.len > 0) != needs_issuer or options.issuer.len > constants.issuer_bytes_max) return error.IssuerInvalid;
+        if (!audience_valid(options.audience)) return error.AudienceInvalid;
         if (options.leeway_s > constants.leeway_s_max) return error.LeewayTooLong;
         // RFC 8725 §3.1: the caller states the algorithms, and one at least.
         const algorithms = options.algorithms;
         if (!algorithms.rs256 and !algorithms.es256 and !algorithms.eddsa) return error.NoAlgorithm;
         verifier.* = .{
+            .tokens = options.tokens,
             .algorithms = algorithms,
             .leeway_s = options.leeway_s,
             .cpu_features = options.cpu_features,
@@ -112,13 +125,24 @@ pub const Verifier = struct {
         verifier.* = undefined;
     }
 
+    /// Expects `audience` of each token from now on, which it copies, and keeps the keys. A service
+    /// with an audience for each customer calls it before `verify`. After an error the verifier
+    /// expects the audience it expected before.
+    pub fn set_audience(verifier: *Verifier, audience: []const u8) error{AudienceInvalid}!void {
+        if (!audience_valid(audience)) return error.AudienceInvalid;
+        // The caller may pass the text of the verifier itself.
+        std.mem.copyForwards(u8, &verifier.audience_storage, audience);
+        verifier.audience_len = audience.len;
+    }
+
     /// Replaces the keys with those of `jwks_text`, the issuer's JWK Set (RFC 7517 §5), which
-    /// the program fetched from the "jwks_uri" of the issuer's discovery document. The verifier
+    /// the program fetched from the "jwks_uri" of the issuer's discovery document, or the bundle of
+    /// a SPIFFE trust domain. The verifier
     /// keeps the keys that verify a signature in one of its algorithms, `constants.keys_max` at
     /// most, and no pointer to the text. After an error it holds the keys it held before.
     pub fn set_keys(verifier: *Verifier, jwks_text: []const u8) KeysError!void {
         const spare: u1 = ~verifier.active;
-        try verifier.sets[spare].read(jwks_text, &verifier.scratch, verifier.algorithms, verifier.cpu_features);
+        try verifier.sets[spare].read(jwks_text, &verifier.scratch, verifier.tokens, verifier.algorithms, verifier.cpu_features);
         assert(verifier.sets[spare].count <= constants.keys_max);
         if (verifier.sets[spare].count == 0) return error.NoKeys;
         verifier.active = spare;
@@ -200,7 +224,7 @@ pub const Verifier = struct {
         var reader: Reader = undefined;
         reader.init(claims.payload(), &verifier.scratch, verifier.cpu_features);
         const found = try claims_file.read(&reader, &.{
-            .issuer = issuer,
+            .issuer = if (verifier.tokens == .openid_connect) issuer else null,
             .audience = verifier.audience_storage[0..verifier.audience_len],
         }, &claims.subject_storage);
         // RFC 7519 §4.1.1 and OpenID Connect Core 1.0 §3.1.3.7 rule 2.
@@ -224,3 +248,7 @@ pub const Verifier = struct {
         claims.subject_len = found.subject.len;
     }
 };
+
+fn audience_valid(audience: []const u8) bool {
+    return audience.len > 0 and audience.len <= constants.audience_bytes_max;
+}

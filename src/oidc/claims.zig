@@ -13,7 +13,7 @@ pub const Error = error{Malformed};
 /// keeps one in each call's values, so each call reads its own (decisions 34 and 35).
 pub const Claims = struct {
     /// "iss" (RFC 7519 §4.1.1): the verifier's issuer, which the token's equals. It points into
-    /// the verifier.
+    /// the verifier. Empty for a JWT-SVID, which needs none.
     issuer: []const u8 = "",
     /// "exp" (RFC 7519 §4.1.4), in whole seconds since 1970-01-01T00:00:00Z.
     expires_unix_seconds: i64 = 0,
@@ -72,8 +72,8 @@ pub const NumericDate = struct {
     }
 };
 
-/// The issuer and the audience a token must name.
-pub const Expected = struct { issuer: []const u8, audience: []const u8 };
+/// The issuer and the audience a token must name. With no issuer, "iss" passes unread.
+pub const Expected = struct { issuer: ?[]const u8, audience: []const u8 };
 
 /// What `read` found in a payload.
 pub const Found = struct {
@@ -92,7 +92,7 @@ const Name = enum { iss, sub, aud, exp, nbf };
 pub fn read(reader: *Reader, expected: *const Expected, subject_storage: *[constants.subject_bytes_max]u8) Error!Found {
     // RFC 7519 §3: the JWT Claims Set is a JSON object.
     try reader.expect(.begin_object);
-    var issuer_matches = false;
+    var issuer_matches = expected.issuer == null;
     var audience_matches = false;
     var subject: []const u8 = "";
     var expires: ?NumericDate = null;
@@ -104,7 +104,10 @@ pub fn read(reader: *Reader, expected: *const Expected, subject_storage: *[const
         switch (name) {
             // RFC 7519 §4.1.1: "iss" is a string. OpenID Connect Core 1.0 §3.1.3.7 rule 2: it
             // MUST exactly match the issuer, so the octets are compared as they are.
-            .iss => issuer_matches = std.mem.eql(u8, try reader.string(), expected.issuer),
+            .iss => {
+                const named = try reader.string();
+                if (expected.issuer) |issuer| issuer_matches = std.mem.eql(u8, named, issuer);
+            },
             .sub => subject = try subject_of(reader, subject_storage),
             .aud => audience_matches = try holds(reader, expected.audience),
             .exp => expires = try numeric_date(reader),

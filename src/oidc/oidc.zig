@@ -58,6 +58,7 @@ test {
     _ = files.interceptor;
     _ = @import("verifier_test.zig");
     _ = @import("verifier_fuzz_test.zig");
+    _ = @import("jwt_svid_test.zig");
     _ = @import("claims_test.zig");
     _ = @import("jwks_test.zig");
     _ = @import("interceptor_test.zig");

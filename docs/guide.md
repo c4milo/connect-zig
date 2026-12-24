@@ -565,6 +565,13 @@ The route table's `.Values` serves any interceptor: it is a struct you declare, 
 starts with its defaults ([decision 35](decisions.md)). One table names one type for all its routes, so a table
 that joins services declares one struct with the fields of each.
 
+A program with a [SPIFFE](https://spiffe.io) identity shows a JWT-SVID, which the same verifier
+checks. Start it with `.tokens = .jwt_svid` and no `issuer`, and give `set_keys` the bundle that the
+trust domain publishes. `claims.subject()` is then the SPIFFE ID, such as
+`spiffe://example.org/ns/shop/sa/deploy`. The keys verify each program of the trust domain, so
+compare the ID before you let the call in. `set_audience` replaces the audience between two calls,
+for a service that has one for each customer.
+
 ## 7. Validate a message
 
 The `protovalidate` module checks a message against the rules its schema states.

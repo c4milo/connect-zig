@@ -2703,3 +2703,18 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Not built: a client stream or a bidirectional stream that waits, a type handler that waits,
       a wait in `on_finish` or `on_message`, and a wait over WebSocket. Each stops the build with
       a message.
+64. **A verifier of `oidc` also takes the tokens of a SPIFFE trust domain, and its audience can
+    change.** SPIFFE gives each program of a company an identity, and its JWT-SVID is a JWT that
+    states it. A service that lets such programs in needs both.
+    - `VerifierOptions.tokens` is `.openid_connect` or `.jwt_svid`. With `.jwt_svid`, the token
+      needs no "iss" (JWT-SVID §3), a key has the "use" "jwt-svid" (JWT-SVID §6.1), and a key with
+      no "use" is not kept (SPIFFE Bundle §4.2.2). Each other check is the same.
+    - `issuer` stays empty with `.jwt_svid`, and `init` refuses one: the verifier would compare
+      nothing with it. The trust domain is known by its keys, and `Claims.subject` is the SPIFFE ID.
+    - `Verifier.set_audience` replaces the audience and keeps the keys. A service that gives each
+      customer an audience of its own had to start a verifier for each.
+    - Beaten: a second verifier, which would repeat every check; and an option that only leaves out
+      the issuer, which a program could set for an OpenID provider by mistake.
+    - Not taken: a SPIFFE ID over `constants.subject_bytes_max`, 255 octets, where the standard has
+      2,048 (SPIFFE ID §2.3); and the algorithms that the verifier does not read, such as ES384,
+      PS256, and ML-DSA. SPIRE signs with ES256 by default.
