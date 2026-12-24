@@ -122,7 +122,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
   magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire,
-  denied-words, and fuzz-seeds, all from pepegrillo. fuzz-seeds requires each entry of a fuzz
+  denied-words, fuzz-seeds, and dependency-pins, all from pepegrillo. dependency-pins requires each
+  `build.zig.zon` of the tree to pin the version of a package that the root one pins. fuzz-seeds requires each entry of a fuzz
   property's corpus to be written with stdx's `stdx.testing.fuzz_input`, in the form
   `std.testing.Smith` reads, since it reads the first four octets of plain text as a length
   (decision 54 as amended).
@@ -139,7 +140,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `src/protovalidate/proto` and `conformance/protovalidate`. `zig build test` also requires `.githooks/pre-push` to equal pepegrillo's
   hook (`zig build hook-check`).
 - Hooks: `zig build hooks` once after cloning points `core.hooksPath` at `.githooks`, whose
-  pre-push hook runs the commit linter that `zig build install-commit-lint` installs. They read each `gen/` as they read hand-written code
+  pre-push hook runs the commit linter that `zig build install-commit-lint` installs, and then
+  `zig build pre-push`: the format check and the lint. They read each `gen/` as they read hand-written code
   (decision 17).
 - Commit messages: `zig build lint-commits` checks `origin/main..HEAD`.
 - Examples: each folder of `examples/` is a Zig project of its own, with connect-zig as a path

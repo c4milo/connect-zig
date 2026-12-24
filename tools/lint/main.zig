@@ -246,11 +246,15 @@ pub const fuzz_seeds = rules.fuzz_seeds.Rule(.{
     .reason = "std.testing.Smith reads the first four octets of plain text as a length (decision 54 as amended)",
 });
 
+/// Each project of the tree, such as an example, pins the version of a package that connect-zig
+/// pins, so a bump that forgets one stops here and not in the check that builds it.
+pub const dependency_pins = rules.dependency_pins.Rule(.{});
+
 const Linter = lint.Linter(.{
-    heap,            io,              determinism,             unbounded_loop, file_length,  markdown,
-    layering,        relative_import, relative_import_outside, magic_numbers,  global_state, static_alignment,
-    defer_order,     undefined_fill,  unreleased_acquire,      denied_words,   state_fill,   file_length_scripts,
-    target_features, fuzz_seeds,      memset_export,
+    heap,            io,              determinism,             unbounded_loop,  file_length,  markdown,
+    layering,        relative_import, relative_import_outside, magic_numbers,   global_state, static_alignment,
+    defer_order,     undefined_fill,  unreleased_acquire,      denied_words,    state_fill,   file_length_scripts,
+    target_features, fuzz_seeds,      memset_export,           dependency_pins,
 });
 
 pub fn main(init: std.process.Init) !void {
@@ -278,6 +282,17 @@ test "fuzz-seeds reads the library's and the generated code's properties, and ci
             "four octets of plain text as a length (decision 54 as amended)", found[0].message);
     }
     try testing.expectEqual(0, (try harness.run(arena, fuzz_seeds, "tools/check/main.zig", source)).len);
+}
+
+test "dependency-pins holds an example to the root's version of a package" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const source = ".{ .dependencies = .{ .stdx = .{ .hash = \"stdx-other\" } } }";
+    const found = try harness.run(arena, dependency_pins, "examples/oidc/build.zig.zon", source);
+    try testing.expectEqual(1, found.len);
+    const fetched = "examples/oidc/zig-pkg/rotor/build.zig.zon";
+    try testing.expectEqual(0, (try harness.run(arena, dependency_pins, fetched, source)).len);
 }
 
 /// A source of `count` lines, each `x = 1`, in the arena.

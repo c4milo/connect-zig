@@ -58,6 +58,7 @@ pub fn add(b: *std.Build, comptime asking: type) ?*std.Build.Step {
     const hook_check = b.step("hook-check", "Require " ++ pre_push_hook ++ " to equal pepegrillo's hooks/pre-push");
     hook_check.dependOn(&compare.step);
     step.dependOn(hook_check);
+    add_pre_push(b, step);
     const commits_run = b.addRunArtifact(commits);
     commits_run.addArgs(&.{ "--range", commit_lint_range });
     commits_run.setCwd(b.path("."));
@@ -68,6 +69,15 @@ pub fn add(b: *std.Build, comptime asking: type) ?*std.Build.Step {
     const pepegrillo_build = b.lazyImport(asking, "pepegrillo") orelse return step;
     pepegrillo_build.add_guide_step(b, dependency);
     return step;
+}
+
+/// Adds `zig build pre-push`, which the pre-push hook runs: the format check of `tools/ci.sh` and
+/// the lint.
+fn add_pre_push(b: *std.Build, lint_step: *std.Build.Step) void {
+    const fmt = b.addFmt(.{ .paths = &(.{"build.zig"} ++ source_directories), .check = true });
+    const step = b.step("pre-push", "Run the quick checks that " ++ pre_push_hook ++ " runs");
+    step.dependOn(&fmt.step);
+    step.dependOn(lint_step);
 }
 
 fn tool(b: *std.Build, pepegrillo: *std.Build.Module, path: []const u8) *std.Build.Module {

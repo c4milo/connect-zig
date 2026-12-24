@@ -23,7 +23,8 @@ zig build hooks
 zig build test
 ```
 
-`zig build hooks` points git at `.githooks`, which checks commit messages. `zig build test` runs
+`zig build hooks` points git at `.githooks`. Before each push, the hook checks the commit
+messages, the format and the lint. `zig build test` runs
 the lint first, then every module's tests, the examples, and the generated code. The first build
 fetches the packages `build.zig.zon` pins: colibri and stdx, which the library links, and
 pepegrillo and Rotor, which the tooling and the examples use.
