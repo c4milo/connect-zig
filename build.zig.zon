@@ -6,16 +6,16 @@
     .dependencies = .{
         // The HTTP transport of `connect_colibri`, which takes chapulin through stdx.crypto.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#42e4ec68ff6e96ef266e68da4c5258a14c85770c",
-            .hash = "colibri-0.30.0-Wo-AvnFv3QRdVzyJOsQU1ytPGKNt3nOYOIgj9wdL6b8j",
+            .url = "git+https://github.com/c4milo/colibri#5687168747fe6c2602132cb0a06ffb8309b0eeb6",
+            .hash = "colibri-0.30.0-Wo-Aviim3QSya1GWXqiH2y2IH402dDqrlIfA_950ME4w",
         },
         // JSON for proto3 JSON and the Connect error bodies, the compression codecs, the
         // regular expressions of `protovalidate`'s `pattern` and CEL's `matches`, the type of CPU
         // features each of them takes, `platform.CpuFeatures`, and `crypto.jws`, the JWS calls of
         // the `oidc` module (decision 34). The commit colibri pins.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#e3729a1260e76b74dd5e91ccba579dcd8208caaa",
-            .hash = "stdx-0.13.0-BD60tk7PbQBCn4E8bT6zL4U4TR_bdWLIqQaeNXm_CY6I",
+            .url = "git+https://github.com/c4milo/stdx#adf6208666ba548c25a7f2648f25d65cf8f96929",
+            .hash = "stdx-0.13.0-BD60to-CcAALiUKvTSUwKkHfdhXipR9pPCDmiyyz5c-E",
         },
         // Developer tooling only, never linked into the library (decision 15). Lazy, and requested
         // only when connect-zig is the root build.
