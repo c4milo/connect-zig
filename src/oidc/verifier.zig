@@ -5,7 +5,6 @@ const std = @import("std");
 const assert = std.debug.assert;
 // chapulin's cryptography, through stdx (decision 34 as amended): its JWS calls and its build record.
 const crypto = @import("stdx").crypto;
-const platform = @import("stdx").platform;
 const constants = @import("constants.zig");
 const claims_file = @import("claims.zig");
 const jwks = @import("jwks.zig");
@@ -32,9 +31,10 @@ pub const VerifierOptions = struct {
     /// rules differ: the token needs no "iss" (JWT-SVID §3 asks for "sub", "aud", and "exp"), and
     /// a key has the "use" "jwt-svid".
     tokens: Tokens = .openid_connect,
-    /// The program's CPU features, which every JSON reader of the verifier and of its `Claims`
-    /// uses. The program detects them once with stdx's `platform.CpuFeatures.detect`.
-    cpu_features: platform.CpuFeatures,
+    /// The program's one `stdx.crypto` context, which checks each signature. Every JSON reader of
+    /// the verifier and of its `Claims` uses its CPU features. A verifier draws nothing from its
+    /// random source.
+    crypto: crypto.Context,
 
     pub const Algorithms = token_file.Algorithms;
     pub const Tokens = token_file.Tokens;
@@ -66,7 +66,7 @@ pub const Verifier = struct {
     tokens: VerifierOptions.Tokens,
     algorithms: VerifierOptions.Algorithms,
     leeway_s: u32,
-    cpu_features: platform.CpuFeatures,
+    crypto: crypto.Context,
     issuer_len: usize,
     audience_len: usize,
     now_unix_seconds: i64,
@@ -104,7 +104,7 @@ pub const Verifier = struct {
             .tokens = options.tokens,
             .algorithms = algorithms,
             .leeway_s = options.leeway_s,
-            .cpu_features = options.cpu_features,
+            .crypto = options.crypto,
             .issuer_len = options.issuer.len,
             .audience_len = options.audience.len,
             .now_unix_seconds = 0,
@@ -142,7 +142,7 @@ pub const Verifier = struct {
     /// most, and no pointer to the text. After an error it holds the keys it held before.
     pub fn set_keys(verifier: *Verifier, jwks_text: []const u8) KeysError!void {
         const spare: u1 = ~verifier.active;
-        try verifier.sets[spare].read(jwks_text, &verifier.scratch, verifier.tokens, verifier.algorithms, verifier.cpu_features);
+        try verifier.sets[spare].read(jwks_text, &verifier.scratch, verifier.tokens, verifier.algorithms, verifier.crypto.features);
         assert(verifier.sets[spare].count <= constants.keys_max);
         if (verifier.sets[spare].count == 0) return error.NoKeys;
         verifier.active = spare;
@@ -177,7 +177,7 @@ pub const Verifier = struct {
         const key = try verifier.key_of(&parts);
         try verifier.signed_payload(&parts, key, claims);
         try verifier.check(claims);
-        claims.cpu_features = verifier.cpu_features;
+        claims.cpu_features = verifier.crypto.features;
         assert(claims.payload_len <= constants.decoded_bytes_max);
         assert(claims.expires_unix_seconds >= 0);
     }
@@ -189,7 +189,7 @@ pub const Verifier = struct {
         const text = crypto.jws.base64url_decode(&verifier.decoded, parts.header) catch return error.Malformed;
         var key_id: [constants.key_id_bytes_max]u8 = @splat(0);
         var reader: Reader = undefined;
-        reader.init(text, &verifier.scratch, verifier.cpu_features);
+        reader.init(text, &verifier.scratch, verifier.crypto.features);
         const header = try token_file.read_header(&reader, &key_id);
         const algorithm = header.algorithm orelse return error.UnsupportedAlgorithm;
         // RFC 8725 §3.1: no algorithm but those the caller stated.
@@ -208,7 +208,7 @@ pub const Verifier = struct {
         // RFC 7515 §5.2 step 8: the signature is over the JWS Signing Input. RFC 8725 §3.1: the
         // algorithm is the key's own, which `find` matched with the header's "alg". A key that
         // chapulin refuses verifies nothing.
-        crypto.jws.verify(&.{
+        verifier.crypto.jws.verify(&.{
             .algorithm = key.algorithm,
             .key = key.bytes(),
             .input = parts.signing_input,
@@ -222,7 +222,7 @@ pub const Verifier = struct {
     fn check(verifier: *Verifier, claims: *Claims) Error!void {
         const issuer = verifier.issuer_storage[0..verifier.issuer_len];
         var reader: Reader = undefined;
-        reader.init(claims.payload(), &verifier.scratch, verifier.cpu_features);
+        reader.init(claims.payload(), &verifier.scratch, verifier.crypto.features);
         const found = try claims_file.read(&reader, &.{
             .issuer = if (verifier.tokens == .openid_connect) issuer else null,
             .audience = verifier.audience_storage[0..verifier.audience_len],

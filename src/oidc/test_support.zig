@@ -2,6 +2,7 @@
 //! chapulin verifies come from another implementation, and a verifier that holds their key.
 const std = @import("std");
 const testing = std.testing;
+const stdx = @import("stdx");
 const constants = @import("constants.zig");
 const verifier_file = @import("verifier.zig");
 const Verifier = verifier_file.Verifier;
@@ -16,7 +17,20 @@ pub const key_id = "key-1";
 pub const now: i64 = 1_700_000_000;
 /// The CPU features the tests run the JSON readers with: the build target's, which a test may
 /// name in place of the features a program detects.
-pub const cpu_features = @import("stdx").platform.CpuFeatures.target();
+pub const cpu_features = stdx.platform.CpuFeatures.target();
+/// The `stdx.crypto` context of the tests' verifiers.
+pub const crypto: stdx.crypto.Context = crypto_of(cpu_features);
+
+/// A context of `features`, whose random source stops the test: a verifier draws nothing.
+pub fn crypto_of(features: stdx.platform.CpuFeatures) stdx.crypto.Context {
+    return stdx.crypto.init(features, .{ .ptr = @constCast(&no_state), .fillFn = refuse_draw });
+}
+
+const no_state: u8 = 0;
+
+fn refuse_draw(_: *anyopaque, _: []u8) void {
+    @panic("the verifier drew random bytes");
+}
 /// Room for a token past the longest the verifier takes, and for a JWK Set of a few keys.
 const text_tokens = 3;
 pub const text_bytes = text_tokens * constants.token_bytes_max;
@@ -140,7 +154,7 @@ pub const Fixture = struct {
     buffer: [text_bytes]u8,
 
     pub fn init(fixture: *Fixture, kind: Kind) !void {
-        try fixture.init_with(kind, &.{ .issuer = issuer, .audience = audience, .cpu_features = cpu_features });
+        try fixture.init_with(kind, &.{ .issuer = issuer, .audience = audience, .crypto = crypto });
     }
 
     pub fn init_with(fixture: *Fixture, kind: Kind, options: *const verifier_file.VerifierOptions) !void {

@@ -13,6 +13,7 @@ const server = @import("connect_zig").colibri.server;
 const http = @import("connect_zig").colibri.http;
 const websocket = @import("connect_zig").colibri.websocket;
 const CpuFeatures = @import("connect_zig").CpuFeatures;
+const stdx = @import("stdx");
 const P256 = std.crypto.sign.ecdsa.EcdsaP256Sha256;
 
 /// The CPU features of the build target, which a test names in place of the ones a program
@@ -149,6 +150,9 @@ const Engine = struct {
 
 /// The router, its engine and the program's context, too large for a test's stack.
 const Fixture = struct {
+    /// The source of the verifier's `stdx.crypto` context. A check of a signature draws nothing,
+    /// so a fixed seed serves.
+    prng: std.Random.DefaultPrng = .init(0),
     app: App = .{},
     engine: Engine = .{},
     pool: Router = .{},
@@ -190,7 +194,7 @@ fn start() !*Fixture {
         std.base64.url_safe_no_pad.Encoder.encode(&x, point[point_x_start..point_y_start]),
         std.base64.url_safe_no_pad.Encoder.encode(&y, point[point_y_start..]),
     });
-    try test_fixture.app.oidc.init(&.{ .issuer = issuer, .audience = audience, .cpu_features = cpu_features });
+    try test_fixture.app.oidc.init(&.{ .issuer = issuer, .audience = audience, .crypto = stdx.crypto.init(cpu_features, test_fixture.prng.random()) });
     try test_fixture.app.oidc.set_keys(keys_text);
     test_fixture.app.oidc.set_time(now_s);
     test_fixture.token_len = mint(&test_fixture.token, &pair).len;

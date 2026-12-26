@@ -27,7 +27,7 @@ const Router = server.Router(App, .{
     .routes = service.table,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 
-const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections });
 
 /// All the program holds, which `main` allocates once before the first call (decision 42).
 const State = struct {

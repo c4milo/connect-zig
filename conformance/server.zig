@@ -34,7 +34,7 @@ comptime {
 }
 
 /// TCP connections alone: config.yaml declares no TLS, so the server serves no h3.
-const Server = colibri.Server(.{ .tcp_connections = constants.sockets_max, .quic_connections = 0 }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.sockets_max, .quic_connections = 0 });
 
 /// All the program holds, which `main` allocates once before the server starts (decision 42).
 const State = struct {

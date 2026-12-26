@@ -216,7 +216,7 @@ of your program. The options' `.protocol` picks Connect, gRPC, or gRPC-Web:
 try self.call.init(shared, {}, options, &.{.{ .name = name }}, &buffers);
 ```
 
-`running` is colibri's HTTP client, `colibri.Client(.{}, .private)`. It sends a call in Connect
+`running` is colibri's HTTP client, `colibri.Client(.{})`. It sends a call in Connect
 and a call in gRPC:
 
 ```zig

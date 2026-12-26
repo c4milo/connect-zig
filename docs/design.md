@@ -4725,6 +4725,12 @@ ran on Linux x86-64 with Zig 0.16.0.
   - `examples/waiting` runs handlers that oruga wrote, in memory over h2 and h3. Its `check.sh`
     calls them with curl over TLS on h11 and h2.
 
+- **Step 84, a verifier takes the program's `stdx.crypto` context** (decision 34 as amended on
+  2026-12-26). `oidc.VerifierOptions.crypto` replaces `cpu_features`, because stdx 65483339 checks a
+  signature through that value. The pins of colibri, stdx and Rotor move together, and the
+  examples share the harness's `SecureRandom`. Check: `zig build test-oidc`, whose random source
+  stops the test at a draw, and `zig build examples`.
+
 ### Work not done yet
 - A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about
   4,800 more instructions (5%) and 1 µs (14%) of the 1 KiB echo, measured as an upper bound
@@ -4768,11 +4774,9 @@ ran on Linux x86-64 with Zig 0.16.0.
   the issue is still open.
 - For `oidc`, a faster check of each token. One check costs 120 to 450 routed unary calls, and
   the signature is almost all of it ("oidc's check measured"). The owner ruled on 2026-12-01
-  that a verifier keeps no token it took, so each call's token is checked whole. chapulin's
-  `ch_jws_verify` takes no CPU description, so it runs portable hashes and no kernel that a
-  CPU's features choose. https://github.com/c4milo/chapulin/issues/237 asks for one. When it
-  lands, stdx's `crypto.jws.verify` takes the description its `Context` holds, as `sign` does,
-  and `VerifierOptions` takes the program's `stdx.crypto.Context`, a new public name.
+  that a verifier keeps no token it took, so each call's token is checked whole. Since
+  step 84 a check runs the hashes and the kernels that the CPU's features choose. The table of
+  "oidc's check measured" is from before that step.
 - For `protovalidate`, a DFA that the compiler builds whole from a pattern the build knows,
   which the owner approved for stdx on 2026-11-22 (stdx's decision 86). A kept searcher builds
   its states at its first checks; such a DFA would hold them all in the binary. The module

@@ -42,6 +42,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "connect_zig", .module = connect_zig.module("connect_zig") },
             .{ .name = "account", .module = account },
+            .{ .name = "stdx", .module = stdx.module("stdx") },
         },
     });
     const exe = b.addExecutable(.{ .name = "oidc", .root_module = b.createModule(.{
@@ -66,7 +67,10 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/expiry_test.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "connect_zig", .module = connect_zig.module("connect_zig") }},
+        .imports = &.{
+            .{ .name = "connect_zig", .module = connect_zig.module("connect_zig") },
+            .{ .name = "stdx", .module = stdx.module("stdx") },
+        },
     }) });
     test_step.dependOn(&b.addRunArtifact(expiry).step);
 

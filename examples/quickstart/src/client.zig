@@ -17,6 +17,7 @@ const colibri = connect_zig.colibri;
 const tls = connect_zig.colibri.tls;
 const greet_v1 = @import("greet_v1");
 const constants = @import("constants.zig");
+const SecureRandom = @import("secure_random.zig").SecureRandom;
 
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
@@ -28,7 +29,7 @@ const Service = greet_v1.GreetService;
 pub const Error = error{ ArgumentMissing, CallWrong, ProtocolWrong };
 
 /// colibri's HTTP client, which opens the connections and sends each request.
-const HttpClient = colibri.Client(.{}, .private);
+const HttpClient = colibri.Client(.{});
 const GreetCall = rpc.ClientCall(Service.greet, .{});
 
 /// The name the server's certificate carries, which the client asks for and judges it by.
@@ -37,21 +38,6 @@ const name = "Ada";
 const greeting = "Hello, Ada";
 
 const addresses = [_]client.Address{.init(&constants.loopback, 0)};
-
-/// The system's secure entropy, through the program's I/O: the random source of the program's
-/// `stdx.crypto` context, which each TLS session draws its secrets from.
-const SecureRandom = struct {
-    io: std.Io,
-
-    fn fill(pointer: *anyopaque, bytes: []u8) void {
-        const self: *SecureRandom = @ptrCast(@alignCast(pointer));
-        self.io.randomSecure(bytes) catch |failure| std.debug.panic("no entropy: {t}", .{failure});
-    }
-
-    fn random(self: *SecureRandom) std.Random {
-        return .{ .ptr = self, .fillFn = fill };
-    }
-};
 
 /// A round's protocols, and the one it must speak: h2 over TLS on TCP, then h3 on QUIC.
 const Round = struct { protocols: client.Protocols, expected: client.Protocol };

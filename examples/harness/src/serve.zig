@@ -11,8 +11,9 @@ const server = @import("connect_zig").colibri.server;
 const stdx = @import("stdx");
 const identity = @import("test_identity");
 const constants = @import("constants.zig");
+const SecureRandom = @import("secure_random.zig").SecureRandom;
 
-const Server = colibri.Server(.{ .tcp_connections = constants.serve_tcp_connections, .quic_connections = constants.serve_quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.serve_tcp_connections, .quic_connections = constants.serve_quic_connections });
 
 /// The served example of a program whose route table `Router` serves calls with `*App`. It holds
 /// colibri's server, so the program places it where it allocates its state (decision 42).
@@ -32,21 +33,6 @@ pub fn Served(comptime App: type, comptime Router: type) type {
         }
     };
 }
-
-/// The system's secure entropy, through the program's I/O: the random source of the server's
-/// `stdx.crypto` context, which each TLS session draws its secrets from.
-const SecureRandom = struct {
-    io: std.Io,
-
-    fn fill(pointer: *anyopaque, bytes: []u8) void {
-        const self: *SecureRandom = @ptrCast(@alignCast(pointer));
-        self.io.randomSecure(bytes) catch |failure| std.debug.panic("no entropy: {t}", .{failure});
-    }
-
-    fn random(self: *SecureRandom) std.Random {
-        return .{ .ptr = self, .fillFn = fill };
-    }
-};
 
 fn serve(http_server: *Server, router: anytype, app: anytype, tls_buffer: []u8, init: std.process.Init) !void {
     const port = try port_of(init);

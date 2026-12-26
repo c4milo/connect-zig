@@ -45,7 +45,7 @@ test "a token the issuer signed verifies in ES256 and EdDSA, and gives its claim
 }
 
 fn rsa_verifier(verifier: *Verifier, modulus: []const u8, id: []const u8) !void {
-    try verifier.init(&.{ .issuer = rsa.issuer, .audience = rsa.audience, .cpu_features = support.cpu_features });
+    try verifier.init(&.{ .issuer = rsa.issuer, .audience = rsa.audience, .crypto = support.crypto });
     var buffer: [support.text_bytes]u8 = undefined;
     const jwks = try std.fmt.bufPrint(&buffer, "{{\"keys\":[{{\"kty\":\"RSA\",\"alg\":\"RS256\",\"use\":\"sig\",\"kid\":\"{s}\",\"n\":\"{s}\",\"e\":\"{s}\"}}]}}", .{ id, modulus, rsa.exponent });
     try verifier.set_keys(jwks);
@@ -85,7 +85,7 @@ test "a verifier keeps no RSA key under 2048 bits" {
 /// audience. With one character of the signature changed, the signature fails first.
 fn expect_known_answer(jwk: []const u8, token: []const u8, after_signature: Error) !void {
     var verifier: Verifier = undefined;
-    try verifier.init(&.{ .issuer = rfc.issuer, .audience = "any", .cpu_features = support.cpu_features });
+    try verifier.init(&.{ .issuer = rfc.issuer, .audience = "any", .crypto = support.crypto });
     var buffer: [support.text_bytes]u8 = undefined;
     try verifier.set_keys(try std.fmt.bufPrint(&buffer, "{{\"keys\":[{s}]}}", .{jwk}));
     verifier.set_time(rfc.expires_unix_seconds - 1);
@@ -108,7 +108,7 @@ test "the RFCs' tokens verify under the RFCs' keys" {
 test "the RFC's claims pass the issuer and the time, and fail each alone" {
     const jwk = "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"" ++ rfc.es256_x ++ "\",\"y\":\"" ++ rfc.es256_y ++ "\"}]}";
     var verifier: Verifier = undefined;
-    try verifier.init(&.{ .issuer = "jo", .audience = "any", .cpu_features = support.cpu_features });
+    try verifier.init(&.{ .issuer = "jo", .audience = "any", .crypto = support.crypto });
     try verifier.set_keys(jwk);
     verifier.set_time(rfc.expires_unix_seconds - 1);
     try testing.expectError(error.WrongIssuer, verify_into(&verifier, rfc.es256_token));
@@ -184,12 +184,12 @@ test "a verifier takes the algorithms its options state, and no other" {
         var fixture: Fixture = undefined;
         // The key's algorithm is off: the verifier keeps no key.
         const off: verifier_file.VerifierOptions.Algorithms = .{ .es256 = kind != .es256, .eddsa = kind != .eddsa };
-        try testing.expectError(error.NoKeys, fixture.init_with(kind, &.{ .issuer = support.issuer, .audience = support.audience, .cpu_features = support.cpu_features, .algorithms = off }));
+        try testing.expectError(error.NoKeys, fixture.init_with(kind, &.{ .issuer = support.issuer, .audience = support.audience, .crypto = support.crypto, .algorithms = off }));
         fixture.verifier.set_time(support.now);
         try testing.expectError(error.UnsupportedAlgorithm, fixture.check(support.good_claims));
         // The key's algorithm alone is on.
         const on: verifier_file.VerifierOptions.Algorithms = .{ .rs256 = false, .es256 = kind == .es256, .eddsa = kind == .eddsa };
-        try fixture.init_with(kind, &.{ .issuer = support.issuer, .audience = support.audience, .cpu_features = support.cpu_features, .algorithms = on });
+        try fixture.init_with(kind, &.{ .issuer = support.issuer, .audience = support.audience, .crypto = support.crypto, .algorithms = on });
         _ = try fixture.check(support.good_claims);
     }
 }
@@ -314,18 +314,18 @@ test "a token's length is bounded" {
 test "init copies its options, and refuses those out of range" {
     var issuer_buffer: [constants.issuer_bytes_max + 1]u8 = @splat('i');
     var verifier: Verifier = undefined;
-    try testing.expectError(error.IssuerInvalid, verifier.init(&.{ .issuer = "", .audience = "a", .cpu_features = support.cpu_features }));
-    try testing.expectError(error.IssuerInvalid, verifier.init(&.{ .issuer = &issuer_buffer, .audience = "a", .cpu_features = support.cpu_features }));
-    try testing.expectError(error.AudienceInvalid, verifier.init(&.{ .issuer = "i", .audience = "", .cpu_features = support.cpu_features }));
-    try testing.expectError(error.AudienceInvalid, verifier.init(&.{ .issuer = "i", .audience = &issuer_buffer, .cpu_features = support.cpu_features }));
-    try testing.expectError(error.LeewayTooLong, verifier.init(&.{ .issuer = "i", .audience = "a", .cpu_features = support.cpu_features, .leeway_s = constants.leeway_s_max + 1 }));
-    try testing.expectError(error.NoAlgorithm, verifier.init(&.{ .issuer = "i", .audience = "a", .cpu_features = support.cpu_features, .algorithms = .{ .rs256 = false, .es256 = false, .eddsa = false } }));
+    try testing.expectError(error.IssuerInvalid, verifier.init(&.{ .issuer = "", .audience = "a", .crypto = support.crypto }));
+    try testing.expectError(error.IssuerInvalid, verifier.init(&.{ .issuer = &issuer_buffer, .audience = "a", .crypto = support.crypto }));
+    try testing.expectError(error.AudienceInvalid, verifier.init(&.{ .issuer = "i", .audience = "", .crypto = support.crypto }));
+    try testing.expectError(error.AudienceInvalid, verifier.init(&.{ .issuer = "i", .audience = &issuer_buffer, .crypto = support.crypto }));
+    try testing.expectError(error.LeewayTooLong, verifier.init(&.{ .issuer = "i", .audience = "a", .crypto = support.crypto, .leeway_s = constants.leeway_s_max + 1 }));
+    try testing.expectError(error.NoAlgorithm, verifier.init(&.{ .issuer = "i", .audience = "a", .crypto = support.crypto, .algorithms = .{ .rs256 = false, .es256 = false, .eddsa = false } }));
     for ([_]verifier_file.VerifierOptions.Algorithms{
         .{ .rs256 = true, .es256 = false, .eddsa = false },
         .{ .rs256 = false, .es256 = true, .eddsa = false },
         .{ .rs256 = false, .es256 = false, .eddsa = true },
-    }) |one| try verifier.init(&.{ .issuer = "i", .audience = "a", .cpu_features = support.cpu_features, .algorithms = one });
-    try verifier.init(&.{ .issuer = issuer_buffer[0..constants.issuer_bytes_max], .audience = issuer_buffer[0..constants.audience_bytes_max], .leeway_s = constants.leeway_s_max, .cpu_features = support.cpu_features });
+    }) |one| try verifier.init(&.{ .issuer = "i", .audience = "a", .crypto = support.crypto, .algorithms = one });
+    try verifier.init(&.{ .issuer = issuer_buffer[0..constants.issuer_bytes_max], .audience = issuer_buffer[0..constants.audience_bytes_max], .leeway_s = constants.leeway_s_max, .crypto = support.crypto });
     try testing.expect(verifier.keys_stale());
     verifier.deinit();
 
@@ -338,12 +338,12 @@ test "init copies its options, and refuses those out of range" {
     const program_features: platform.CpuFeatures = .{ .ssse3 = true };
     try testing.expect(!std.meta.eql(program_features, support.cpu_features));
     try testing.expect(!std.meta.eql(program_features, @as(verifier_file.Claims, .{}).cpu_features));
-    try fixture.init_with(.es256, &.{ .issuer = &issuer_copy, .audience = &audience_copy, .cpu_features = program_features });
+    try fixture.init_with(.es256, &.{ .issuer = &issuer_copy, .audience = &audience_copy, .crypto = support.crypto_of(program_features) });
     @memset(&issuer_copy, 'x');
     @memset(&audience_copy, 'x');
     const claims = try fixture.check(support.good_claims);
     try testing.expectEqualStrings(support.issuer, claims.issuer);
-    try testing.expectEqual(program_features, fixture.verifier.cpu_features);
+    try testing.expectEqual(program_features, fixture.verifier.crypto.features);
     try testing.expectEqual(program_features, claims.cpu_features);
 }
 

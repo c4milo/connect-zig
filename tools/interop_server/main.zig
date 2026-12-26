@@ -36,7 +36,7 @@ const Router = server.Router(App, .{
     .routes = service.routes ++ rpc.Refusals(App, interop.InteropService.echo).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 
-const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections });
 
 /// The system's secure entropy, through the program's I/O: the random source of the server's
 /// `stdx.crypto` context, which each TLS session draws its secrets from.

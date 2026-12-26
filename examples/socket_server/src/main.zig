@@ -15,12 +15,12 @@ const connect = @import("connect_zig").connect;
 const harness = @import("harness");
 const account_service = @import("account_service");
 const app_file = @import("app.zig");
-const platform = @import("stdx").platform;
+const stdx = @import("stdx");
 
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
     // vector memset in its place (stdx's decision 41 as amended).
-    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
 }
 const App = app_file.App;
 const issuer = account_service.issuer;
@@ -54,7 +54,13 @@ pub fn main(init: std.process.Init) !void {
     // starts. A server that runs for long calls `set_time` again as its clock moves, and
     // `set_keys` when `keys_stale` asks for it.
     const started_seconds: i64 = @max(std.Io.Clock.real.now(init.io).toSeconds(), 0);
-    try account_service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{issuer.first_key()}), started_seconds, state.app.cpu_features);
+    // The verifier checks each signature through this context, with the CPU features detected above.
+    // On arm64 the thread sets PSTATE.DIT first, so stdx states the timing of the hash instructions.
+    // `harness.Served` makes a context of its own for TLS, with no CPU feature.
+    var secure: harness.SecureRandom = .{ .io = init.io };
+    _ = stdx.platform.set_data_independent_timing(state.app.cpu_features, true);
+    const crypto = stdx.crypto.init(state.app.cpu_features, secure.random());
+    try account_service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{issuer.first_key()}), started_seconds, crypto);
     defer state.app.oidc.deinit();
     // The library service starts with its books.
     state.app.library.init();
