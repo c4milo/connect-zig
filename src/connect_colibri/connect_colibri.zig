@@ -105,6 +105,7 @@ test {
     _ = @import("client_websocket_deflate_test.zig");
     _ = @import("pull_test.zig");
     _ = @import("waiting/waiting_protocol_test.zig");
+    _ = @import("waiting/waiting_engine_test.zig");
     _ = @import("waiting/waiting_test.zig");
     _ = @import("route_test.zig");
     _ = @import("route_finish_test.zig");

@@ -2699,6 +2699,10 @@ first. Cite an entry by number in code and commits ("decision 6").
     - The call copies its request's body and the program's `.Values`, since colibri lends both
       during a callback alone. `ctx.room` and `ctx.copy` give memory for a reply, which a local of
       the handler cannot hold, since the route writes the reply after the handler ended.
+    - The call keeps a copy of the request's context too. So a handler or an interceptor that waits
+      reads the client's address, the instant of the event, and the request's span. The path, the
+      query, and the form leave the copy, since colibri lends them during a callback alone. The
+      span leaves it when the request finishes, since colibri's entry holds the span.
     - A server stream's `send` is a thing to wait for. So a client that reads slowly holds back
       the handler, and the response memory stays bounded.
     - Beaten: fibers, whose stacks each call pays for; a thread for each call, which breaks a

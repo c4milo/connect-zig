@@ -103,10 +103,10 @@ pub fn enter(comptime spec: route.RouteSpec, comptime handler: anytype, state: *
     const Values = spec.options.Values;
     if (comptime Values == void) {
         // Reads of the values halt from the first call on, and not only once a request ended.
-        machine.request_context = .{ .request_id = ctx.id() };
+        machine.request_context = kept_context(ctx, .{});
     } else {
         machine.values = ctx.values(Values).*;
-        machine.request_context = .init(ctx.id(), Values, &machine.values);
+        machine.request_context = kept_context(ctx, .init(Values, &machine.values));
     }
     state.call.context = &machine.request_context;
     machine.context = .{ .call = &state.call, .entry = entry };
@@ -120,6 +120,24 @@ pub fn enter(comptime spec: route.RouteSpec, comptime handler: anytype, state: *
         else => constants.wait_unary_ns_max_default,
     };
     entry.deadline_ns = entry.now_ns +| @min(state.call.timeout_ns() orelse longest_ns, longest_ns);
+}
+
+/// A copy of colibri's context that lends `values`. What names the request and its client stays, so
+/// the call reads the client's address and the instant of each event. colibri lends the path, the
+/// query and the form during this callback alone. `forget_span` takes the span back.
+fn kept_context(ctx: *const server.RequestContext, values: @FieldType(server.RequestContext, "values_held")) server.RequestContext {
+    var kept = ctx.*;
+    kept.values_held = values;
+    kept.path_held = .{};
+    kept.query_held = .{};
+    kept.form_held = .{};
+    return kept;
+}
+
+/// The request finished. Its span lies in colibri's entry, which the next request takes, and what
+/// still cleans up has no span then.
+pub fn forget_span(comptime spec: route.RouteSpec, comptime handler: anytype, state: *Memory(spec, handler).State) void {
+    Memory(spec, handler).machine_of(state).request_context.trace_held = .{};
 }
 
 /// Starts the call with its whole body. It runs until something of it waits.
