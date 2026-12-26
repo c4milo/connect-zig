@@ -123,9 +123,9 @@ const Call = struct {
         if (choice == 0) return;
         var value: []const u8 = undefined;
         if (choice >= choices_before_fixed) value = fixed[choice - choices_before_fixed] else {
-            const room = &call.values[call.values_len];
+            const space = &call.values[call.values_len];
             call.values_len += 1;
-            value = room[0..smith.slice(room)];
+            value = space[0..smith.slice(space)];
         }
         for (names) |name| call.add(name, value);
     }
@@ -182,10 +182,10 @@ const Fixture = struct {
         try testing.expect(fixture.pool.handle(&fixture.app, &fixture.engine, &received) == .taken);
     }
 
-    /// Reports the `writable` the engine owes, with `window` more octets, unless it takes none.
+    /// Reports the `writable` that the engine still has to report, with `window` more octets, unless it takes none.
     fn writable(fixture: *Fixture, id: server.RequestId, window: usize) !void {
-        if (!fixture.engine.owed or window == 0) return;
-        fixture.engine.owed = false;
+        if (!fixture.engine.pending or window == 0) return;
+        fixture.engine.pending = false;
         fixture.engine.window = window;
         try fixture.handle(.{ .writable = .{ .id = id, .user_data = fixture.engine.user_data } });
     }
@@ -200,10 +200,10 @@ const Fixture = struct {
         }
         const lines = request_section.slice();
         var head_body: std.Io.Reader = .fixed(&.{});
-        var target_room: [target_len_max]u8 = @splat(0);
+        var target_space: [target_len_max]u8 = @splat(0);
         const path = path_of(call.target);
         const query: ?[]const u8 = if (call.is_get()) call.query[0..call.query_len] else null;
-        const target = if (query) |text| std.fmt.bufPrint(&target_room, "{s}?{s}", .{ path, text }) catch unreachable else path;
+        const target = if (query) |text| std.fmt.bufPrint(&target_space, "{s}?{s}", .{ path, text }) catch unreachable else path;
         const ends = call.is_get() or call.body_len == 0;
         try fixture.handle(.{ .request = .{
             .id = id,
@@ -236,7 +236,7 @@ const Fixture = struct {
         return false;
     }
 
-    /// Resets the request when `call` names this event, or reports a `writable` the engine owes.
+    /// Resets the request when `call` names this event, or reports a `writable` that the engine still has to report.
     fn after_event(fixture: *Fixture, call: *const Call, id: server.RequestId, event_index: usize) !bool {
         if (call.reset_at == event_index and !fixture.engine.ended) {
             try fixture.handle(.{ .finished = .{ .id = id, .user_data = fixture.engine.user_data, .result = .{ .cancelled = .peer_reset } } });
@@ -250,7 +250,7 @@ const Fixture = struct {
     fn drain(fixture: *Fixture, id: server.RequestId) !void {
         for (0..rounds_max) |_| {
             if (fixture.engine.ended or fixture.engine.cancelled > 0) return;
-            if (!fixture.engine.owed) return error.TestResponseStalled;
+            if (!fixture.engine.pending) return error.TestResponseStalled;
             try fixture.writable(id, window_wide);
         }
         return error.TestResponseDidNotEnd;
@@ -281,7 +281,7 @@ fn wire_format_of(call: *const Call, engine: *const routes.Engine) ?connect.Wire
 }
 
 /// The buffers of the client's read.
-const ReadRoom = struct {
+const ReadMemory = struct {
     message: [routes.response_len_max]u8 = @splat(0),
     work: [routes.response_len_max]u8 = @splat(0),
     tokens: [routes.response_len_max]u8 = @splat(0),
@@ -289,21 +289,21 @@ const ReadRoom = struct {
     details: [details_max]connect.Detail = @splat(.{ .type_name = "", .value = "" }),
     metadata: [metadata_max]connect.Header = @splat(.{ .name = "", .value = "" }),
 
-    fn storage(room: *ReadRoom) connect.client.Storage {
+    fn storage(memory: *ReadMemory) connect.client.Storage {
         return .{
-            .scratch = .{ .message = &room.message, .work = &room.work, .tokens = &room.tokens },
-            .octets = &room.octets,
-            .details = &room.details,
-            .metadata = &room.metadata,
+            .scratch = .{ .message = &memory.message, .work = &memory.work, .tokens = &memory.tokens },
+            .octets = &memory.octets,
+            .details = &memory.details,
+            .metadata = &memory.metadata,
         };
     }
 };
-/// `read_room` holds values, so it is the one thread-local of the test program in the section
+/// `read_memory` holds values, so it is the one thread-local of the test program in the section
 /// `__thread_data`. On macOS a thread's block starts where that section starts, and Zig 0.16's
 /// linker aligns the section to its own variables alone. With 8 there, each thread-local of
-/// alignment 16 after it, such as `Fixture`, can land 8 octets off. So `read_room` takes the
+/// alignment 16 after it, such as `Fixture`, can land 8 octets off. So `read_memory` takes the
 /// larger alignment.
-threadlocal var read_room: ReadRoom align(@max(@alignOf(ReadRoom), @alignOf(Fixture))) = .{};
+threadlocal var read_memory: ReadMemory align(@max(@alignOf(ReadMemory), @alignOf(Fixture))) = .{};
 
 /// Reads the response that `fixture` took with connect-zig's client, and holds it to what the
 /// interceptor saw.
@@ -317,7 +317,7 @@ fn check_read(call: *const Call, fixture: *const Fixture) !void {
         .body = engine.body[0..engine.body_len],
         .trailers = if (wire_format.protocol == .grpc) engine.trailers.lookup() else null,
     };
-    var response = shared.response(wire_format, &incoming, &read_room.storage());
+    var response = shared.response(wire_format, &incoming, &read_memory.storage());
     var read: u32 = 0;
     const outcome = for (0..routes.response_len_max) |_| {
         const note = try response.next(support.Note) orelse break if (response.failure) |failure| failure.code else null;

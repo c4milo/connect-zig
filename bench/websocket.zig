@@ -85,7 +85,7 @@ const Chat = struct {
     pub const State = struct {};
 
     pub fn on_message(_: *App, _: *rpc.Context, _: *State, request: *const rpc.Request(Message), response: *rpc.ResponseStream(Message)) ?connect.RpcError {
-        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no room" };
+        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no space" };
         return null;
     }
 
@@ -334,10 +334,10 @@ pub fn fill_words(text: []u8) void {
     }
 }
 
-/// Copies as much of `piece` as `room` holds, and returns the octets it copied.
-fn append(room: []u8, piece: []const u8) usize {
-    const len = @min(room.len, piece.len);
-    @memcpy(room[0..len], piece[0..len]);
+/// Copies as much of `piece` as `space` holds, and returns the octets it copied.
+fn append(space: []u8, piece: []const u8) usize {
+    const len = @min(space.len, piece.len);
+    @memcpy(space[0..len], piece[0..len]);
     return len;
 }
 

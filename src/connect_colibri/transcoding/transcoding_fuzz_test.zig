@@ -58,7 +58,7 @@ const title_pieces_max = 6;
 const segments_max = 3;
 /// A drawn page size is less than this, so a sum of two fits the handler's `i32`.
 const pages_max = 1000;
-/// Room for a path, and for a text that a path's value fills.
+/// Storage for a path, and for a text that a path's value fills.
 const path_len_max = 128;
 const query_len_max = 64;
 const body_len_max = 128;

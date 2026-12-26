@@ -23,7 +23,7 @@ const message_bytes = 64;
 const token_bytes = 64;
 const response_bytes = 512;
 const note_bytes = 16;
-/// Room for the envelopes of a stream's notes.
+/// Storage for the envelopes of a stream's notes.
 const notes_bytes = 64;
 /// The timeout "5S" names, in nanoseconds.
 const five_seconds_ns = 5_000_000_000;

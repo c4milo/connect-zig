@@ -110,10 +110,10 @@ pub fn main(init: std.process.Init) !void {
 /// Runs the three calls over `expected`. The server's counts go on across rounds, so the round
 /// checks what it added to them.
 fn round(state: *State, protocols: client.Protocols, expected: client.Protocol) !void {
-    const room = &state.app.whoami;
-    const logged_before = room.logged;
-    const failed_before = room.failed;
-    const queried_before = room.queried;
+    const space = &state.app.whoami;
+    const logged_before = space.logged;
+    const failed_before = space.failed;
+    const queried_before = space.queried;
     const tally_before = state.tally;
     const rounds = &state.rounds;
     try rounds.begin(protocols);
@@ -134,11 +134,11 @@ fn round(state: *State, protocols: client.Protocols, expected: client.Protocol) 
     try expect_refused(state);
 
     // The server's interceptors saw all three calls, and the one `Auth` refused.
-    const logged = room.logged - logged_before;
-    const failed = room.failed - failed_before;
+    const logged = space.logged - logged_before;
+    const failed = space.failed - failed_before;
     if (logged != constants.calls_count or failed != 1) return error.CallWrong;
     // The one GET reached the interceptor with its query.
-    if (room.queried - queried_before != 1) return error.CallWrong;
+    if (space.queried - queried_before != 1) return error.CallWrong;
     // The client's `Count` saw each response as the program read it, each with HTTP 200: the
     // refused call speaks gRPC-Web, whose outcome is in its trailers.
     const read = state.tally.read - tally_before.read;

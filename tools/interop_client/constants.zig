@@ -18,7 +18,7 @@ pub const left_out_max = 16;
 /// The base of the port number in the base URL.
 pub const decimal = 10;
 
-/// Octets of a message the client writes or reads: the largest coverage case, in JSON, with room.
+/// Octets of a message the client writes or reads: the largest coverage case, in JSON, with space.
 pub const message_bytes = 256 * 1024;
 /// Octets of a request body and of a response body: Collect sends every case, and Chat's answers
 /// gather here until the client reads them.

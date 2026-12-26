@@ -218,13 +218,13 @@ def subtitle_of(held, transport, over):
 
 def layout_of(held, peak, rows, subtitle, marks=False):
     """Where each part of the chart goes, and each panel's greatest share. With `marks`, the climb's
-    bars give their labels room for a change since the previous tag."""
+    bars give their labels space for a change since the previous tag."""
     lay = types.SimpleNamespace(W=840, pad_l=24, line_h=18, row_h=18, row_gap=8, group_gap=14, heading_h=22)
     lay.top = 56 + (len(subtitle) + 1) * lay.line_h + 40
     lay.label_right = lay.pad_l + 110
-    mark_room = 40 if marks else 0
-    lay.climb_left, lay.climb_w = lay.label_right + 12, 170 - mark_room
-    lay.peak_left, lay.peak_w = lay.climb_left + lay.climb_w + 200 + mark_room, 160
+    mark_space = 40 if marks else 0
+    lay.climb_left, lay.climb_w = lay.label_right + 12, 170 - mark_space
+    lay.peak_left, lay.peak_w = lay.climb_left + lay.climb_w + 200 + mark_space, 160
     groups = len({server for server, _ in rows})
     lay.H = (
         lay.top

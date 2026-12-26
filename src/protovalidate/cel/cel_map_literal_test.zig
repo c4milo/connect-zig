@@ -58,7 +58,7 @@ const sample: Message = .{
     .numbers = .of(&.{ two, four }),
     .counts = .of(&.{ .{ .key = "a", .value = 1 }, .{ .key = "b", .value = four }, .{ .key = "b", .value = two } }),
 };
-/// Room for `sample` encoded.
+/// Storage for `sample` encoded.
 const encoded_len_max = 64;
 
 test "a map literal gives the value of each of its keys" {

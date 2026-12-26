@@ -93,7 +93,7 @@ compression_climbs() {
 
 compression_part() {
     transport="$1"
-    # connect-zig's sink with room for more calls at once: an uncompressed export holds its call
+    # connect-zig's sink with space for more calls at once: an uncompressed export holds its call
     # longer while its octets arrive, and its climb would end on the calls and not on the core
     # (tools/otlp_sink/constants.zig, `requests_compression`).
     plain_sink="${sink}"

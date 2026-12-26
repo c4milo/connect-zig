@@ -32,7 +32,7 @@ fn Sink(comptime mode: Mode) type {
 
         writer: if (writes) *wire.Writer else void,
         len: if (writes) void else usize,
-        /// The buffer had no room for a length placeholder, so every child from here is
+        /// The buffer had no space for a length placeholder, so every child from here is
         /// measured before it is written: retrying the placeholder at each level would repeat
         /// the work.
         measured: bool = false,
@@ -213,7 +213,7 @@ fn encode_child(comptime M: type, comptime kind: Kind, number: u32, child: *cons
     if (sink.measured or comptime is_flat(M)) return write_child_measured(M, child, sink);
     const tag_end = writer.len;
     write_child_once(M, child, sink, writer) catch |failure| switch (failure) {
-        // The guess took an octet more than the length will, or a longer length found no room
+        // The guess took an octet more than the length will, or a longer length found no space
         // past the child. In a buffer sized to the message, measure first, then write.
         error.NoSpaceLeft => {
             writer.len = tag_end;
@@ -270,7 +270,7 @@ fn write_child_once(comptime M: type, child: *const M, sink: anytype, writer: *w
 
 /// Moves a child's `len` octets from `from` to `to`. A short one moves as one chunk, without a
 /// call, when the buffer holds a chunk past `from`; the chunk's tail lands past the child, in
-/// room the writer has not handed out.
+/// space the writer has not handed out.
 fn move_child(writer: *wire.Writer, to: usize, from: usize, len: usize) void {
     const chunk_len = constants.limits.child_move_chunk_len;
     if (len <= chunk_len and @max(to, from) + chunk_len <= writer.buffer.len) {

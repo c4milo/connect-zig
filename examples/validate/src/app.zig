@@ -7,10 +7,10 @@ const CpuFeatures = @import("connect_zig").CpuFeatures;
 const service = @import("signup_service");
 const constants = @import("constants.zig");
 
-/// What the routes read: the signup service's room, and the CPU features, stdx's type, which
+/// What the routes read: the signup service's storage, and the CPU features, stdx's type, which
 /// `protovalidate.Interceptor` reads by this name. The program detects them once as it starts.
 pub const App = struct {
-    signup: service.Room = .{},
+    signup: service.Storage = .{},
     cpu_features: CpuFeatures,
 };
 

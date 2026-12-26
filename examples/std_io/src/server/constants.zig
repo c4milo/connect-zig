@@ -33,7 +33,7 @@ pub const events_per_step_max = 64;
 pub const passes_max = 16;
 pub const sends_per_flush_max = 16;
 
-/// Calls the router answers at once, and room for one reply with its headers and for one call's
+/// Calls the router answers at once, and space for one reply with its headers and for one call's
 /// request body.
 pub const requests = 8;
 pub const response_bytes = 64 * 1024;

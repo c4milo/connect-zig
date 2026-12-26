@@ -106,7 +106,7 @@ test "decision 60: a compressed message keeps the loop's encoder until its last 
     fx.enable_deflate();
     fx.shake(.{ .path = chat_path, .extensions = websocket.deflate.offer });
     fx.engine.window = 0;
-    // The response memory has room for the M message alone, so the echo's first frame waits in
+    // The response memory has space for the M message alone, so the echo's first frame waits in
     // the tunnel's frame, and the rest of the message in the reply's scratch.
     fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");
@@ -128,11 +128,11 @@ test "decision 60: a compressed message keeps the loop's encoder until its last 
     try fx.expect_note(.json, &text);
 }
 
-test "RFC 6455 §7.1.1: the server's Close frame that waits for room leaves before the response ends, after the client's Close frame" {
+test "RFC 6455 §7.1.1: the server's Close frame that waits for space leaves before the response ends, after the client's Close frame" {
     const fx = start();
     fx.shake(.{ .path = chat_path });
     fx.engine.window = 0;
-    // The response memory has room for the M message and the S message alone, so the server's
+    // The response memory has space for the M message and the S message alone, so the server's
     // Close frame waits in the tunnel's frame.
     const end_text = "S{\"metadata\":{\"x-count\":[\"0\"]}}";
     fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len - (end_text.len + header_len_short));
@@ -205,11 +205,11 @@ test "decision 60: a compressed message that never ends gives the loop's encoder
     try testing.expect(fx.engine.ended);
 }
 
-test "decision 60: the messages that end a call wait for room in the response memory, in their order" {
+test "decision 60: the messages that end a call wait for space in the response memory, in their order" {
     // The M message, the S message and the Close frame of a stream with no message.
     const ending_len = metadata_frame_len + "S{\"metadata\":{\"x-count\":[\"0\"]}}".len + header_len_short + header_len_long;
     // Each count of free octets from none to the whole ending and one more: each frame of the
-    // ending finds no room at some count.
+    // ending finds no space at some count.
     for (0..ending_len + 2) |free_len| {
         const fx = start();
         fx.shake(.{ .path = chat_path });
@@ -220,7 +220,7 @@ test "decision 60: the messages that end a call wait for room in the response me
         fx.send_text("M[]");
         fx.send_text("C");
         try testing.expectEqual(@as(usize, 0), fx.engine.taken);
-        try testing.expect(fx.engine.owed);
+        try testing.expect(fx.engine.pending);
         try testing.expectEqual(@as(usize, 0), fx.engine.cancelled);
         fx.engine.window = window_open;
         fx.writable();
@@ -259,7 +259,7 @@ test "decision 60: a message waits in the tunnel's frame, the next in the reply'
     try fx.expect_text("M[]");
     for (0..accepted) |_| try fx.expect_note(.json, &text);
     // The echo that failed left no octet, so the S message follows whole messages.
-    try fx.expect_text("S{\"error\":{\"code\":\"resource_exhausted\",\"message\":\"no room\"}}");
+    try fx.expect_text("S{\"error\":{\"code\":\"resource_exhausted\",\"message\":\"no space\"}}");
     try fx.expect_close(1000);
     try fx.expect_quiet();
     try testing.expectEqual(@as(u32, @intCast(accepted)), fx.app.sent);
@@ -288,7 +288,7 @@ test "decision 60: the rest of a long message waits in the reply's scratch, and 
     fx.writable();
     try fx.expect_text("M[]");
     try fx.expect_note(.json, &text);
-    try fx.expect_text("S{\"error\":{\"code\":\"resource_exhausted\",\"message\":\"no room\"}}");
+    try fx.expect_text("S{\"error\":{\"code\":\"resource_exhausted\",\"message\":\"no space\"}}");
     try fx.expect_close(1000);
     try fx.expect_quiet();
     try testing.expectEqual(@as(usize, 0), fx.engine.cancelled);
@@ -298,8 +298,8 @@ test "RFC 6455 §5.5.1: a client's Close frame drops each message that no frame 
     var fx = start();
     fx.shake(.{ .path = chat_path });
     fx.engine.window = 0;
-    // The response memory has no room: the M message waits in the tunnel's frame, and the S
-    // message behind it in the call's room.
+    // The response memory has no space: the M message waits in the tunnel's frame, and the S
+    // message behind it in the call's memory.
     fx.fill_with_pongs(fx.tunnel_bytes());
     fx.send_text("M[]");
     fx.send_text("C");
@@ -315,7 +315,7 @@ test "RFC 6455 §5.5.1: a client's Close frame drops each message that no frame 
     try fx.expect_quiet();
     try testing.expect(fx.engine.ended);
     try testing.expectEqual(@as(usize, 0), fx.engine.cancelled);
-    // With room for the M message alone, the S message is in the tunnel's frame before the
+    // With space for the M message alone, the S message is in the tunnel's frame before the
     // client's Close frame arrives, so it leaves too.
     fx = start();
     fx.shake(.{ .path = chat_path });

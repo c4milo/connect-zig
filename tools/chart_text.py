@@ -1,4 +1,4 @@
-"""The room each text of a chart's SVG takes, for the charts' tests (tools/scripts_test.sh).
+"""The space each text of a chart's SVG takes, for the charts' tests (tools/scripts_test.sh).
 
 A test draws a chart, then asks what a reader would see wrong: a text past the chart's edge, or
 two texts drawn over each other. A text's width comes from Helvetica's widths of each glyph, which

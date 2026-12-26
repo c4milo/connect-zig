@@ -8,7 +8,7 @@ const proto = @import("connect_zig").protobuf;
 
 /// The seconds of the Timestamp the test codes.
 const seconds: i64 = 150;
-/// Room for the Timestamp's octets.
+/// Storage for the Timestamp's octets.
 const buffer_len = 16;
 /// The binary encoding uses no CPU feature, so the build target's serve.
 const protobuf_encoder: proto.Encoder = .init(.target());

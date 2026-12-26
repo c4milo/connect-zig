@@ -18,7 +18,7 @@ const Newer = struct {
     } };
 };
 
-/// The older schema: fields 1 and 3, and room for what it does not know.
+/// The older schema: fields 1 and 3, and space for what it does not know.
 const Older = struct {
     a: i32 = 0,
     c: proto.Repeated(i32, .int32) = .{},
@@ -30,7 +30,7 @@ const Older = struct {
     } };
 };
 
-/// The older schema without room for unknown fields, which drops them.
+/// The older schema without space for unknown fields, which drops them.
 const Dropping = struct {
     a: i32 = 0,
     pub const FieldNumber = enum(u29) { a = 1 };
@@ -76,7 +76,7 @@ test "a known field inside the kept span is written once" {
     try testing.expectEqual(@as(usize, 2 + 3 + 3), encoded.len);
 }
 
-test "a message with no room for unknown fields drops them" {
+test "a message with no space for unknown fields drops them" {
     var newer_bytes: [64]u8 = undefined;
     const newer = try support.encoder.encode(Newer, &.{ .a = 1, .b = "dropped" }, &newer_bytes, .{ .format = .binary });
     const dropping = try support.decoder.decode(Dropping, newer, .{ .format = .binary, .storage = null, .storage_usage = null });

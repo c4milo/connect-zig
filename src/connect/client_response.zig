@@ -411,7 +411,7 @@ const TestEmpty = struct {
 const test_buffer_len = 64;
 
 /// The storage of a test's reading.
-const TestRoom = struct {
+const TestMemory = struct {
     message: [test_buffer_len]u8 = undefined,
     work: [test_buffer_len]u8 = undefined,
     tokens: [test_buffer_len]u8 = undefined,
@@ -419,21 +419,21 @@ const TestRoom = struct {
 };
 
 /// A streamed Connect response's storage and its start, for the tests below.
-fn streamed_response(room: *TestRoom, details: []rpc_error.Detail, metadata: []Header) Response {
+fn streamed_response(memory: *TestMemory, details: []rpc_error.Detail, metadata: []Header) Response {
     const storage: Storage = .{
-        .scratch = .{ .message = &room.message, .work = &room.work, .tokens = &room.tokens },
-        .octets = &room.octets,
+        .scratch = .{ .message = &memory.message, .work = &memory.work, .tokens = &memory.tokens },
+        .octets = &memory.octets,
         .details = details,
         .metadata = metadata,
     };
-    const lookup: Lookup = .{ .context = room, .find_fn = TestEmpty.find };
+    const lookup: Lookup = .{ .context = memory, .find_fn = TestEmpty.find };
     const wire_format: protocol.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
     const client: Client = .{ .cpu_features = test_cpu_features };
     return client.response(wire_format, &.{ .status = constants.protocol.status.ok, .headers = lookup, .body = "", .streamed = true }, &storage);
 }
 
 test "a streamed response reads each whole envelope as it arrives, and keeps a partial one" {
-    var buffers: TestRoom = .{};
+    var buffers: TestMemory = .{};
     var details: [1]rpc_error.Detail = undefined;
     var metadata: [1]Header = undefined;
     var response = streamed_response(&buffers, &details, &metadata);
@@ -455,7 +455,7 @@ test "a streamed response reads each whole envelope as it arrives, and keeps a p
 }
 
 test "a streamed body that ends inside an envelope, or with no end-stream message, fails" {
-    var buffers: TestRoom = .{};
+    var buffers: TestMemory = .{};
     var details: [1]rpc_error.Detail = undefined;
     var metadata: [1]Header = undefined;
     var cut = streamed_response(&buffers, &details, &metadata);

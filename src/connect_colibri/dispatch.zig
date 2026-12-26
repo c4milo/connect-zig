@@ -6,7 +6,7 @@
 //! over h2 is a full-duplex stream (Connect protocol, "Streaming RPCs"; decision 18).
 //!
 //! A type handler of a server or bidirectional stream may declare `next`, which its route calls
-//! for one message at a time while the response memory has room (`pull.zig`, decision 33). A
+//! for one message at a time while the response memory has space (`pull.zig`, decision 33). A
 //! server stream's type handler takes its one request in `on_request`.
 //!
 //! A handler takes the call's `Context`, its request and its response (`context.zig`, decision

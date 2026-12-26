@@ -33,7 +33,7 @@ const endings = [_]Ending{
 test "decision 60 as amended: a POST stream's interceptors see colibri's result once when its request ends first" {
     for (shapes) |shape| for (content_types) |content_type| for (endings) |ending| {
         var fixture = fixture_of(.{});
-        // The engine takes no octet, so a stream of `notes_long` notes waits for room.
+        // The engine takes no octet, so a stream of `notes_long` notes waits for space.
         fixture.call(shape.path, content_type, notes_long, shape.whole_request);
         try testing.expectEqual(@as(usize, 1), fixture.app.calls);
         try testing.expectEqual(@as(usize, 0), fixture.app.finishes);
@@ -60,7 +60,7 @@ test "decision 60: a POST stream that on_call refused runs no second on_finish" 
     for (shapes) |shape| for (content_types) |content_type| {
         var fixture = fixture_of(.{ .refuse_call = true });
         fixture.call(shape.path, content_type, 1, shape.whole_request);
-        if (fixture.engine.owed) try fixture.drain(support.response_bytes);
+        if (fixture.engine.pending) try fixture.drain(support.response_bytes);
         try testing.expectEqual(@as(usize, 1), fixture.app.finishes);
         try testing.expectEqual(@as(?connect.Code, .permission_denied), fixture.app.outcome);
         fixture.finish(.{ .cancelled = .peer_reset });

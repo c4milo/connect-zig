@@ -33,7 +33,7 @@ pub const Values = struct {
 /// here, by its path.
 const Auth = oidc.Interceptor(Values, .{ .exclude = &.{AccountService.status.path()} });
 
-/// The route options of each method: room for a message and a JSON token of the longest text,
+/// The route options of each method: space for a message and a JSON token of the longest text,
 /// and `Auth` around the handler.
 pub const route_options: rpc.RouteOptions = .{
     .message_bytes = constants.message_len_max,

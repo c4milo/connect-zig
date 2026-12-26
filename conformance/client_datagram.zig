@@ -1,5 +1,5 @@
 //! The UDP socket of the conformance client's QUIC connection, for a case over h3 (RFC 9114 §3):
-//! `flush` sends each datagram the pool owes to the server, and `read` hands the pool the one
+//! `flush` sends each datagram that the pool has to send to the server, and `read` hands the pool the one
 //! datagram the socket holds, with the address it came from. The transport holds one `UdpSocket`.
 const std = @import("std");
 const assert = std.debug.assert;
@@ -40,7 +40,7 @@ pub const UdpSocket = struct {
         return bound.handle;
     }
 
-    /// Sends each datagram the QUIC connection owes. A send the system refuses drops the
+    /// Sends each datagram that the QUIC connection has to send. A send the system refuses drops the
     /// datagram, which QUIC sends again when it was needed (RFC 9000 §13.3).
     pub fn flush(self: *Self, io: std.Io, pool: anytype, peer: *const std.Io.net.IpAddress, now_ns: u64) void {
         const bound = self.socket orelse return;

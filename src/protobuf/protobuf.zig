@@ -85,7 +85,7 @@ pub fn encoded_len(comptime T: type, message: *const T) EncodeError!usize {
 
 /// What a JSON encode fails with.
 pub const JsonEncodeError = files.json_scalar.EncodeError;
-/// What a JSON decode and an HTTP decode refuse a text with, or fail with for want of room.
+/// What a JSON decode and an HTTP decode refuse a text with, or fail with for want of space.
 pub const JsonDecodeError = files.json_scalar.DecodeError;
 /// What an HTTP encode fails with: a JSON encode's errors, and a `response_body` that names no
 /// field.

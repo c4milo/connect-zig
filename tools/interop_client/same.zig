@@ -96,7 +96,7 @@ fn same_object(wanted: *const std.json.ObjectMap, gotten: *const std.json.Object
 const testing = std.testing;
 
 test "two JSON texts are the same whatever their key order, and numbers by text unless asked" {
-    // The trees take more room than a test's stack holds.
+    // The trees take more space than a test's stack holds.
     const comparison = try testing.allocator.create(Comparison);
     defer testing.allocator.destroy(comparison);
     var verdict: Verdict = .{};

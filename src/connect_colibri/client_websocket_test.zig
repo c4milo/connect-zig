@@ -147,7 +147,7 @@ test "a message waits for body_taken while the pool holds a piece, and one more 
     try sender.send(&.{ .text = "a" });
     try sender.send(&.{ .text = long });
     try testing.expectEqual(@as(usize, 1), fixture.pool.count);
-    // The long message's last octets wait in the call's scratch for the room of a frame.
+    // The long message's last octets wait in the call's scratch for the space of a frame.
     try testing.expectError(error.PieceHeld, sender.send(&.{ .text = "y" }));
     try fixture.taken();
     try testing.expectEqual(@as(usize, 2), fixture.pool.count);
@@ -184,15 +184,15 @@ test "a message after close_send is refused, while the C message waits and after
     try testing.expectError(error.BodyEnded, sender.send(&.{ .text = "y" }));
 }
 
-test "a handshake's target that its room does not hold fails init" {
+test "a handshake's target that its space does not hold fails init" {
     const digits_max = connect.constants.protocol.connect_timeout_digits_max;
     const prefix_len = "/test.Svc/Chat?connect-timeout-ms=".len;
-    // The room holds the path, the query's name and the longest timeout, or init fails.
+    // The space holds the path, the query's name and the longest timeout, or init fails.
     var short: Chat = .{ .values_len = prefix_len + digits_max - 1 };
     try testing.expectError(error.NoSpaceLeft, short.start(&.{ .timeout_ns = timeout_ns }));
     var whole: Chat = .{ .values_len = prefix_len + digits_max };
     try whole.start(&.{ .timeout_ns = timeout_ns });
-    // A call with no timeout asks the path alone, which takes no room.
+    // A call with no timeout asks the path alone, which takes no space.
     var none: Chat = .{ .values_len = 0 };
     try none.start(&.{});
 }

@@ -181,9 +181,9 @@ def layout_of(servers, validate, subtitle):
     # Each panel's title, and under the right panel's the line that names its rate.
     lay.top = lay.legend_y + 56
     lay.rows_top = lay.top + 10
-    # The room under the rows for the right panel's ticks and the name of its axis.
-    axis_room = 44
-    lay.H = lay.rows_top + len(servers) * fullstack_chart_latency.row_height + axis_room
+    # The space under the rows for the right panel's ticks and the name of its axis.
+    axis_space = 44
+    lay.H = lay.rows_top + len(servers) * fullstack_chart_latency.row_height + axis_space
     # The receivers that validate take longer names, so their bars start further right, and the
     # right panel starts further right too.
     lay.bar_left, lay.bar_w = (lay.pad_l + 208, 150) if validate else (lay.pad_l + 104, 210)

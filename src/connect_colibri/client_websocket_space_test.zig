@@ -1,5 +1,5 @@
-//! The room of a `ClientWebSocketCall`'s buffers (decision 61 as amended on 2026-12-20): a
-//! message that waits for room in the response buffer until the program read, a message whose
+//! The space of a `ClientWebSocketCall`'s buffers (decision 61 as amended on 2026-12-20): a
+//! message that waits for space in the response buffer until the program read, a message whose
 //! pieces the program reads between, a refusal's body longer than the buffer, and a piece of the
 //! tunnel longer than the call's input.
 const std = @import("std");
@@ -33,7 +33,7 @@ fn opened(fixture: *Chat) !void {
 /// The tag and the length of a note's text, between its marker and its text.
 const note_overhead = support.note_prefix_len - connect.constants.protocol.websocket.marker_len;
 const longest = "n" ** (support.message_len_max - note_overhead);
-/// The octets of the response buffer that `fill` leaves: fewer than the room that the next
+/// The octets of the response buffer that `fill` leaves: fewer than the space that the next
 /// message's marker takes.
 const left_len = 2;
 /// The notes of `longest` that `fill` writes before a third.
@@ -58,7 +58,7 @@ fn note_frame(wire: []u8, text: []const u8) []const u8 {
     return support.write_frame(wire, whole_binary, body[0 .. support.note_prefix_len + text.len]);
 }
 
-test "a message that the room left does not hold waits until the program read" {
+test "a message that the space left does not hold waits until the program read" {
     var fixture: Chat = .{};
     try opened(&fixture);
     var texts: [support.inbox_len]u8 = @splat(0);
@@ -86,19 +86,19 @@ test "a message that the room left does not hold waits until the program read" {
 
 test "the response buffer holds a message that ends at its last octet, and no longer one" {
     var body: [prefix_len + texts_len]u8 = @splat(0);
-    // The message being read has 2 octets, after the room of its envelope's prefix but the
+    // The message being read has 2 octets, after the space of its envelope's prefix but the
     // marker, which is the first of them.
     const message_len = 2;
     var inbox: receive.Inbox = .{ .body = &body, .message_type = .binary, .message_len = message_len };
-    const room_len = body.len - (prefix_len - connect.constants.protocol.websocket.marker_len) - message_len;
-    try testing.expect(inbox.holds(room_len));
-    try testing.expect(!inbox.holds(room_len + 1));
-    // Envelopes that the program has not read take no room that a read does not free.
+    const space_len = body.len - (prefix_len - connect.constants.protocol.websocket.marker_len) - message_len;
+    try testing.expect(inbox.holds(space_len));
+    try testing.expect(!inbox.holds(space_len + 1));
+    // Envelopes that the program has not read take no space that a read does not free.
     inbox.envelopes_len = texts_len;
-    try testing.expect(inbox.holds(room_len));
+    try testing.expect(inbox.holds(space_len));
 }
 
-test "a call that waits reads no frame more, and a read that leaves too little room keeps it waiting" {
+test "a call that waits reads no frame more, and a read that leaves too little space keeps it waiting" {
     var fixture: Chat = .{};
     try opened(&fixture);
     var texts: [support.inbox_len]u8 = @splat(0);
@@ -114,7 +114,7 @@ test "a call that waits reads no frame more, and a read that leaves too little r
     len += support.write_frame(wire[len..], whole_ping, "hi").len;
     fixture.arrive(wire[0..len]);
     try testing.expect(fixture.holding);
-    // With no read, the call takes nothing. One read frees 8 octets, and the room of the note's
+    // With no read, the call takes nothing. One read frees 8 octets, and the space of the note's
     // prefix takes 4 of them: the 4 left hold less of the note than its first piece.
     try testing.expect(!fixture.read_on());
     const first = (try fixture.call.reader.next(Note)).?;
@@ -132,7 +132,7 @@ test "a call that waits reads no frame more, and a read that leaves too little r
     try testing.expect(frames[0].kind == .pong);
 }
 
-test "a read that leaves the room of the octets that wait, and no more, takes them" {
+test "a read that leaves the space of the octets that wait, and no more, takes them" {
     var fixture: Chat = .{};
     try opened(&fixture);
     var texts: [support.inbox_len]u8 = @splat(0);
@@ -143,13 +143,13 @@ test "a read that leaves the room of the octets that wait, and no more, takes th
     fixture.note_arrives(longest);
     fixture.note_arrives(longest);
     fixture.note_arrives(last);
-    // The note's first piece holds 5 octets of it, which the room of 9 octets less the 4 of the
+    // The note's first piece holds 5 octets of it, which the space of 9 octets less the 4 of the
     // note's prefix holds once the program read the first note.
     fixture.arrive(note_frame(&wire, "waits"));
     try testing.expect(fixture.holding);
     try testing.expectEqualStrings("ab", (try fixture.call.reader.next(Note)).?.text);
     try testing.expect(fixture.read_on());
-    // The rest of the note waits for the room that the next reads leave.
+    // The rest of the note waits for the space that the next reads leave.
     try testing.expect(fixture.holding);
     try testing.expectEqualStrings(longest ++ longest ++ last, try fixture.read_notes(&texts));
     try testing.expect(fixture.read_on());
@@ -180,12 +180,12 @@ test "a piece longer than the call's input keeps its rest while the call waits" 
     try testing.expectEqualStrings("no", try fixture.read_notes(&texts));
 }
 
-test "a fragment that the room does not hold waits, and its message stays whole" {
+test "a fragment that the space does not hold waits, and its message stays whole" {
     var fixture: Chat = .{};
     try opened(&fixture);
     var texts: [support.inbox_len]u8 = @splat(0);
     var wire: [texts_len]u8 = @splat(0);
-    // 146 octets of envelopes leave the message being read 10 octets of room.
+    // 146 octets of envelopes leave the message being read 10 octets of space.
     fixture.note_arrives("a");
     fixture.note_arrives(longest);
     fixture.note_arrives(longest);
@@ -205,7 +205,7 @@ test "a message that starts as the buffer fills reads once the program read" {
     var texts: [support.inbox_len]u8 = @splat(0);
     var wire: [texts_len]u8 = @splat(0);
     fill(&fixture);
-    // The next note's header arrives alone: its message starts with no octet, and the room of its
+    // The next note's header arrives alone: its message starts with no octet, and the space of its
     // marker passes the buffer's end.
     const frame = note_frame(&wire, "s");
     const header_len = 2;

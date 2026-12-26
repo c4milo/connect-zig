@@ -54,7 +54,7 @@ const Lines = struct {
 };
 
 /// The storage of a test's reading.
-const Room = struct {
+const Memory = struct {
     message: [buffer_len]u8 = undefined,
     work: [buffer_len]u8 = undefined,
     tokens: [buffer_len]u8 = undefined,
@@ -62,12 +62,12 @@ const Room = struct {
     details: [details_max]rpc_error.Detail = undefined,
     metadata: [metadata_max]Header = undefined,
 
-    fn storage(room: *Room) client_response.Storage {
+    fn storage(memory: *Memory) client_response.Storage {
         return .{
-            .scratch = .{ .message = &room.message, .work = &room.work, .tokens = &room.tokens },
-            .octets = &room.octets,
-            .details = &room.details,
-            .metadata = &room.metadata,
+            .scratch = .{ .message = &memory.message, .work = &memory.work, .tokens = &memory.tokens },
+            .octets = &memory.octets,
+            .details = &memory.details,
+            .metadata = &memory.metadata,
         };
     }
 };
@@ -90,9 +90,9 @@ fn enveloped(flags: u8, payload: []const u8, out: []u8) []const u8 {
     return out[0 .. prefix_len + payload.len];
 }
 
-fn read(wire_format: protocol.WireFormat, status: u16, head: *const Lines, body: []const u8, room: *Room) Response {
+fn read(wire_format: protocol.WireFormat, status: u16, head: *const Lines, body: []const u8, memory: *Memory) Response {
     const incoming: Incoming = .{ .status = status, .headers = head.lookup(), .body = body };
-    return client().response(wire_format, &incoming, &room.storage());
+    return client().response(wire_format, &incoming, &memory.storage());
 }
 
 const connect_stream: protocol.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
@@ -105,49 +105,49 @@ const web_json: protocol.WireFormat = .{ .protocol = .grpc_web, .codec = .json, 
 const ok = constants.protocol.status.ok;
 
 test "a compressed end-stream message and a compressed trailers frame are read inflated" {
-    var room: Room = .{};
-    var packed_room: [buffer_len]u8 = undefined;
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var packed_space: [buffer_len]u8 = undefined;
+    var body_space: [buffer_len]u8 = undefined;
     // Connect protocol, "Streaming-Response": flags 0x02 with 0x01 is a compressed end-stream.
-    const end = try gzipped("{\"error\":{\"code\":\"out_of_range\",\"message\":\"oops\"}}", &packed_room);
+    const end = try gzipped("{\"error\":{\"code\":\"out_of_range\",\"message\":\"oops\"}}", &packed_space);
     const connect_head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/connect+proto" }, .{ .name = "connect-content-encoding", .value = "gzip" } } };
-    var stream = read(connect_stream, ok, &connect_head, enveloped(flag_end_stream | flag_compressed, end, &body_room), &room);
+    var stream = read(connect_stream, ok, &connect_head, enveloped(flag_end_stream | flag_compressed, end, &body_space), &memory);
     try testing.expectEqual(@as(?Note, null), try stream.next(Note));
     try testing.expectEqual(Code.out_of_range, stream.failure.?.code);
     try testing.expectEqualStrings("oops", stream.failure.?.message);
     // PROTOCOL-WEB.md: a trailers frame, 0x80, compressed like any message with 0x01.
-    const lines = try gzipped("grpc-status: 9\r\ngrpc-message: error\r\nx-custom-trailer: bing\r\n", &packed_room);
+    const lines = try gzipped("grpc-status: 9\r\ngrpc-message: error\r\nx-custom-trailer: bing\r\n", &packed_space);
     const web_head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web" }, .{ .name = "grpc-encoding", .value = "gzip" } } };
-    var web = read(grpc_web, ok, &web_head, enveloped(flag_trailers | flag_compressed, lines, &body_room), &room);
+    var web = read(grpc_web, ok, &web_head, enveloped(flag_trailers | flag_compressed, lines, &body_space), &memory);
     try testing.expectEqual(@as(?Note, null), try web.next(Note));
     try testing.expectEqual(Code.failed_precondition, web.failure.?.code);
     try testing.expectEqualStrings("bing", rpc_error.find_header(web.metadata, "x-custom-trailer").?);
 }
 
 test "a Connect error body is read in the coding its head names" {
-    var room: Room = .{};
-    var packed_room: [buffer_len]u8 = undefined;
-    const body = try gzipped("{\"code\":\"out_of_range\",\"message\":\"oops\"}", &packed_room);
+    var memory: Memory = .{};
+    var packed_space: [buffer_len]u8 = undefined;
+    const body = try gzipped("{\"code\":\"out_of_range\",\"message\":\"oops\"}", &packed_space);
     const head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/json" }, .{ .name = "content-encoding", .value = "gzip" } } };
     const unprocessable = 422;
-    const response = read(connect_unary, unprocessable, &head, body, &room);
+    const response = read(connect_unary, unprocessable, &head, body, &memory);
     try testing.expectEqual(Code.out_of_range, response.failure.?.code);
     try testing.expectEqualStrings("oops", response.failure.?.message);
 }
 
 test "an error body's missing, null or unknown code is the HTTP status's" {
-    var room: Room = .{};
+    var memory: Memory = .{};
     const head: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json" }} };
     const unauthorized = constants.protocol.status.unauthorized;
-    const null_code = read(connect_unary, unauthorized, &head, "{\"code\":null,\"message\":\"oops\"}", &room);
+    const null_code = read(connect_unary, unauthorized, &head, "{\"code\":null,\"message\":\"oops\"}", &memory);
     try testing.expectEqual(Code.unauthenticated, null_code.failure.?.code);
     try testing.expectEqualStrings("oops", null_code.failure.?.message);
-    const missing = read(connect_unary, unauthorized, &head, "{\"message\":\"oops\"}", &room);
+    const missing = read(connect_unary, unauthorized, &head, "{\"message\":\"oops\"}", &memory);
     try testing.expectEqual(Code.unauthenticated, missing.failure.?.code);
-    const unknown = read(connect_unary, constants.protocol.status.too_many_requests, &head, "{\"code\":\"foobar\"}", &room);
+    const unknown = read(connect_unary, constants.protocol.status.too_many_requests, &head, "{\"code\":\"foobar\"}", &memory);
     try testing.expectEqual(Code.unavailable, unknown.failure.?.code);
     // An end-stream message's null error is none, and its null code is `unknown`.
-    const storage: end_stream.Storage = .{ .tokens = &room.tokens, .octets = &room.octets, .details = &room.details, .metadata = &room.metadata, .cpu_features = codecs.cpu_features };
+    const storage: end_stream.Storage = .{ .tokens = &memory.tokens, .octets = &memory.octets, .details = &memory.details, .metadata = &memory.metadata, .cpu_features = codecs.cpu_features };
     try testing.expectEqual(@as(?rpc_error.RpcError, null), (try end_stream.decode("{\"error\":null}", &storage)).failure);
     const null_end = try end_stream.decode("{\"error\":{\"code\":null,\"message\":\"oops\"}}", &storage);
     try testing.expectEqual(Code.unknown, null_end.failure.?.code);
@@ -155,77 +155,77 @@ test "an error body's missing, null or unknown code is the HTTP status's" {
 
 test "a response message past the client's limit fails resource_exhausted" {
     try testing.expectEqual(Code.resource_exhausted, client_response.failure_of(error.MessageTooLarge).code);
-    var room: Room = .{};
+    var memory: Memory = .{};
     const head: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/proto" }} };
     const long: [buffer_len + 1]u8 = @splat(0);
-    var response = read(connect_unary, ok, &head, &long, &room);
+    var response = read(connect_unary, ok, &head, &long, &memory);
     try testing.expectError(error.MessageTooLarge, response.next(Note));
 }
 
 test "a 200 response of another media type fails unknown, and of another codec internal" {
-    var room: Room = .{};
+    var memory: Memory = .{};
     const image: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "image/jpeg" }} };
-    try testing.expectEqual(Code.unknown, read(connect_unary, ok, &image, "", &room).failure.?.code);
+    try testing.expectEqual(Code.unknown, read(connect_unary, ok, &image, "", &memory).failure.?.code);
     const web: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/grpc-web+proto" }} };
-    try testing.expectEqual(Code.unknown, read(grpc, ok, &web, "", &room).failure.?.code);
+    try testing.expectEqual(Code.unknown, read(grpc, ok, &web, "", &memory).failure.?.code);
     // A stream's framing answers a unary request: no response of the request's protocol.
     const framed: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/connect+proto" }} };
-    try testing.expectEqual(Code.unknown, read(connect_unary, ok, &framed, "", &room).failure.?.code);
+    try testing.expectEqual(Code.unknown, read(connect_unary, ok, &framed, "", &memory).failure.?.code);
     const json: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json" }} };
-    try testing.expectEqual(Code.internal, read(connect_unary, ok, &json, "", &room).failure.?.code);
+    try testing.expectEqual(Code.internal, read(connect_unary, ok, &json, "", &memory).failure.?.code);
     const right: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/proto; charset=utf-8" }} };
-    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &right, "", &room).failure);
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &right, "", &memory).failure);
 }
 
 test "Connect protocol, \"Unary-Request\": a JSON response whose charset is not utf-8 fails internal, and another codec ignores it" {
-    var room: Room = .{};
+    var memory: Memory = .{};
     const latin: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json; foo=bar; charset=iso-8859-1" }} };
-    const failure = read(connect_unary_json, ok, &latin, "{}", &room).failure.?;
+    const failure = read(connect_unary_json, ok, &latin, "{}", &memory).failure.?;
     try testing.expectEqual(Code.internal, failure.code);
     try testing.expectEqualStrings("unexpected charset", failure.message);
     const utf8: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/json; charset=\"UTF-8\"; foo=bar" }} };
-    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary_json, ok, &utf8, "{}", &room).failure);
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary_json, ok, &utf8, "{}", &memory).failure);
     // A stream's content type follows the same rule.
     const stream: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/connect+json; charset=iso-8859-1" }} };
-    try testing.expectEqual(Code.internal, read(connect_stream_json, ok, &stream, "", &room).failure.?.code);
+    try testing.expectEqual(Code.internal, read(connect_stream_json, ok, &stream, "", &memory).failure.?.code);
     // The binary codec ignores the parameter, and so does gRPC-Web in JSON.
     const binary: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/proto; charset=iso-8859-1" }} };
-    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &binary, "", &room).failure);
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(connect_unary, ok, &binary, "", &memory).failure);
     const web: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web+json; charset=iso-8859-1" }, .{ .name = "grpc-status", .value = "0" } } };
-    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(web_json, ok, &web, "", &room).failure);
+    try testing.expectEqual(@as(?rpc_error.RpcError, null), read(web_json, ok, &web, "", &memory).failure);
 }
 
 /// A gRPC response whose head names `head_status`, with `body` and the trailers `tail`.
-fn grpc_read(head_status: []const u8, body: []const u8, tail: *const Lines, room: *Room) Response {
+fn grpc_read(head_status: []const u8, body: []const u8, tail: *const Lines, memory: *Memory) Response {
     const head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc" }, .{ .name = "grpc-status", .value = head_status } } };
     const incoming: Incoming = .{ .status = ok, .headers = head.lookup(), .body = body, .trailers = tail.lookup() };
-    return client().response(grpc, &incoming, &room.storage());
+    return client().response(grpc, &incoming, &memory.storage());
 }
 
 test "a head's gRPC status counts only for a Trailers-Only response" {
-    var room: Room = .{};
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var body_space: [buffer_len]u8 = undefined;
     const none: Lines = .{ .lines = &.{} };
     // PROTOCOL-HTTP2.md, "Responses": a head with a status and nothing after it is Trailers-Only.
-    const only = grpc_read("9", "", &none, &room);
+    const only = grpc_read("9", "", &none, &memory);
     try testing.expectEqual(Code.failed_precondition, only.failure.?.code);
     // A body follows: the head's status is ignored, and the missing trailers fail the call.
-    var with_body = grpc_read("9", enveloped(0, &.{ 0x0a, 1, 'a' }, &body_room), &none, &room);
+    var with_body = grpc_read("9", enveloped(0, &.{ 0x0a, 1, 'a' }, &body_space), &none, &memory);
     try testing.expectEqualStrings("a", (try with_body.next(Note)).?.text);
     try testing.expectEqual(@as(?Note, null), try with_body.next(Note));
     try testing.expect(with_body.failure.?.code != Code.failed_precondition);
     // Trailers follow: theirs is the status.
     const tail: Lines = .{ .lines = &.{.{ .name = "grpc-status", .value = "9" }} };
-    var with_trailers = grpc_read("8", "", &tail, &room);
+    var with_trailers = grpc_read("8", "", &tail, &memory);
     try testing.expectEqual(@as(?Note, null), try with_trailers.next(Note));
     try testing.expectEqual(Code.failed_precondition, with_trailers.failure.?.code);
 }
 
 test "a streamed response's head status waits for its body to end empty" {
-    var room: Room = .{};
+    var memory: Memory = .{};
     const head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web" }, .{ .name = "grpc-status", .value = "9" } } };
     const incoming: Incoming = .{ .status = ok, .headers = head.lookup(), .body = "", .streamed = true };
-    var response = client().response(grpc_web, &incoming, &room.storage());
+    var response = client().response(grpc_web, &incoming, &memory.storage());
     try testing.expect(!response.done);
     response.end_body("");
     try testing.expectEqual(@as(?Note, null), try response.next(Note));
@@ -233,12 +233,12 @@ test "a streamed response's head status waits for its body to end empty" {
 }
 
 test "a streamed response's head status is ignored once a message arrived" {
-    var room: Room = .{};
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var body_space: [buffer_len]u8 = undefined;
     const head: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web" }, .{ .name = "grpc-status", .value = "9" } } };
     const incoming: Incoming = .{ .status = ok, .headers = head.lookup(), .body = "", .streamed = true };
-    var response = client().response(grpc_web, &incoming, &room.storage());
-    const body = enveloped(0, &.{ 0x0a, 1, 'a' }, &body_room);
+    var response = client().response(grpc_web, &incoming, &memory.storage());
+    const body = enveloped(0, &.{ 0x0a, 1, 'a' }, &body_space);
     try testing.expectEqual(body.len, try response.feed(body));
     try testing.expectEqualStrings("a", (try response.next(Note)).?.text);
     response.end_body("");
@@ -248,13 +248,13 @@ test "a streamed response's head status is ignored once a message arrived" {
 }
 
 test "a body that ends with no end of its stream fails with the transport's failure, after its messages" {
-    var room: Room = .{};
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var body_space: [buffer_len]u8 = undefined;
     const head: Lines = .{ .lines = &.{} };
     const incoming: Incoming = .{ .status = ok, .headers = head.lookup(), .body = "", .streamed = true };
     const closed: rpc_error.RpcError = .{ .code = .unavailable, .message = "the connection closed" };
-    var response = client().response(connect_stream, &incoming, &room.storage());
-    const body = enveloped(0, &.{ text_tag, 1, 'a' }, &body_room);
+    var response = client().response(connect_stream, &incoming, &memory.storage());
+    const body = enveloped(0, &.{ text_tag, 1, 'a' }, &body_space);
     try testing.expectEqual(body.len, try response.feed(body));
     response.end_body("");
     response.end_failure = closed;
@@ -265,8 +265,8 @@ test "a body that ends with no end of its stream fails with the transport's fail
     try testing.expectEqual(Code.unavailable, response.failure.?.code);
     try testing.expectEqualStrings(closed.message, response.failure.?.message);
     // An end-stream message decides the outcome, whatever the transport named.
-    var ended = client().response(connect_stream, &incoming, &room.storage());
-    const end = enveloped(flag_end_stream, "{}", &body_room);
+    var ended = client().response(connect_stream, &incoming, &memory.storage());
+    const end = enveloped(flag_end_stream, "{}", &body_space);
     try testing.expectEqual(end.len, try ended.feed(end));
     ended.end_body("");
     ended.end_failure = closed;
@@ -291,24 +291,24 @@ fn web_body(comptime messages: []const u8, comptime status: []const u8, out: []u
 const plain_web_head: Lines = .{ .lines = &.{.{ .name = "content-type", .value = "application/grpc-web" }} };
 
 test "a unary or client-stream response with two messages or none fails unimplemented" {
-    var room: Room = .{};
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var body_space: [buffer_len]u8 = undefined;
     for ([_]@import("method.zig").StreamType{ .unary, .client_stream }) |stream_type| {
         var wire_format = grpc_web;
         wire_format.stream_type = stream_type;
         // statuscodes.md: a response cardinality violation is UNIMPLEMENTED, at the client.
-        var two = read(wire_format, ok, &plain_web_head, web_body("ab", "0", &body_room), &room);
+        var two = read(wire_format, ok, &plain_web_head, web_body("ab", "0", &body_space), &memory);
         try testing.expectEqualStrings("a", (try two.next(Note)).?.text);
         try testing.expectEqual(@as(?Note, null), try two.next(Note));
         try testing.expectEqual(Code.unimplemented, two.failure.?.code);
-        var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_room), &room);
+        var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_space), &memory);
         try testing.expectEqual(@as(?Note, null), try none.next(Note));
         try testing.expectEqual(Code.unimplemented, none.failure.?.code);
         // An error with no message keeps its own code.
-        var failed = read(wire_format, ok, &plain_web_head, web_body("", "9", &body_room), &room);
+        var failed = read(wire_format, ok, &plain_web_head, web_body("", "9", &body_space), &memory);
         try testing.expectEqual(@as(?Note, null), try failed.next(Note));
         try testing.expectEqual(Code.failed_precondition, failed.failure.?.code);
-        var one = read(wire_format, ok, &plain_web_head, web_body("a", "0", &body_room), &room);
+        var one = read(wire_format, ok, &plain_web_head, web_body("a", "0", &body_space), &memory);
         try testing.expectEqualStrings("a", (try one.next(Note)).?.text);
         try testing.expectEqual(@as(?Note, null), try one.next(Note));
         try testing.expectEqual(@as(?rpc_error.RpcError, null), one.failure);
@@ -316,17 +316,17 @@ test "a unary or client-stream response with two messages or none fails unimplem
 }
 
 test "a stream's response may hold any number of messages, and a Trailers-Only one none" {
-    var room: Room = .{};
-    var body_room: [buffer_len]u8 = undefined;
+    var memory: Memory = .{};
+    var body_space: [buffer_len]u8 = undefined;
     var wire_format = grpc_web;
     wire_format.stream_type = .server_stream;
-    var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_room), &room);
+    var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_space), &memory);
     try testing.expectEqual(@as(?Note, null), try none.next(Note));
     try testing.expectEqual(@as(?rpc_error.RpcError, null), none.failure);
     // PROTOCOL-HTTP2.md, "Responses": a Trailers-Only success of a unary call holds no message.
     wire_format.stream_type = .unary;
     const only: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web" }, .{ .name = "grpc-status", .value = "0" } } };
-    var trailers_only = read(wire_format, ok, &only, "", &room);
+    var trailers_only = read(wire_format, ok, &only, "", &memory);
     try testing.expectEqual(@as(?Note, null), try trailers_only.next(Note));
     try testing.expectEqual(Code.unimplemented, trailers_only.failure.?.code);
 }

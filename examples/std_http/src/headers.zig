@@ -18,10 +18,10 @@ pub const Copied = struct {
             const header = headers.next() orelse return;
             const length = header.name.len + header.value.len;
             if (used + length > copied.octets.len) return error.HeadersTooLarge;
-            const room = copied.octets[used..][0..length];
-            @memcpy(room[0..header.name.len], header.name);
-            @memcpy(room[header.name.len..], header.value);
-            copied.entries[copied.count] = .{ .name = room[0..header.name.len], .value = room[header.name.len..] };
+            const space = copied.octets[used..][0..length];
+            @memcpy(space[0..header.name.len], header.name);
+            @memcpy(space[header.name.len..], header.value);
+            copied.entries[copied.count] = .{ .name = space[0..header.name.len], .value = space[header.name.len..] };
             copied.count += 1;
             used += length;
         }

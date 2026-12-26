@@ -4,7 +4,7 @@
 //! BoardService keeps notes in memory. The check sends, over h2 and then over h3:
 //!
 //! 1. WaitForNote, a unary call that asks for a note that is not there yet, so its handler waits;
-//! 2. WatchNotes, a server stream, whose handler waits for each note and for room to send it;
+//! 2. WatchNotes, a server stream, whose handler waits for each note and for space to send it;
 //! 3. WaitForNote for a note that nobody publishes, with a timeout of 50 ms;
 //! 4. three calls of Publish, whose handler wakes the calls that wait.
 //!

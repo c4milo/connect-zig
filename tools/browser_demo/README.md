@@ -33,7 +33,7 @@ script builds the page in a scratch folder: `npm ci` installs the packages that
 the example's schema, and esbuild bundles it.
 
 - Each stage of [stages.js](page/stages.js) runs for 10 s. It opens Web Workers, and each
-  worker opens its calls. The server answers a message that finds no room in its response
+  worker opens its calls. The server answers a message that finds no space in its response
   memory with `resource_exhausted`, so each call keeps a bound on the messages on their way.
 - In a closed loop, a call sends the next message when an echo arrives, so it keeps a fixed
   count of messages on their way. These stages find the most messages a second.
@@ -41,7 +41,7 @@ the example's schema, and esbuild bundles it.
   25%, 50%, 75%, or 90%. Each message has a due time, evenly spaced, whatever the echoes do. A
   tick of a `MessageChannel` sends each message that is due, since a worker's timer waits 1 ms
   at least. The tick runs without a pause, so each worker of an open loop takes one core. A call
-  keeps 64 messages on their way at most, and a message that waits for room keeps its due time.
+  keeps 64 messages on their way at most, and a message that waits for space keeps its due time.
 - The server is the example's `zig build serve`: one thread, over TLS 1.3 with the test
   identity of [examples/harness/tls](../../examples/harness/tls). Its second word permits the
   page's origin, which a browser sends with each WebSocket handshake.

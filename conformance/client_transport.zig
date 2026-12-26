@@ -3,7 +3,7 @@
 //! loop, and this program's loop is the plainest one). Each test case runs alone: `begin`
 //! prepares the pool for the case's origin and HTTP version, the case's call starts on
 //! `pool_of()` and `listen` passes the call's events on, and each `turn` reads the socket, writes
-//! what the pool owes, and fires the pool's deadlines. `end` closes the socket.
+//! what the pool has to send, and fires the pool's deadlines. `end` closes the socket.
 //!
 //! A program holds one `Transport` in its `State`, and `init` starts it in place (decision 42).
 //! The program reads the clock and the socket; colibri reads neither (colibri non-negotiable 3).
@@ -127,7 +127,7 @@ pub const Transport = struct {
         return @intCast(@max(instant.nanoseconds, 0));
     }
 
-    /// One turn: what the pool owes goes out, then the socket is read until `until_ns`, or until
+    /// One turn: what the pool has to send goes out, then the socket is read until `until_ns`, or until
     /// the pool's next deadline when it comes first, and the pool reads what arrived.
     pub fn turn(self: *Self, until_ns: u64) void {
         const before_ns = self.now_ns();
@@ -212,7 +212,7 @@ pub const Transport = struct {
                 .tcp => self.open_tcp(asked),
                 .quic => self.pool.start_quic(self.unix_seconds(), now, null) catch {},
             },
-            .send => |connection| self.send_owed(connection, now),
+            .send => |connection| self.send_pending(connection, now),
             // The pool is done with the connection: the octets still held are its, and go too.
             .close => |connection| if (std.meta.eql(connection, self.tcp)) self.close_socket(),
             .connected, .closed => {},
@@ -246,8 +246,8 @@ pub const Transport = struct {
         return @intCast(@max(std.Io.Clock.real.now(self.io).toSeconds(), 0));
     }
 
-    /// Writes what the connection owes to its socket.
-    fn send_owed(self: *Self, connection: client.ConnectionHandle, now: u64) void {
+    /// Writes what the connection has to send to its socket.
+    fn send_pending(self: *Self, connection: client.ConnectionHandle, now: u64) void {
         const open = self.stream orelse return;
         if (!std.meta.eql(connection, self.tcp)) return;
         var writer = open.writer(self.io, &.{});

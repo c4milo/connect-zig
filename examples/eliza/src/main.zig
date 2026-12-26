@@ -78,12 +78,12 @@ pub fn main(init: std.process.Init) !void {
 fn round(state: *State, protocols: client.Protocols, expected: client.Protocol) !void {
     const rounds = &state.rounds;
     try rounds.begin(protocols);
-    try state.say_proto.init(&state.client, {}, &.{}, &.{.{ .sentence = service.said }});
-    try state.say_get.init(&state.client, {}, &.{ .codec = .json, .use_get = true }, &.{.{ .sentence = service.said }});
+    try state.say_proto.init(&state.client, {}, &.{}, &.{.{ .sentence = service.say_sentence }});
+    try state.say_get.init(&state.client, {}, &.{ .codec = .json, .use_get = true }, &.{.{ .sentence = service.say_sentence }});
     try state.introduce.init(&state.client, {}, &.{ .protocol = .grpc_web }, &.{.{ .name = service.name }});
     try state.converse.init(&state.client, {}, &.{ .codec = .json }, &.{ .{ .sentence = service.conversation[0] }, .{ .sentence = service.conversation[1] } });
     try state.say_empty.init(&state.client, {}, &.{ .protocol = .grpc }, &.{.{}});
-    try state.say_grpc.init(&state.client, {}, &.{ .protocol = .grpc }, &.{.{ .sentence = service.said }});
+    try state.say_grpc.init(&state.client, {}, &.{ .protocol = .grpc }, &.{.{ .sentence = service.say_sentence }});
     try state.introduce_grpc.init(&state.client, {}, &.{ .protocol = .grpc }, &.{.{ .name = service.name }});
     inline for (.{ "say_proto", "say_get", "introduce", "converse", "say_empty", "say_grpc", "introduce_grpc" }) |field| {
         const call = &@field(state, field).call;
@@ -108,17 +108,17 @@ fn expect_sentences(response: *connect.client.Response, comptime T: type, senten
 
 fn check(state: *State) !void {
     const storage = state.rounds.storage();
-    var said_proto = state.say_proto.call.read(storage);
-    try expect_sentences(&said_proto, eliza.SayResponse, &.{service.say_answer});
-    var said_get = state.say_get.call.read(storage);
-    try expect_sentences(&said_get, eliza.SayResponse, &.{service.say_answer});
+    var proto_response = state.say_proto.call.read(storage);
+    try expect_sentences(&proto_response, eliza.SayResponse, &.{service.say_answer});
+    var get_response = state.say_get.call.read(storage);
+    try expect_sentences(&get_response, eliza.SayResponse, &.{service.say_answer});
     var introduced = state.introduce.call.read(storage);
     try expect_sentences(&introduced, eliza.IntroduceResponse, &service.introduce_answers);
     var conversed = state.converse.call.read(storage);
     try expect_sentences(&conversed, eliza.ConverseResponse, &service.converse_answers);
     try harness.expect_trailer(conversed.metadata, "eliza-turns", "done");
-    var said_grpc = state.say_grpc.call.read(storage);
-    try expect_sentences(&said_grpc, eliza.SayResponse, &.{service.say_answer});
+    var grpc_response = state.say_grpc.call.read(storage);
+    try expect_sentences(&grpc_response, eliza.SayResponse, &.{service.say_answer});
     var introduced_grpc = state.introduce_grpc.call.read(storage);
     try expect_sentences(&introduced_grpc, eliza.IntroduceResponse, &service.introduce_answers);
     var empty = state.say_empty.call.read(storage);

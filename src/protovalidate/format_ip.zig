@@ -221,7 +221,7 @@ test "a group takes hexadecimal digits alone, and a prefix length decimal digits
 
 /// What a fuzz input of the addresses' property holds at most.
 const fuzz_input_len_max = 64;
-/// Room for an IPv6 address in its longest text: six groups of four digits, six colons and an
+/// Storage for an IPv6 address in its longest text: six groups of four digits, six colons and an
 /// IPv4 address of fifteen characters.
 const address_text_len_max = 45;
 /// RFC 5952 §4.2.2: "::" does not stand for one group of zeros alone.

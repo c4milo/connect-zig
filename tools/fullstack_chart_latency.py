@@ -25,7 +25,7 @@ Row = collections.namedtuple("Row", "p50 p99 busy held first calls")
 bins_pattern = re.compile(r"a decade of time holds (\d+) bins")
 # The column that names the report's table of the calls by their time.
 calls_column = "calls in each bin"
-# The height of a server's row, of its histogram, and of the room under a row's foot.
+# The height of a server's row, of its histogram, and of the space under a row's foot.
 row_height = 62
 histogram_height = 34
 row_foot = 10

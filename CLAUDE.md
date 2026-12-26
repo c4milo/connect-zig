@@ -66,6 +66,10 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   with `writerStreaming`: `writer` writes a file from its start, over what another program wrote
   there.
 - Names spell words out. One-letter names only for loop indices. `_len` counts bytes.
+- Use the standard term. Before you name a thing, look up its term in the RFC, PostgreSQL, nginx, or
+  the operating system: `idle_timeout_ns`, and not `silence_ns`. Make up a word only when no term
+  exists. The lint rule `standard-terms` refuses the words that it knows, and a review asks about
+  each new name.
 - Functions stay at cognitive complexity 15 or less, `test` blocks included. Split the function;
   never raise the threshold. The Python, Go, Rust, and JavaScript of `bench/` and `tools/` keep
   the same limit (decision 49).
@@ -122,7 +126,7 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
 - Lint: `zig build lint`: the cognitive-complexity score, then the rules of `tools/lint/main.zig`:
   heap, io, determinism, layering, unbounded-loop, file-length, markdown, relative-import,
   magic-numbers, global-state, static-alignment, defer-order, undefined-fill, unreleased-acquire,
-  denied-words, fuzz-seeds, and dependency-pins, all from pepegrillo. dependency-pins requires each
+  denied-words, fuzz-seeds, standard-terms, and dependency-pins, all from pepegrillo. dependency-pins requires each
   `build.zig.zon` of the tree to pin the version of a package that the root one pins. fuzz-seeds requires each entry of a fuzz
   property's corpus to be written with stdx's `stdx.testing.fuzz_input`, in the form
   `std.testing.Smith` reads, since it reads the first four octets of plain text as a length

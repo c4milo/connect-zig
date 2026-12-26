@@ -14,7 +14,7 @@ pub const page_token_base = 10;
 
 /// The longest repository name (GitHub's own limit).
 pub const name_len_max = 100;
-/// Room for a page token, a resource's name in a detail, and an encoded detail.
+/// Storage for a page token, a resource's name in a detail, and an encoded detail.
 pub const token_len = 20;
 pub const resource_name_len = 256;
 pub const detail_len = 512;

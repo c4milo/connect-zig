@@ -40,7 +40,7 @@ fn StateOf(comptime options: route.Options, comptime Handler: type, comptime car
         started: bool = false,
         /// The client's C message is among the octets that this callback reads, and the
         /// handler's end runs after the last of them.
-        end_owed: bool = false,
+        end_pending: bool = false,
         /// The route answered the handshake with 101, so `tunnel` and `call` are set.
         upgraded: bool = false,
         /// colibri called the route after the 101, and the response memory holds a frame.
@@ -66,7 +66,7 @@ fn StateOf(comptime options: route.Options, comptime Handler: type, comptime car
         /// A WebSocket message has no coding of its own, so the reply compresses nothing here
         /// (Connect protocol, "Compression and Size Limits").
         reply_work: [prefix_len]u8 = undefined,
-        room: call_file.Room = undefined,
+        memory: call_file.ReplyMemory = undefined,
         headers: call_file.RequestHeaders = undefined,
         query: call_file.RequestQuery = undefined,
         /// The keys and values of the client's M message, which the call's headers point into.
@@ -79,7 +79,7 @@ fn StateOf(comptime options: route.Options, comptime Handler: type, comptime car
         handler_state: Handler = .{},
 
         /// The longest request, the five octets before one message more, and one octet. So the
-        /// client's C message is read after a request that fills `request_bytes`, and a room
+        /// client's C message is read after a request that fills `request_bytes`, and a space
         /// with no octet left always means a request that passed them.
         const gather_bytes = request_bytes + prefix_len + marker_len;
         /// The octets that the envelopes of a function handler's request take, at most.
@@ -113,7 +113,7 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
             return websocket_serve.serve(spec, handler, app, ctx, state, body, response);
         }
 
-        /// colibri calls it while the response memory has room: a frame that found none leaves.
+        /// colibri calls it while the response memory has space: a frame that found none leaves.
         pub fn next(_: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
             // colibri calls `next` while the response is open, and a handshake that the route
             // refused ended its response in `on_request`.
@@ -223,7 +223,7 @@ fn begin(comptime spec: route.RouteSpec, app: anytype, ctx: *server.RequestConte
             .cpu_features = cpu_features,
         }, .scratch = .{ .message = &state.reply_message, .work = &state.reply_work, .tokens = &state.tokens } },
         .response = response,
-        .room = &state.room,
+        .memory = &state.memory,
         .headers = &state.headers,
         .context = ctx,
         .path = comptime spec.method.path(),
@@ -268,16 +268,16 @@ fn decide(stream_type: connect.StreamType, request: *const server.Request, setti
 /// Allow List"), and its query, into the call's state. It returns the query's copy.
 fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, request: *const server.Request) call_file.HeadError!?[]const u8 {
     state.limit = route_app.receive_limit_of(app, message_bytes);
-    state.room.response_header_count = 0;
-    state.room.metadata_count = 0;
+    state.memory.response_header_count = 0;
+    state.memory.metadata_count = 0;
     try websocket_headers.copy(&state.headers, request.headers);
     return state.query.copy(request.query);
 }
 
 /// Writes the head of the 101: the accept value of the key, the subprotocol of the codec, and
-/// the extension when both sides agreed it, whose value it writes in `room`. colibri adds
+/// the extension when both sides agreed it, whose value it writes in `space`. colibri adds
 /// Upgrade and Connection, and copies each value.
-fn write_switch(response: *server.Response, opening: *const websocket.handshake.Request, codec: connect.Codec, agreed: ?websocket.deflate.Agreed, room: *[constants.request_header_bytes]u8) !void {
+fn write_switch(response: *server.Response, opening: *const websocket.handshake.Request, codec: connect.Codec, agreed: ?websocket.deflate.Agreed, space: *[constants.request_header_bytes]u8) !void {
     response.status = constants.status_switching_protocols;
     // RFC 6455 §4.2.2 item 5: the 101 holds the Sec-WebSocket-Accept of the request's key.
     try response.header(websocket.handshake.names.accept, &websocket.handshake.accept_of(opening.key));
@@ -286,7 +286,7 @@ fn write_switch(response: *server.Response, opening: *const websocket.handshake.
     const extension = agreed orelse return;
     comptime assert(constants.request_header_bytes >= websocket.deflate.response_len_max);
     // RFC 7692 §7.1: a server accepts the offer by naming the extension in its response.
-    try response.header(websocket.handshake.names.extensions, websocket.deflate.write_response(extension, room) catch unreachable);
+    try response.header(websocket.handshake.names.extensions, websocket.deflate.write_response(extension, space) catch unreachable);
 }
 
 /// Answers a GET that asks no upgrade with 405 and the method the path takes.

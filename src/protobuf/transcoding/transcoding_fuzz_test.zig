@@ -60,11 +60,11 @@ const pieces_max = 6;
 const bytes_len_max = 8;
 /// The entries a drawn message writes at most: one for each field, or one for each element.
 const entries_max = slots.len * elements_max + 1;
-/// Room for the texts and the JSON values of a drawn message.
+/// Memory for the texts and the JSON values of a drawn message.
 const octets_len_max = 4096;
-/// Room for a request's JSON body, and for its binary and its JSON once it is decoded.
+/// Memory for a request's JSON body, and for its binary and its JSON once it is decoded.
 const json_len_max = 2048;
-/// Room for a JSON token: a drawn string or bytes value holds fewer octets.
+/// Memory for a JSON token: a drawn string or bytes value holds fewer octets.
 const tokens_len_max = 256;
 /// The last control character, which a JSON string holds only as an escape (RFC 8259 §7).
 const control_max = 0x1f;
@@ -241,7 +241,7 @@ fn write_value(out: *std.Io.Writer, run: []const Entry) std.Io.Writer.Error!void
 /// `inner` as the body when the draw says so.
 const Request = struct { json: []const u8, body: []const u8, body_json: []const u8, fields: []const FieldText };
 
-const Room = struct {
+const Memory = struct {
     whole: [json_len_max]u8 = @splat(0),
     part: [json_len_max]u8 = @splat(0),
     fields: [entries_max]FieldText = undefined,
@@ -249,9 +249,9 @@ const Room = struct {
 
 const inner_name = "inner";
 
-fn request_of(drawn: *const Drawn, room: *Room) std.Io.Writer.Error!Request {
+fn request_of(drawn: *const Drawn, memory: *Memory) std.Io.Writer.Error!Request {
     const entries = drawn.entries[0..drawn.count];
-    var whole: std.Io.Writer = .fixed(&room.whole);
+    var whole: std.Io.Writer = .fixed(&memory.whole);
     try whole.writeByte('{');
     try write_members(&whole, entries, 0, true);
     try whole.writeByte('}');
@@ -262,7 +262,7 @@ fn request_of(drawn: *const Drawn, room: *Room) std.Io.Writer.Error!Request {
     }
     const inner_end = if (inner_start == entries.len) entries.len else run_end(entries, inner_start, 0);
     const in_body = drawn.inner_in_body and inner_start != entries.len;
-    var part: std.Io.Writer = .fixed(&room.part);
+    var part: std.Io.Writer = .fixed(&memory.part);
     if (in_body) {
         try part.writeByte('{');
         try write_members(&part, entries[inner_start..inner_end], inner_name.len + ".".len, false);
@@ -271,10 +271,10 @@ fn request_of(drawn: *const Drawn, room: *Room) std.Io.Writer.Error!Request {
     var count: usize = 0;
     for (entries, 0..) |entry, index| {
         if (in_body and index >= inner_start and index < inner_end) continue;
-        room.fields[count] = .{ .path = entry.path, .text = entry.text };
+        memory.fields[count] = .{ .path = entry.path, .text = entry.text };
         count += 1;
     }
-    return .{ .json = whole.buffered(), .body = if (in_body) inner_name else "", .body_json = part.buffered(), .fields = room.fields[0..count] };
+    return .{ .json = whole.buffered(), .body = if (in_body) inner_name else "", .body_json = part.buffered(), .fields = memory.fields[0..count] };
 }
 
 const Buffers = struct {
@@ -304,8 +304,8 @@ fn expect_same(request: *const Request) !void {
 fn fuzz_same_message(_: void, smith: *testing.Smith) anyerror!void {
     var drawn: Drawn = .{};
     draw_message(smith, &drawn);
-    var room: Room = .{};
-    const request = try request_of(&drawn, &room);
+    var memory: Memory = .{};
+    const request = try request_of(&drawn, &memory);
     try expect_same(&request);
 }
 
@@ -329,8 +329,8 @@ fn expect_seed(comptime seed: Seed) !void {
     var drawn: Drawn = .{};
     draw_message(&smith, &drawn);
     try testing.expectEqual(@as(usize, 0), smith.in.?.len);
-    var room: Room = .{};
-    const request = try request_of(&drawn, &room);
+    var memory: Memory = .{};
+    const request = try request_of(&drawn, &memory);
     try testing.expectEqualStrings(seed.json, request.json);
     try testing.expectEqualStrings(seed.body_json, request.body_json);
     var buffers: Buffers = .{};

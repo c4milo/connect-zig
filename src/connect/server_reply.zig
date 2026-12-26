@@ -72,8 +72,8 @@ pub const Reply = struct {
         const headroom: usize = if (reply.accepted.wire_format.enveloped) constants.protocol.envelope_prefix_len else 0;
         const scratch = reply.scratch;
         if (scratch.message.len < headroom or scratch.work.len < headroom) return error.NoSpaceLeft;
-        const room: message_codec.Scratch = .{ .message = scratch.message[headroom..], .work = scratch.work[headroom..], .tokens = scratch.tokens };
-        return message_codec.prepare(T, reply.accepted.wire_format.codec, reply.accepted.response_coding, &reply.encoders, message, room, reply.accepted.cpu_features);
+        const space: message_codec.Scratch = .{ .message = scratch.message[headroom..], .work = scratch.work[headroom..], .tokens = scratch.tokens };
+        return message_codec.prepare(T, reply.accepted.wire_format.codec, reply.accepted.response_coding, &reply.encoders, message, space, reply.accepted.cpu_features);
     }
 
     /// `prepare` for a transcoded reply: its body is the message's JSON, or the JSON of the one
@@ -125,23 +125,23 @@ pub const Reply = struct {
         return reply.accepted.wire_format.enveloped or reply.accepted.response_coding == .identity;
     }
 
-    /// Encodes a message straight into the free space of `body`'s buffer, after room for its
+    /// Encodes a message straight into the free space of `body`'s buffer, after space for its
     /// envelope prefix, so it is not copied from scratch storage. gzip, when it shrinks the
     /// message, compresses into scratch storage and the shorter result is copied back. Returns
-    /// false, with nothing written, when the buffer has no room; the caller then calls `prepare`
+    /// false, with nothing written, when the buffer has no space; the caller then calls `prepare`
     /// and `write_message`, which write through the buffer in pieces.
     pub fn write_direct(reply: *Reply, comptime T: type, message: *const T, body: *std.Io.Writer) Error!bool {
         assert(reply.writes_direct());
         const prefix_len: usize = if (reply.accepted.wire_format.enveloped) constants.protocol.envelope_prefix_len else 0;
-        const room = body.unusedCapacitySlice();
-        if (room.len <= prefix_len) return false;
-        const encoded = message_codec.encode(T, reply.accepted.wire_format.codec, message, room[prefix_len..], reply.accepted.cpu_features) catch |failure| switch (failure) {
+        const space = body.unusedCapacitySlice();
+        if (space.len <= prefix_len) return false;
+        const encoded = message_codec.encode(T, reply.accepted.wire_format.codec, message, space[prefix_len..], reply.accepted.cpu_features) catch |failure| switch (failure) {
             error.NoSpaceLeft => return false,
             else => |other| return other,
         };
         const result = reply.shrink(encoded);
-        if (result.compressed) @memcpy(room[prefix_len..][0..result.octets.len], result.octets);
-        if (prefix_len != 0) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, room[0..constants.protocol.envelope_prefix_len]);
+        if (result.compressed) @memcpy(space[prefix_len..][0..result.octets.len], result.octets);
+        if (prefix_len != 0) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, space[0..constants.protocol.envelope_prefix_len]);
         body.advance(prefix_len + result.octets.len);
         reply.sent = true;
         return true;
@@ -211,7 +211,7 @@ pub const Reply = struct {
         const scratch = reply.scratch;
         const text = switch (reply.accepted.wire_format.protocol) {
             .connect => error_json.encode(&failure, scratch.work, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
-            // The reply holds no message when its error goes out, so the error takes its room.
+            // The reply holds no message when its error goes out, so the error takes its space.
             .http => transcoding_error.encode(&failure, &.{ .text = scratch.work, .binary = scratch.message, .type_url = scratch.tokens }, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
             .grpc, .grpc_web => return,
         };
@@ -387,7 +387,7 @@ test "a message is encoded straight into the body, and scratch storage stays unt
     try testing.expectEqualStrings("{\"text\":\"hi\"}", unary_body.buffered());
 }
 
-test "a body with no room for the message takes nothing, and the scratch path writes it" {
+test "a body with no space for the message takes nothing, and the scratch path writes it" {
     var buffers: TestBuffers = .{};
     var reply = reply_for(.{ .protocol = .grpc, .codec = .proto, .enveloped = true }, &buffers);
     var out: [6]u8 = undefined;
@@ -395,7 +395,7 @@ test "a body with no room for the message takes nothing, and the scratch path wr
     try testing.expect(!try reply.write_direct(Greeting, &.{ .text = "hi" }, &body));
     try testing.expectEqual(@as(usize, 0), body.buffered().len);
     try testing.expect(!reply.sent);
-    // Less room than an envelope's prefix takes.
+    // Less space than an envelope's prefix takes.
     var tiny: [3]u8 = undefined;
     var tiny_body: std.Io.Writer = .fixed(&tiny);
     try testing.expect(!try reply.write_direct(Greeting, &.{ .text = "hi" }, &tiny_body));
@@ -449,7 +449,7 @@ test "an envelope from scratch storage goes out as one slice, whole or not at al
     var buffers: TestBuffers = .{};
     var reply = reply_for(.{ .protocol = .grpc, .codec = .proto, .enveloped = true }, &buffers);
     const prepared = try reply.prepare(Greeting, &.{ .text = "hi" });
-    // A writer with no room takes nothing, and the reply has then sent no message.
+    // A writer with no space takes nothing, and the reply has then sent no message.
     var full: SliceWriter = .{ .slices_max = 0 };
     try testing.expectError(error.WriteFailed, reply.write_message(prepared, &full.writer));
     try testing.expectEqual(@as(usize, 0), full.len);
@@ -461,7 +461,7 @@ test "an envelope from scratch storage goes out as one slice, whole or not at al
     try testing.expect(reply.sent);
 }
 
-test "an enveloped message leaves room for its prefix, and a unary one takes the whole storage" {
+test "an enveloped message leaves space for its prefix, and a unary one takes the whole storage" {
     var message: [16]u8 = undefined;
     var work: [16]u8 = undefined;
     var tokens: [16]u8 = undefined;

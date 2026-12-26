@@ -333,7 +333,7 @@ test "a message longer than the whole response buffer fails the call, which clos
             continue;
         }
         // Connect protocol, "Compression and Size Limits": `resource_exhausted`, and 1009. No
-        // read of the program makes room for it, so the call does not wait.
+        // read of the program makes space for it, so the call does not wait.
         try testing.expect(!fixture.holding);
         try expect_closed(&fixture, .resource_exhausted, .message_too_big);
     }

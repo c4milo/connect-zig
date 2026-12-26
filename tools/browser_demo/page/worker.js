@@ -8,13 +8,13 @@
 // - In an open loop, the worker sends `rate` messages a second over its calls, each at its due
 //   time. A tick of a MessageChannel marks the messages that are due, about every few tens of
 //   microseconds, since a timer of a worker waits 1 ms at least. A call keeps PACED_IN_FLIGHT_MAX
-//   messages on their way at most. A message that waits for room keeps its due time, so its
+//   messages on their way at most. A message that waits for space keeps its due time, so its
 //   echo's time counts the wait. A call starts its schedule at its first echo: its first message
 //   goes at once, so the schedule does not count the handshakes of TLS and WebSocket. The worker
 //   also keeps the histogram of each message's lag: from its due time to the moment the call
 //   gives it to Buf's client. So a reader sees how much of an echo's time the page added.
 //
-// The server's route answers a message that finds no room in its response memory with
+// The server's route answers a message that finds no space in its response memory with
 // resource_exhausted, so a call needs a bound on the messages in flight.
 //
 // The page posts { base, streams, bytes, inFlight } or { base, streams, bytes, rate } to start
@@ -90,7 +90,7 @@ async function* paced(call, text) {
   }
 }
 
-// Marks each message whose time came, while its call has room, and wakes the call.
+// Marks each message whose time came, while its call has space, and wakes the call.
 function tick(port) {
   if (!running) return;
   const now = performance.now();

@@ -88,7 +88,7 @@ test "a macro reads the value of each key's last entry" {
     try expect("this.items.all(k, this.items[k].a != 1) && this.items.exists(k, this.items[k].a == 0)", &sample, &second, true);
 }
 
-/// Room for `sample` encoded.
+/// Storage for `sample` encoded.
 const encoded_len_max = 128;
 
 test "a macro over a map that lies in the message's octets reads each entry's value" {

@@ -46,7 +46,7 @@ const claims_text = "{\"iss\":\"" ++ rsa.issuer ++ "\",\"sub\":\"user-1\",\"aud\
     "\",\"exp\":" ++ std.fmt.comptimePrint("{d}", .{rsa.expires_unix_seconds}) ++
     ",\"iat\":1699996400,\"email\":\"ada@example.com\",\"email_verified\":true,\"name\":\"Ada Lovelace\"," ++
     "\"roles\":[\"admin\",\"user\"],\"scope\":\"openid profile email\"}";
-/// Octets of a token, and of a JWK Set: room for the longest, RS256 with a key of 4096 bits.
+/// Octets of a token, and of a JWK Set: space for the longest, RS256 with a key of 4096 bits.
 const text_bytes = 2048;
 /// The seed of each key pair signed with here: any fixed octet.
 const seed_octet = 7;
@@ -109,12 +109,12 @@ const Case = struct {
     changed: [text_bytes]u8,
 
     /// Writes the token and the JWK Set of `kind`, with `id` as the key's "kid" in the set.
-    fn write(kind: Kind, token_room: []u8, jwks_room: []u8, id: []const u8) struct { []const u8, []const u8 } {
-        var jwks: Text = .{ .buffer = jwks_room };
+    fn write(kind: Kind, token_space: []u8, jwks_space: []u8, id: []const u8) struct { []const u8, []const u8 } {
+        var jwks: Text = .{ .buffer = jwks_space };
         jwks.raw("{\"keys\":[");
         const token = switch (kind) {
-            .es256, .eddsa => signed(kind, token_room, &jwks, id),
-            .rs256_2048, .rs256_4096 => openssl(kind, token_room, &jwks, id),
+            .es256, .eddsa => signed(kind, token_space, &jwks, id),
+            .rs256_2048, .rs256_4096 => openssl(kind, token_space, &jwks, id),
         };
         jwks.raw("]}");
         return .{ token, jwks.written() };
@@ -122,9 +122,9 @@ const Case = struct {
 
     fn init(case: *Case, kind: Kind, crypto: stdx.crypto.Context) !void {
         const options: oidc.VerifierOptions = .{ .issuer = rsa.issuer, .audience = rsa.audience, .crypto = crypto };
-        var jwks_room: [text_bytes]u8 = @splat(0);
+        var jwks_space: [text_bytes]u8 = @splat(0);
         for ([_]struct { *oidc.Verifier, []const u8 }{ .{ &case.known, key_id }, .{ &case.stranger, other_key_id } }) |each| {
-            const token, const jwks = write(kind, &case.token, &jwks_room, each[1]);
+            const token, const jwks = write(kind, &case.token, &jwks_space, each[1]);
             try each[0].init(&options);
             try each[0].set_keys(jwks);
             each[0].set_time(now_unix_seconds);
@@ -138,11 +138,11 @@ const Case = struct {
 };
 
 /// Signs the token of `kind` with Zig's standard library, and writes its public key as a JWK.
-fn signed(kind: Kind, token_room: []u8, jwks: *Text, id: []const u8) []const u8 {
-    var token: Text = .{ .buffer = token_room };
-    var header_room: [text_bytes]u8 = @splat(0);
+fn signed(kind: Kind, token_space: []u8, jwks: *Text, id: []const u8) []const u8 {
+    var token: Text = .{ .buffer = token_space };
+    var header_space: [text_bytes]u8 = @splat(0);
     const algorithm = if (kind == .es256) "ES256" else "EdDSA";
-    const header = std.fmt.bufPrint(&header_room, "{{\"alg\":\"{s}\",\"typ\":\"JWT\",\"kid\":\"{s}\"}}", .{ algorithm, key_id }) catch unreachable;
+    const header = std.fmt.bufPrint(&header_space, "{{\"alg\":\"{s}\",\"typ\":\"JWT\",\"kid\":\"{s}\"}}", .{ algorithm, key_id }) catch unreachable;
     token.base64url(header);
     token.raw(".");
     token.base64url(claims_text);
@@ -178,14 +178,14 @@ fn sign_eddsa(input: []const u8, jwks: *Text) [signature_bytes]u8 {
 
 /// Copies the OpenSSL token of `kind`, and writes its key as a JWK. The token's header names
 /// the key's "kid" of src/oidc/rsa_vectors.zig, which the known verifier holds it under.
-fn openssl(kind: Kind, token_room: []u8, jwks: *Text, id: []const u8) []const u8 {
+fn openssl(kind: Kind, token_space: []u8, jwks: *Text, id: []const u8) []const u8 {
     const Vector = struct { []const u8, []const u8, []const u8 };
     const vector: Vector = if (kind == .rs256_2048)
         .{ rsa.rsa_2048_token, rsa.rsa_2048_modulus, "rsa-2048" }
     else
         .{ rsa.rsa_4096_token, rsa.rsa_4096_modulus, "rsa-4096" };
     const token, const modulus, const vector_id = vector;
-    @memcpy(token_room[0..token.len], token);
+    @memcpy(token_space[0..token.len], token);
     jwks.raw("{\"kty\":\"RSA\",\"alg\":\"RS256\",\"use\":\"sig\",\"kid\":\"");
     jwks.raw(if (std.mem.eql(u8, id, key_id)) vector_id else id);
     jwks.raw("\",\"n\":\"");
@@ -193,7 +193,7 @@ fn openssl(kind: Kind, token_room: []u8, jwks: *Text, id: []const u8) []const u8
     jwks.raw("\",\"e\":\"");
     jwks.raw(rsa.exponent);
     jwks.raw("\"}");
-    return token_room[0..token.len];
+    return token_space[0..token.len];
 }
 
 /// One check, which `measure.median_ns` repeats: `verify` of `token`, which refuses it with

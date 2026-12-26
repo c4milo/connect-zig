@@ -34,7 +34,7 @@ const lines_max = 6;
 const draws_max = 6;
 /// The choices a draw names before its fixed values: none, and one the input spells.
 const choices_before_fixed = 2;
-/// Octets of the buffer of a response's headers, and of its trailers: room for `lines_max` lines
+/// Octets of the buffer of a response's headers, and of its trailers: space for `lines_max` lines
 /// of the longest name and value, each with four octets of lengths (colibri decision 152).
 const section_bytes = 512;
 /// Octets of each buffer of a read's storage and of a request.
@@ -105,9 +105,9 @@ const Exchange = struct {
         const choice = smith.index(fixed.len + choices_before_fixed);
         if (choice >= choices_before_fixed) return fixed[choice - choices_before_fixed];
         if (choice == 0) return null;
-        const room = &exchange.values[exchange.values_len];
+        const space = &exchange.values[exchange.values_len];
         exchange.values_len += 1;
-        return room[0..smith.slice(room)];
+        return space[0..smith.slice(space)];
     }
 
     fn add(lines: []connect.Header, len: *usize, name: []const u8, value: ?[]const u8) void {
@@ -183,7 +183,7 @@ const Record = struct {
 };
 
 /// The buffers of a call and of its reads.
-const Room = struct {
+const Memory = struct {
     request_body: [buffer_bytes]u8 = @splat(0),
     request_message: [buffer_bytes]u8 = @splat(0),
     request_work: [buffer_bytes]u8 = @splat(0),
@@ -199,22 +199,22 @@ const Room = struct {
     details: [details_max]connect.Detail = @splat(.{ .type_name = "", .value = "" }),
     metadata: [metadata_max]connect.Header = @splat(.{ .name = "", .value = "" }),
 
-    fn buffers(room: *Room, streamed: bool) rpc.ClientCallBuffers {
+    fn buffers(memory: *Memory, streamed: bool) rpc.ClientCallBuffers {
         return .{
-            .request = .{ .body = &room.request_body, .scratch = .{ .message = &room.request_message, .work = &room.request_work, .tokens = &.{} }, .values = &room.request_values },
-            .headers = &room.headers,
-            .trailers = &room.trailers,
-            .body = &room.body,
-            .piece = if (streamed) &room.piece else &.{},
+            .request = .{ .body = &memory.request_body, .scratch = .{ .message = &memory.request_message, .work = &memory.request_work, .tokens = &.{} }, .values = &memory.request_values },
+            .headers = &memory.headers,
+            .trailers = &memory.trailers,
+            .body = &memory.body,
+            .piece = if (streamed) &memory.piece else &.{},
         };
     }
 
-    fn storage(room: *Room) connect.client.Storage {
+    fn storage(memory: *Memory) connect.client.Storage {
         return .{
-            .scratch = .{ .message = &room.read_message, .work = &room.read_work, .tokens = &room.read_tokens },
-            .octets = &room.read_octets,
-            .details = &room.details,
-            .metadata = &room.metadata,
+            .scratch = .{ .message = &memory.read_message, .work = &memory.read_work, .tokens = &memory.read_tokens },
+            .octets = &memory.read_octets,
+            .details = &memory.details,
+            .metadata = &memory.metadata,
         };
     }
 };
@@ -251,29 +251,29 @@ fn fill_end(response: *client.Response, exchange: *const Exchange) void {
 
 /// Reads the response whole, as colibri gives a finished call.
 fn read_whole(comptime method: connect.Method, exchange: *const Exchange, record: *Record) !void {
-    var room: Room = .{};
+    var memory: Memory = .{};
     var call: rpc.ClientCall(method, .{}) = undefined;
     const shared = shared_client();
-    try call.init(&shared, {}, &.{ .protocol = exchange.protocol, .codec = exchange.codec }, &.{.{}}, &room.buffers(false));
+    try call.init(&shared, {}, &.{ .protocol = exchange.protocol, .codec = exchange.codec }, &.{.{}}, &memory.buffers(false));
     fill_head(&call.response, exchange);
     @memcpy(call.response.body[0..exchange.body_len], exchange.body[0..exchange.body_len]);
     call.response.body_len = exchange.body_len;
     fill_end(&call.response, exchange);
-    var response = call.read(room.storage());
+    var response = call.read(memory.storage());
     try record.read(&response);
     try testing.expect(record.ended);
 }
 
 /// Reads the response in the pieces the exchange cuts, as colibri gives a streamed response.
 fn read_streamed(comptime method: connect.Method, exchange: *const Exchange, record: *Record) !void {
-    var room: Room = .{};
+    var memory: Memory = .{};
     var pool: Pool = .{};
     var call: rpc.ClientCall(method, .{ .pool = Pool }) = undefined;
     const shared = shared_client();
-    try call.init_stream(&shared, {}, &.{ .protocol = exchange.protocol, .codec = exchange.codec }, &room.buffers(true));
+    try call.init_stream(&shared, {}, &.{ .protocol = exchange.protocol, .codec = exchange.codec }, &memory.buffers(true));
     try call.start(&pool);
     fill_head(&call.response, exchange);
-    call.on_headers(room.storage());
+    call.on_headers(memory.storage());
     var start: usize = 0;
     for (0..exchange.cuts_len + 1) |index| {
         const end = if (index < exchange.cuts_len) start + exchange.cuts[index] else exchange.body_len;
@@ -284,7 +284,7 @@ fn read_streamed(comptime method: connect.Method, exchange: *const Exchange, rec
         if (record.ended) return;
     }
     fill_end(&call.response, exchange);
-    var response = call.read(room.storage());
+    var response = call.read(memory.storage());
     try record.read(&response);
     try testing.expect(record.ended);
 }

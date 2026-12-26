@@ -44,8 +44,8 @@ pub const Entry = struct {
     deadline_ns: u64 = 0,
     /// The error that `Context.fail` keeps for `error.Failed`.
     failure: ?connect.RpcError = null,
-    /// What `Context.room` has left for the handler's reply.
-    room: []u8 = &.{},
+    /// What `Context.reserve` has left for the handler's reply.
+    storage: []u8 = &.{},
     /// Runs the handler of a call that ended, with the program's context as a pointer of no
     /// type, since the pool names no method.
     clean_up: *const fn (app: *anyopaque, entry: *Entry) void = undefined,

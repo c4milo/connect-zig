@@ -120,7 +120,7 @@ test "a response_body names a oneof's member: its value when set, and its defaul
     try expect_body(All, &.{}, "sub", "{}");
 }
 
-test "a response_body that names no field, or a buffer with no room, fails the encode" {
+test "a response_body that names no field, or a buffer with no space, fails the encode" {
     var buffers: Buffers = .{};
     const all: All = .{ .string_field = "long enough" };
     // http.proto, HttpRule.response_body: the name of the response field, as its .proto file

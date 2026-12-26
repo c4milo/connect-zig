@@ -1,5 +1,5 @@
 // The closed loop of -mode throughput. Each connection keeps -in-flight messages on their way: it
-// writes every message that its window has room for in one write, and then reads echoes. So the
+// writes every message that its window has space for in one write, and then reads echoes. So the
 // server reads several messages at once when it is the slower side. The tool counts the echoes
 // whose read ends inside -duration, after -warmup. At the end of that time each connection sends
 // C at once. The server answers in order, so the echoes on their way still come before its
@@ -39,11 +39,11 @@ func (c *connection) closedLoop(run *options, start time.Time) (closedCount, err
 		if !time.Now().Before(end) {
 			return count, nil
 		}
-		if room := run.inFlight - (count.sent - c.echoed); room > 0 {
-			if err := c.sendBodies(room); err != nil {
+		if space := run.inFlight - (count.sent - c.echoed); space > 0 {
+			if err := c.sendBodies(space); err != nil {
 				return count, err
 			}
-			count.sent += room
+			count.sent += space
 		}
 		before := c.echoed
 		if err := c.receive(); err != nil {

@@ -59,9 +59,9 @@ const joined_len_max = message_bytes;
 const head_len_max = 1024;
 /// The base of the counts a handler writes.
 const decimal = 10;
-/// The digits of a u64, at most: room for the count a handler writes.
+/// The digits of a u64, at most: space for the count a handler writes.
 const count_len_max = 20;
-/// A text longer than the room of a call's M message and of its S message.
+/// A text longer than the space of a call's M message and of its S message.
 const long_text = "a" ** constants.trailer_bytes;
 /// The key of RFC 6455 §1.3's example handshake.
 pub const example_key = "dGhlIHNhbXBsZSBub25jZQ==";
@@ -171,7 +171,7 @@ pub const Chatter = struct {
         app.handled += 1;
         if (app.fail_at == ctx.received()) return .{ .code = .aborted, .message = "gave up" };
         if (app.reserved_header) response.add_header("connect-secret", "1") catch {};
-        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no room" };
+        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no space" };
         return null;
     }
 
@@ -274,8 +274,8 @@ pub const Engine = struct {
     status: ?http.Status = null,
     ended: bool = false,
     cancelled: usize = 0,
-    /// Whether the engine owes the program a `writable`.
-    owed: bool = false,
+    /// Whether the engine still has to report a `writable`.
+    pending: bool = false,
     user_data: usize = 0,
     /// The head's lines, each as its name, a colon, its value and a line feed.
     head: [head_len_max]u8 = undefined,
@@ -301,7 +301,7 @@ pub const Engine = struct {
             return 0;
         }
         const len = @min(engine.window, body.bytes.len);
-        engine.owed = len < body.bytes.len;
+        engine.pending = len < body.bytes.len;
         // RFC 9112 §9.3: a connection whose socket takes no more holds the response's octets.
         if (len == 0) return error.Blocked;
         engine.window -= len;
@@ -335,7 +335,7 @@ pub const Engine = struct {
     }
 
     pub fn wait_release(engine: *Engine, _: server.RequestId) void {
-        engine.owed = true;
+        engine.pending = true;
     }
 
     /// The value of the head's first line named `name`, or null.

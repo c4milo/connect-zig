@@ -1,6 +1,6 @@
 //! The OpenID Connect example's limits (decision 42).
 
-/// Calls the router answers at once, and room for one call's request body and for one reply with
+/// Calls the router answers at once, and space for one call's request body and for one reply with
 /// its headers.
 pub const requests = 8;
 pub const body_bytes = 16 * 1024;

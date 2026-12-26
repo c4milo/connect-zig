@@ -94,7 +94,7 @@ test "size counts a list's elements and a map's keys" {
     try expect_true("uint(this.numbers.size()) >= 3u", &sample);
 }
 
-/// Room for `sample` encoded.
+/// Storage for `sample` encoded.
 const encoded_len_max = 256;
 
 test "a list read from the message's octets has the size and the elements of a stored one" {

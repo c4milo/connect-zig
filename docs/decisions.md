@@ -1966,7 +1966,7 @@ first. Cite an entry by number in code and commits ("decision 6").
         then costs no instruction, and one interceptor serves every method of a route table.
       - An error's message and details must last until the reply is written, after the hook
         returns. The call's values hold them (decision 35), in a field `protovalidate` of the
-        type `protovalidate.InterceptorRoom(connect, options)`, as `oidc` keeps its claims.
+        type `protovalidate.InterceptorStorage(connect, options)`, as `oidc` keeps its claims.
         The room holds the report's storage too, so no message costs a fill of the stack.
       - The error's message names the first violation's field and what it broke, and the
         count of the others. A detail that does not fit its room holds the first violations
@@ -2697,7 +2697,7 @@ first. Cite an entry by number in code and commits ("decision 6").
     - An error that `ctx.fail` made reaches the client. Each other error reads as `internal`,
       with no name, since a name such as `RelationDoesNotExist` tells what the program is made of.
     - The call copies its request's body and the program's `.Values`, since colibri lends both
-      during a callback alone. `ctx.room` and `ctx.copy` give memory for a reply, which a local of
+      during a callback alone. `ctx.reserve` and `ctx.copy` give memory for a reply, which a local of
       the handler cannot hold, since the route writes the reply after the handler ended.
     - The call keeps a copy of the request's context too. So a handler or an interceptor that waits
       reads the client's address, the instant of the event, and the request's span. The path, the

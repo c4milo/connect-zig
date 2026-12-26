@@ -84,7 +84,7 @@ export function label(stage) {
   return `${calls} ${calls > 1 ? "calls" : "call"}${from} · ${stage.inFlight} in flight${each} · ${size}`;
 }
 
-// A chart's bars: one group for each stage, with room for each sample the stage takes. A bar of
+// A chart's bars: one group for each stage, with space for each sample the stage takes. A bar of
 // the chart of times holds its p50 as an inner bar.
 function bars(session, slot) {
   return session.stages

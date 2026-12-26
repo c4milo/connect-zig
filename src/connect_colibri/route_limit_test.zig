@@ -20,7 +20,7 @@ const limit_ns = limit_s * connect.constants.protocol.nanos_per_second;
 /// The envelopes of a response a test reads, at most: more than its notes and its end.
 const envelopes_max = notes_long + 1;
 /// The notes of a server stream after which an end that holds `support.message_long` finds no
-/// room in the response memory.
+/// space in the response memory.
 const notes_filling = 4;
 
 /// Requires the stream to end with the interceptor's error once the engine takes each octet,
@@ -64,7 +64,7 @@ fn last_envelope(fixture: *Fixture) !connect.Envelope {
 test "decision 35 as amended: a time limit that on_call sets ends a POST stream at its instant, with the interceptor's error" {
     for (shapes) |shape| for (content_types) |content_type| {
         var fixture = fixture_of(.{ .time_limit_ns = limit_ns });
-        // The engine takes no octet, so a stream of `notes_long` notes waits for room. A
+        // The engine takes no octet, so a stream of `notes_long` notes waits for space. A
         // server stream's call starts once its request ended, and every other with its first
         // note.
         fixture.call(shape.path, content_type, notes_long, shape.whole_request);
@@ -79,12 +79,12 @@ test "decision 35 as amended: a time limit that on_call sets ends a POST stream 
     };
 }
 
-test "decision 35 as amended: a POST stream whose end waits for room ignores its timer" {
+test "decision 35 as amended: a POST stream whose end waits for space ignores its timer" {
     for (content_types) |content_type| {
         var fixture = fixture_of(.{ .time_limit_ns = limit_ns, .fail_after = notes_filling, .fail_message = support.message_long });
         fixture.call("/test.Svc/Count", content_type, notes_long, true);
-        // The handler failed after the notes that leave no room for its end, so the call ended,
-        // and its end waits for room.
+        // The handler failed after the notes that leave no space for its end, so the call ended,
+        // and its end waits for space.
         try testing.expectEqual(@as(usize, 1), fixture.app.finishes);
         try testing.expectEqual(@as(?connect.Code, .aborted), fixture.app.outcome);
         fixture.pass_timer();

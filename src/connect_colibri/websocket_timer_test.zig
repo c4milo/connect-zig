@@ -174,7 +174,7 @@ test "Connect protocol, \"Deadlines and Keepalive\": a Ping leaves at each inter
     try fx.expect_quiet();
 }
 
-test "Connect protocol, \"Deadlines and Keepalive\": a tunnel whose frame waits for room sends no Ping" {
+test "Connect protocol, \"Deadlines and Keepalive\": a tunnel whose frame waits for space sends no Ping" {
     const fx = start();
     fx.app.websocket.ping_interval_ns = ping_interval_ns;
     fx.shake(.{ .path = chat_path });

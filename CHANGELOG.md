@@ -39,6 +39,8 @@ change the public API, and the entry marks each change that does.
 - **Breaking: `connect.Speaks` is now `connect.WireFormat`**, and the field `speaks` of a request, a
   response, and an accepted call is now `wire_format`. Replace the two names in your program. What
   they hold is the same.
+- **Breaking: `protovalidate.InterceptorRoom` is now `protovalidate.InterceptorStorage`.** Replace
+  the name in your route table's `Values`. What it holds is the same.
 - connect-zig pins newer commits of colibri, stdx, and Rotor. A program links one of each. So if
   your `build.zig.zon` also names one of them, pin the commit that connect-zig's `build.zig.zon`
   names.

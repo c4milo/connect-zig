@@ -9,7 +9,7 @@
 //! those frames as the next piece, as a streamed `ClientCall` hands its envelopes. A message
 //! that the buffer does not hold whole leaves as fragments (RFC 6455 §5.4; Connect protocol,
 //! "WebSocket-Message": senders may fragment a message), and waits in the call's scratch for
-//! the room of its next frame. Where the 101 accepted permessage-deflate, a long B message
+//! the space of its next frame. Where the 101 accepted permessage-deflate, a long B message
 //! leaves compressed (RFC 7692 §7.2.1).
 const std = @import("std");
 const assert = std.debug.assert;
@@ -33,11 +33,11 @@ pub fn send(comptime T: type, call: anytype, message: *const T) client_call.Send
     try check_sends(tunnel);
     // The message before this one keeps the scratch until its last octet is in a frame.
     if (tunnel.unsent != null) return error.PieceHeld;
-    const room = call.scratch.message;
-    const len = try call.client.write_message(T, &call.call, &call.options, message, room, call.scratch.work);
+    const space = call.scratch.message;
+    const len = try call.client.write_message(T, &call.call, &call.options, message, space, call.scratch.work);
     const marker_at = prefix_len - marker_len;
-    room[marker_at] = @intFromEnum(connect.websocket.Marker.body);
-    tunnel.unsent = room[marker_at..len];
+    space[marker_at] = @intFromEnum(connect.websocket.Marker.body);
+    tunnel.unsent = space[marker_at..len];
     // Connect protocol, "WebSocket-Message": B is a binary frame if and only if the codec is
     // binary.
     tunnel.unsent_type = connect.websocket.frame_type(.body, call.call.wire_format.codec);
@@ -79,7 +79,7 @@ pub fn stop_tunnel(call: anytype) void {
 pub fn close_send(call: anytype) client_call.SendError!void {
     const tunnel = &call.tunnel;
     try check_sends(tunnel);
-    tunnel.end_owed = true;
+    tunnel.end_pending = true;
     try pump(call);
 }
 
@@ -96,7 +96,7 @@ fn check_sends(tunnel: anytype) client_call.SendError!void {
     }
     // Connect protocol, "End of Stream and Cancellation": a client MUST NOT send any message
     // after C.
-    if (tunnel.end_owed or tunnel.end_sent) return error.BodyEnded;
+    if (tunnel.end_pending or tunnel.end_sent) return error.BodyEnded;
 }
 
 /// The pool reads `call`'s held piece no more: the frames that wait go as the next piece.
@@ -123,7 +123,7 @@ pub fn close(call: anytype, code: connect.websocket.CloseCode, reason: []const u
 }
 
 /// The server's Close frame arrived, or the connection failed (RFC 6455 §7.1.7): the connection
-/// owes one Close frame, and the call takes no message of the program's more.
+/// must send one Close frame, and the call takes no message of the program's more.
 pub fn answer_close(call: anytype) void {
     const tunnel = &call.tunnel;
     assert(tunnel.phase == .open);
@@ -143,7 +143,7 @@ pub fn hang_up(call: anytype) void {
     pump(call) catch {};
 }
 
-/// Writes each frame the tunnel owes while the request buffer holds it, and hands them to the
+/// Writes each frame the tunnel has to send while the request buffer holds it, and hands them to the
 /// pool when it holds no piece: the Pong of a Ping and the Close that answers the server's (RFC
 /// 6455 §5.5.2, §5.5.1), this side's Close frame, the Ping of the call's timer, the message that
 /// waits, and the C message.
@@ -151,52 +151,52 @@ pub fn pump(call: anytype) client_call.SendError!void {
     // Bounded: each pass writes one frame, and a frame takes two octets of the buffer at least.
     for (0..constants.websocket_frames_per_callback_max) |_| {
         if (call.outgoing.closed) break;
-        const written = write_next(call, frame_room(call)) orelse break;
+        const written = write_next(call, frame_space(call)) orelse break;
         if (written == 0) break;
         call.outgoing.queue(written);
         // RFC 6455 §5.5.1: after its Close frame an endpoint sends no more data, so the piece
         // that holds it is the body's last.
         if (call.connection.close_sent) stop_tunnel(call);
     }
-    const piece = call.outgoing.owed() orelse return;
+    const piece = call.outgoing.pending() orelse return;
     try call.pool.write_body(call.id, piece.octets, piece.end);
     call.outgoing.handed(piece);
 }
 
 /// Where the next frame goes: after the frames that wait for the pool. With no piece held and
 /// no frame waiting, the buffer starts over.
-fn frame_room(call: anytype) []u8 {
+fn frame_space(call: anytype) []u8 {
     const outgoing = &call.outgoing;
-    assert(outgoing.held_end <= outgoing.queued_end and outgoing.queued_end <= outgoing.room.len);
+    assert(outgoing.held_end <= outgoing.queued_end and outgoing.queued_end <= outgoing.buffer.len);
     if (!outgoing.holding and outgoing.queued_end == outgoing.held_end) {
         outgoing.held_start = 0;
         outgoing.held_end = 0;
         outgoing.queued_end = 0;
     }
-    return outgoing.room[outgoing.queued_end..];
+    return outgoing.buffer[outgoing.queued_end..];
 }
 
-/// Writes the next frame that the tunnel owes into `room`, and returns its octets: 0 when the
-/// room does not hold it, and null when nothing waits. A tunnel that closes owes a Close frame,
+/// Writes the next frame that the tunnel has to send into `space`, and returns its octets: 0 when the
+/// space does not hold it, and null when nothing waits. A tunnel that closes must send a Close frame,
 /// which is the last frame of the request body, so no data frame follows it.
-fn write_next(call: anytype, room: []u8) ?usize {
+fn write_next(call: anytype, space: []u8) ?usize {
     const tunnel = &call.tunnel;
-    if (call.connection.has_unsent_frames()) return call.connection.write_pending(room, mask_key(call));
-    if (tunnel.close_code != null) return write_close(call, room);
+    if (call.connection.has_unsent_frames()) return call.connection.write_pending(space, mask_key(call));
+    if (tunnel.close_code != null) return write_close(call, space);
     // RFC 6455 §5.4: a control frame may go between the fragments of a message.
-    if (tunnel.timing.ping_owed) return write_ping(call, room);
-    if (tunnel.unsent != null) return write_piece(call, room);
-    if (!tunnel.end_owed) return null;
+    if (tunnel.timing.ping_pending) return write_ping(call, space);
+    if (tunnel.unsent != null) return write_piece(call, space);
+    if (!tunnel.end_pending) return null;
     // Connect protocol, "WebSocket-Message": C is a text frame with no payload after its marker.
     tunnel.unsent = connect.websocket.client_end_message;
     tunnel.unsent_type = .text;
-    tunnel.end_owed = false;
+    tunnel.end_pending = false;
     tunnel.end_sent = true;
-    return write_piece(call, room);
+    return write_piece(call, space);
 }
 
-/// Writes one frame of the message that waits, with as much of it as `room` holds.
-fn write_piece(call: anytype, room: []u8) usize {
+/// Writes one frame of the message that waits, with as much of it as `space` holds.
+fn write_piece(call: anytype, space: []u8) usize {
     const tunnel = &call.tunnel;
     const kind: websocket.Kind = switch (tunnel.unsent_type) {
         .text => .text,
@@ -209,18 +209,18 @@ fn write_piece(call: anytype, room: []u8) usize {
     // Bounded: a pass that writes no frame takes an octet of the payload at least, and a pass
     // with no octet left writes a frame or returns.
     for (0..tunnel.unsent.?.len + 1) |_| {
-        if (write_pass(call, room, data)) |written| return written;
+        if (write_pass(call, space, data)) |written| return written;
     }
     unreachable;
 }
 
 /// Gives colibri the rest of the message that waits, once, and returns the octets of the frame
 /// it wrote, or null where its encoder took octets and wrote no frame.
-fn write_pass(call: anytype, room: []u8, data: websocket.Connection.Data) ?usize {
+fn write_pass(call: anytype, space: []u8, data: websocket.Connection.Data) ?usize {
     const tunnel = &call.tunnel;
     const payload = tunnel.unsent.?;
-    const sent = call.connection.write_data(room, payload, data) catch |failure| switch (failure) {
-        // The room holds less than a frame's header and one octet: the frame waits.
+    const sent = call.connection.write_data(space, payload, data) catch |failure| switch (failure) {
+        // The space holds less than a frame's header and one octet: the frame waits.
         error.NoSpaceLeft => return 0,
         // The tunnel writes one message at a time, each frame with the message's type and
         // coding, and compresses only where the 101 accepted the extension. It is open, so the
@@ -236,26 +236,26 @@ fn write_pass(call: anytype, room: []u8, data: websocket.Connection.Data) ?usize
     return null;
 }
 
-/// Writes the Ping that the call's timer owes.
-fn write_ping(call: anytype, room: []u8) usize {
-    // A tunnel that closes owes a Close frame, which leaves before a Ping and ends the body.
+/// Writes the Ping that the timer asked for.
+fn write_ping(call: anytype, space: []u8) usize {
+    // A tunnel that closes must send a Close frame, which leaves before a Ping and ends the body.
     assert(call.tunnel.phase == .open);
     // Connect protocol, "Deadlines and Keepalive": implementations MUST NOT place application
     // data in PING frames.
-    const written = call.connection.write_ping(room, "", mask_key(call)) catch |failure| switch (failure) {
+    const written = call.connection.write_ping(space, "", mask_key(call)) catch |failure| switch (failure) {
         error.NoSpaceLeft => return 0,
         // The payload is empty, and the tunnel is open, so the connection takes a Ping.
         else => unreachable,
     };
-    call.tunnel.timing.ping_owed = false;
+    call.tunnel.timing.ping_pending = false;
     return written;
 }
 
 /// Writes this side's Close frame with the tunnel's status code and reason.
-fn write_close(call: anytype, room: []u8) usize {
+fn write_close(call: anytype, space: []u8) usize {
     const tunnel = &call.tunnel;
     const code: websocket.CloseCode = @enumFromInt(@intFromEnum(tunnel.close_code.?));
-    const written = call.connection.write_close(room, .{ .code = code, .reason = tunnel.close_reason }, mask_key(call)) catch |failure| switch (failure) {
+    const written = call.connection.write_close(space, .{ .code = code, .reason = tunnel.close_reason }, mask_key(call)) catch |failure| switch (failure) {
         error.NoSpaceLeft => return 0,
         // The call's codes are ones a Close frame carries, and its reasons are ASCII of 123
         // octets at most. `close` ran on an open tunnel, so the server's Close frame did not

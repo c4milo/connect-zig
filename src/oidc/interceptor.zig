@@ -132,7 +132,7 @@ const Refusal = enum { missing, expired, invalid };
 /// "invalid_token".
 fn refuse(response: anytype, refusal: Refusal) connect.RpcError {
     const challenge = if (refusal == .missing) scheme else scheme ++ " error=\"invalid_token\"";
-    // The refusal goes out without the challenge when the call has no room for a header.
+    // The refusal goes out without the challenge when the call has no space for a header.
     response.add_header("www-authenticate", challenge) catch {};
     return .{
         .code = .unauthenticated,

@@ -48,14 +48,14 @@ names = {"aspnet": "ASP.NET Core", "envoy": "Envoy"}
 checks_heading = "Checks of the method"
 # The mark of a result that breaks a rule of the method.
 flag_mark = "†"
-# The room between a bar's last mark, a dot, a tick, or an arrow, and its label.
+# The space between a bar's last mark, a dot, a tick, or an arrow, and its label.
 label_gap = 5
 # The radius of a round's dot.
 dot_r = 2.5
 # The calls a second between two ticks of the axis.
 tick_step = 50_000
-# A legend entry: the swatch and the room before its text, the width of a character of its text,
-# and the room after it. A row of entries wraps before it passes the chart's right edge.
+# A legend entry: the swatch and the space before its text, the width of a character of its text,
+# and the space after it. A row of entries wraps before it passes the chart's right edge.
 legend_swatch, legend_char, legend_space = 18, 7, 20
 # The height of a row of the legend.
 legend_row_h = 20
@@ -207,12 +207,12 @@ def legend_rows(report, left, right):
     rows, x = [[]], left
     for server, fill, _ in servers:
         name = legend_name(report, server)
-        room = legend_swatch + legend_char * len(name)
-        if rows[-1] and x + room > right:
+        space = legend_swatch + legend_char * len(name)
+        if rows[-1] and x + space > right:
             rows.append([])
             x = left
         rows[-1].append((fill, name, x))
-        x += room + legend_space
+        x += space + legend_space
     return rows
 
 
@@ -259,7 +259,7 @@ class Layout:
         self.group_h = len(servers) * self.bar_h + (len(servers) - 1) * self.bar_gap
         self.row_h = self.group_h + self.group_gap
         self.bottom = self.top + self.row_h * len(calls) - self.group_gap
-        # The longest label, connect-zig's, takes room for its ratio, the server it counts over and
+        # The longest label, connect-zig's, takes space for its ratio, the server it counts over and
         # their range, and for its change since the previous tag too.
         self.plot_w = self.width - self.pad_l - self.label_w - 240 - (40 if change.previous is not None else 0)
         # The axis holds each round's peak, each rate held, and the previous tag's line on each of

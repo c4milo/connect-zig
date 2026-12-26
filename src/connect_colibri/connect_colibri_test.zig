@@ -65,7 +65,7 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
 }
 
 const message_bytes = 1024;
-/// The router's calls at once, and its room for each one's response and body.
+/// The router's calls at once, and its space for each one's response and body.
 const router_requests = 2;
 const router_bytes = 4096;
 const token_bytes = 256;

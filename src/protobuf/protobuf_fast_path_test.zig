@@ -4,7 +4,7 @@
 //! did, and share no code with the paths they check.
 //!
 //! - Varints: every input of 1 and 2 octets, each value at a 7-bit boundary and one on each side
-//!   of it, padded and truncated forms, at several offsets and in every room.
+//!   of it, padded and truncated forms, at several offsets and in every space.
 //! - UTF-8: every input of 1 and 2 octets, and each letter of the grammar at each place in ASCII
 //!   text of each length to past the vector cutoff.
 //! - Base64: every text of up to 4 letters over both alphabets, padding and a refused letter.
@@ -28,10 +28,10 @@ const payload_mask = constants.protocol.varint_payload_mask;
 const write_offsets_count = 4;
 /// The octet a sweep fills its buffer with first: a write that stores past its value shows.
 const sentinel: u8 = 0xaa;
-/// The room a write sweep gives past the longest varint, so a store past it shows.
-const room_past_len = 2;
-/// Room for the longest varint, its offset and the room past it.
-const write_buffer_len = varint_len_max + write_offsets_count + room_past_len;
+/// The space a write sweep gives past the longest varint, so a store past it shows.
+const space_past_len = 2;
+/// Storage for the longest varint, its offset and the space past it.
+const write_buffer_len = varint_len_max + write_offsets_count + space_past_len;
 /// The cutoffs of stdx's short check a UTF-8 sweep crosses: its text runs past twice the cutoff.
 const utf8_cutoffs_crossed = 2;
 /// The longest ASCII text a UTF-8 sweep places a letter in.
@@ -40,8 +40,8 @@ const utf8_text_len_max = utf8_cutoffs_crossed * @import("stdx").unicode.utf8.co
 const utf8_letter_len_max = 4;
 /// The longest base64 text whose every form over the alphabet below the sweep reads.
 const base64_text_len_max = 4;
-/// Room for what any base64 text of the sweeps decodes to, and its length.
-const base64_room_len = 64;
+/// Storage for what any base64 text of the sweeps decodes to, and its length.
+const base64_space_len = 64;
 /// Base64 writes 4 characters for each 3 octets, so a padded text is a multiple of 4 (RFC 4648 §4).
 const base64_chars = 4;
 /// The letters of a base64 alphabet (RFC 4648 §4).
@@ -148,36 +148,36 @@ fn check_read_value(value: u64) anyerror!void {
 /// Which varint call a write sweep checks: `varint`, or binary encode's `varint_wide`.
 const Write = enum { plain, wide };
 
-fn check_write_room(comptime write: Write, want: []const u8, value: u64, offset: usize, room: usize) !void {
+fn check_write_space(comptime write: Write, want: []const u8, value: u64, offset: usize, space: usize) !void {
     var buffer: [write_buffer_len]u8 = @splat(sentinel);
-    var writer: wire.Writer = .{ .buffer = buffer[0 .. offset + room], .len = offset };
+    var writer: wire.Writer = .{ .buffer = buffer[0 .. offset + space], .len = offset };
     var end = offset;
     const written = switch (write) {
         .plain => writer.varint(value),
         .wide => writer.varint_wide(value),
     };
     if (written) |_| {
-        try testing.expect(room >= want.len);
+        try testing.expect(space >= want.len);
         try testing.expectEqualSlices(u8, want, buffer[offset..writer.len]);
         end = writer.len;
     } else |refusal| {
         try testing.expectEqual(error.NoSpaceLeft, refusal);
-        try testing.expect(room < want.len);
+        try testing.expect(space < want.len);
         try testing.expectEqual(offset, writer.len);
     }
     // Nothing past the value changes: a length is written in place before octets already there.
     for (buffer[end..]) |octet| try testing.expectEqual(sentinel, octet);
 }
 
-/// A value written at each offset into each room, from none to past its length.
+/// A value written at each offset into each space, from none to past its length.
 fn check_write_value(value: u64) anyerror!void {
     var want: [varint_len_max]u8 = @splat(0);
     const len = reference_write(value, &want);
     try testing.expectEqual(len, wire.varint_len(value));
     for (0..write_offsets_count) |offset| {
-        for (0..varint_len_max + room_past_len) |room| {
-            try check_write_room(.plain, want[0..len], value, offset, room);
-            try check_write_room(.wide, want[0..len], value, offset, room);
+        for (0..varint_len_max + space_past_len) |space| {
+            try check_write_space(.plain, want[0..len], value, offset, space);
+            try check_write_space(.wide, want[0..len], value, offset, space);
         }
     }
 }
@@ -196,7 +196,7 @@ test "a varint reads as the reference reads it, at every boundary, padded and cu
     try check_read(&([_]u8{0xff} ** 9 ++ [_]u8{0x7f}), 0);
 }
 
-test "a varint writes as the reference writes it, at every boundary, offset and room" {
+test "a varint writes as the reference writes it, at every boundary, offset and space" {
     try each_boundary(check_write_value);
 }
 
@@ -288,11 +288,11 @@ fn clear_pad_bits(text: []u8, alphabet: [base64_alphabet_len]u8) void {
 }
 
 fn check_base64(octets: []const u8) !void {
-    var want_room: [base64_room_len]u8 = @splat(0);
-    var want: wire.Writer = .{ .buffer = &want_room };
+    var want_space: [base64_space_len]u8 = @splat(0);
+    var want: wire.Writer = .{ .buffer = &want_space };
     const want_result = reference_base64(octets, &want);
-    var got_room: [base64_room_len]u8 = @splat(0);
-    var got: wire.Writer = .{ .buffer = &got_room };
+    var got_space: [base64_space_len]u8 = @splat(0);
+    var got: wire.Writer = .{ .buffer = &got_space };
     const got_result = json_base64.write_base64_field(octets, &got, support.cpu_features);
     if (want_result) |_| try got_result else |refusal| try testing.expectError(refusal, got_result);
     // A refusal fails the whole decode, which drops the writer, so what it holds then is no result.
@@ -319,7 +319,7 @@ test "base64 decodes as the reference decodes it, on every text of up to four le
 }
 
 test "base64 decodes as the reference decodes it, with each letter at each place of longer text" {
-    var text: [base64_room_len / 2]u8 = @splat('A');
+    var text: [base64_space_len / 2]u8 = @splat('A');
     for (0..text.len + 1) |len| {
         for (base64_letters) |letter| {
             for (0..len) |place| {

@@ -92,7 +92,7 @@ test "a bad escape, a parameter too many and octets too many are refused" {
     try testing.expectError(error.InvalidQuery, read_query("a=%", &octets, &out));
     try testing.expectEqual(@as(usize, test_fields_max), (try read_query("a=1&b=2&c=3&d=4", &octets, &out)).len);
     try testing.expectError(error.TooManyFields, read_query("a=1&b=2&c=3&d=4&e=5", &octets, &out));
-    // The names and the values share the octets: "ab" and "cd" fill four, and one more has no room.
+    // The names and the values share the octets: "ab" and "cd" fill four, and one more has no space.
     var four: [4]u8 = undefined;
     try testing.expectEqualStrings("cd", (try read_query("ab=cd", &four, &out))[0].text);
     try testing.expectError(error.NoSpaceLeft, read_query("ab=cde", &four, &out));

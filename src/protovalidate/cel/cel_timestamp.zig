@@ -309,10 +309,10 @@ test "a timestamp's text is RFC 3339, as Go reads it" {
 const date_time_text_len_max = "2006-01-02T15:04:05.999999999Z".len;
 
 fn expect_written(timestamp: Timestamp, expected: []const u8) !void {
-    var room: [date_time_text_len_max]u8 = undefined;
-    var text: Text = .{ .room = &room };
+    var space: [date_time_text_len_max]u8 = undefined;
+    var text: Text = .{ .space = &space };
     try write(timestamp, &text);
-    try testing.expectEqualStrings(expected, room[0..text.len]);
+    try testing.expectEqualStrings(expected, space[0..text.len]);
 }
 
 test "string of a timestamp is RFC 3339 in UTC, its fraction with no zero at the end" {

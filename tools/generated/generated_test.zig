@@ -67,23 +67,23 @@ test "a split file's pieces name each other, and round-trip as one file would" {
 const past_expression = 2000;
 const past_items_limit = 100;
 /// The octets the wide message's tests encode into: a few fields are set.
-const wide_room = 4096;
+const wide_space = 4096;
 
 test "a message of 1,200 fields round-trips through binary and JSON" {
     const leaf: wide.Leaf = .{ .name = "end" };
     const message: wide.Wide = .{ .f1 = 1, .f2 = "ab", .f299 = .of(&.{ 1, 0 }), .f597 = 1, .f598 = "last text", .f600 = leaf };
-    var binary: [wide_room]u8 = undefined;
+    var binary: [wide_space]u8 = undefined;
     const bytes = try protobuf_encoder.encode(wide.Wide, &message, &binary, .{ .format = .binary });
     try testing.expectEqual(bytes.len, try proto.encoded_len(wide.Wide, &message));
     const back = try protobuf_decoder.decode(wide.Wide, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(i32, 1), back.f1);
     try testing.expectEqualStrings("last text", back.f598);
     try testing.expectEqualStrings("end", back.f600.?.name);
-    var text: [wide_room]u8 = undefined;
+    var text: [wide_space]u8 = undefined;
     const json = try protobuf_encoder.encode(wide.Wide, &back, &text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqualStrings("{\"f1\":1,\"f2\":\"ab\",\"f299\":[1,0],\"f597\":1,\"f598\":\"last text\",\"f600\":{\"name\":\"end\"}}", json);
-    var scratch: [wide_room]u8 = undefined;
-    var tokens: [wide_room]u8 = undefined;
+    var scratch: [wide_space]u8 = undefined;
+    var tokens: [wide_space]u8 = undefined;
     const again = try protobuf_decoder.decode(wide.Wide, json, .{ .format = .json, .json = .{ .binary = &scratch, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
     try testing.expectEqual(@as(i32, 1), again.f597);
     var elements = again.f299.iterator();
@@ -121,11 +121,11 @@ const past_max_items = [_]i32{0} ** (lists_max_items + 1);
 test "a message of 1,100 repeated and map fields round-trips and is checked against its rules" {
     const leaf: wide.Leaf = .{ .name = "end" };
     const message: wide.Lists = .{ .f1 = .of(&.{ 1, 2 }), .f1098 = .of(&.{"last"}), .f1099 = .of(&.{leaf}), .f1100 = .of(&.{.{ .key = "k", .value = 7 }}) };
-    var binary: [wide_room]u8 = undefined;
+    var binary: [wide_space]u8 = undefined;
     const bytes = try protobuf_encoder.encode(wide.Lists, &message, &binary, .{ .format = .binary });
     const back = try protobuf_decoder.decode(wide.Lists, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     try testing.expectEqual(@as(?i32, 7), try proto.map_get(@TypeOf(back.f1100), &back.f1100, "k"));
-    var text: [wide_room]u8 = undefined;
+    var text: [wide_space]u8 = undefined;
     const json = try protobuf_encoder.encode(wide.Lists, &back, &text, .{ .format = .json, .any_types = &.{} });
     try testing.expectEqualStrings("{\"f1\":[1,2],\"f1098\":[\"last\"],\"f1099\":[{\"name\":\"end\"}],\"f1100\":{\"k\":7}}", json);
 

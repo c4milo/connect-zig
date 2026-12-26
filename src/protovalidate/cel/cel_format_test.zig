@@ -34,10 +34,10 @@ const scope: Scope = .{ .types = &.{*const Message} };
 /// The longest text a test formats.
 const text_len_max = 256;
 
-/// Requires `text` to give `expected` for `message`, in a room of `text_len_max` octets.
+/// Requires `text` to give `expected` for `message`, in a space of `text_len_max` octets.
 fn expect_text(comptime text: []const u8, message: *const Message, expected: []const u8) !void {
-    var room: [text_len_max]u8 = undefined;
-    var written: Text = .{ .room = &room };
+    var space: [text_len_max]u8 = undefined;
+    var written: Text = .{ .space = &space };
     var env: Env = .{ .cpu_features = &testing_cpu_features, .text = &written };
     try testing.expectEqualStrings(expected, try program.run(text, scope, .{message}, &env));
 }
@@ -95,13 +95,13 @@ test "a format inside a value writes its text first, and the outer one after it"
     try expect_text("this.count < 0 ? 'negative: %d'.format([this.count]) : ''", &sample, "negative: -26");
 }
 
-test "a text past the room fails with ReportFull" {
-    // "ada!" takes 4 octets: a room of 4 holds it, and a room of 3 does not.
-    var room: [4]u8 = undefined;
-    var whole: Text = .{ .room = &room };
+test "a text past the space fails with ReportFull" {
+    // "ada!" takes 4 octets: a space of 4 holds it, and a space of 3 does not.
+    var space: [4]u8 = undefined;
+    var whole: Text = .{ .space = &space };
     var fits: Env = .{ .cpu_features = &testing_cpu_features, .text = &whole };
     try testing.expectEqualStrings("ada!", try program.run("'%s!'.format([this.name])", scope, .{&sample}, &fits));
-    var part: Text = .{ .room = room[0..3] };
+    var part: Text = .{ .space = space[0..3] };
     var short: Env = .{ .cpu_features = &testing_cpu_features, .text = &part };
     try testing.expectError(error.ReportFull, program.run("'%s!'.format([this.name])", scope, .{&sample}, &short));
     var none: Env = .{ .cpu_features = &testing_cpu_features };

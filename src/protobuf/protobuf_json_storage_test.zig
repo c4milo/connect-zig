@@ -9,7 +9,7 @@
 //! - A list element's field that the text names twice, which the stored decode refuses and
 //!   a JSON decode with none takes, and a `Struct` that nests deeper than the binary decode follows.
 //!
-//! With room, each list is read into storage, and the call takes as much of it as a binary
+//! With space, each list is read into storage, and the call takes as much of it as a binary
 //! decode takes for the binary of the same message. A `Lazy` field keeps its payload. A fuzz property
 //! runs the check on any input.
 const std = @import("std");
@@ -69,13 +69,13 @@ const Node = struct {
 const text_len_max = 1024;
 const binary_len_max = 1024;
 const out_len_max = 2048;
-/// Room for the longest JSON token of the harness.
+/// Storage for the longest JSON token of the harness.
 const token_len_max = 256;
 /// The most octets a message's storage takes, and the alignment the harness's storage starts at.
 const storage_len_max = 8192;
 const storage_align = 16;
-/// The storage sizes each text decodes with, beside none and room for every list: too little for
-/// one list, and room for some lists. Each also starts one octet past an aligned address.
+/// The storage sizes each text decodes with, beside none and space for every list: too little for
+/// one list, and space for some lists. Each also starts one octet past an aligned address.
 const storage_too_small = 8;
 const storage_some_lists = 96;
 const storage_lens = [_]usize{ 0, storage_too_small, storage_some_lists, storage_len_max - 1 };
@@ -134,8 +134,8 @@ const Outcome = union(enum) {
 fn outcome(comptime T: type, text: []const u8, storage: ?[]u8, out: []u8) Outcome {
     var binary: [binary_len_max]u8 = @splat(0);
     var tokens: [token_len_max]u8 = @splat(0);
-    const decoded = if (storage) |room|
-        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = room, .storage_usage = null, .any_types = &.{} })
+    const decoded = if (storage) |space|
+        support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = space, .storage_usage = null, .any_types = &.{} })
     else
         support.decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &binary, .tokens = &tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
     const message = decoded catch |failure| return .{ .refusal = failure };
@@ -208,11 +208,11 @@ test "a JSON decode reads each list into storage, and takes what a binary decode
     var encoded_buffer: [binary_len_max]u8 = @splat(0);
     const encoded = try support.encoder.encode(Node, &listed, &encoded_buffer, .{ .format = .binary });
     var binary_storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    var roomy: proto.StorageUsage = .{};
-    _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = &binary_storage, .storage_usage = &roomy });
+    var ample: proto.StorageUsage = .{};
+    _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = &binary_storage, .storage_usage = &ample });
     // One length past what the message takes, and the one after it.
     const past = 2;
-    for (0..roomy.octets + past) |len| {
+    for (0..ample.octets + past) |len| {
         var want: proto.StorageUsage = .{};
         _ = try support.decoder.decode(Node, encoded, .{ .format = .binary, .storage = binary_storage[0..len], .storage_usage = &want });
         var got: proto.StorageUsage = .{};

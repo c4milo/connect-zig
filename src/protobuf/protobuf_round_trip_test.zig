@@ -15,11 +15,11 @@ const Node = protobuf_test.Node;
 
 /// The longest input a check decodes.
 const input_len_max = 1024;
-/// Room for an input's encoding, four times `input_len_max`. An unpacked field writes a tag for
+/// Storage for an input's encoding, four times `input_len_max`. An unpacked field writes a tag for
 /// each element of a packed record, and a closed enum's unknown numbers go out as a record each,
 /// so an encoding can take more than twice the octets of its input.
 const output_len_max = 4096;
-/// Room for the elements a decode with `.storage` reads, eight times `input_len_max`.
+/// Storage for the elements a decode with `.storage` reads, eight times `input_len_max`.
 const storage_len_max = 8192;
 const storage_align = 16;
 const bits_per_octet = @bitSizeOf(u8);
@@ -149,8 +149,8 @@ test "a message of every kind round-trips, whole, cut at each length, and with e
         .bools = .of(&.{ true, false }),
         .alls = .of(&.{ .{ .int32_field = 1 }, .{ .choice = .{ .name = "n" } } }),
     };
-    var room: [output_len_max]u8 = @splat(0);
-    const bytes = try with_unknown_records(&every, &room);
+    var space: [output_len_max]u8 = @splat(0);
+    const bytes = try with_unknown_records(&every, &space);
     try testing.expect(bytes.len <= input_len_max);
     for (0..bytes.len + 1) |len| try check(bytes[0..len]);
     var input: [input_len_max]u8 = @splat(0);

@@ -25,9 +25,9 @@ pub const Timing = struct {
     idle_ns: ?u64,
     /// The spans of the timers that passed with no octet of the client's, since the last timer
     /// in whose span an octet arrived, or since the 101.
-    silence_ns: u64 = 0,
+    idle_elapsed_ns: u64 = 0,
     /// An octet of the client's arrived while the timer that the route set last ran.
-    heard: bool = false,
+    received: bool = false,
     /// The time limit of the wait for the client's Close frame after this side's.
     close_wait_ns: u64,
     /// The route set the timer of that wait.
@@ -44,7 +44,7 @@ pub const Timing = struct {
         var soonest = timing.deadline_left_ns;
         if (timing.limit_left_ns) |left_ns| soonest = @min(soonest, left_ns);
         if (timing.ping_interval_ns) |interval| soonest = @min(soonest, interval - timing.ping_elapsed_ns);
-        if (timing.idle_ns) |idle_ns| soonest = @min(soonest, idle_check_ns(idle_ns), idle_ns - timing.silence_ns);
+        if (timing.idle_ns) |idle_ns| soonest = @min(soonest, idle_check_ns(idle_ns), idle_ns - timing.idle_elapsed_ns);
         return soonest;
     }
 
@@ -59,7 +59,7 @@ pub const Timing = struct {
         if (timing.deadline_left_ns == 0) return .deadline;
         if (count_limit(timing)) return .limit;
         if (timing.idle_ns) |idle_ns| {
-            if (count_silence(timing, idle_ns)) return .idle;
+            if (count_idle(timing, idle_ns)) return .idle;
         }
         return if (count_ping(timing)) .ping else .none;
     }
@@ -76,16 +76,16 @@ pub fn idle_check_ns(idle_ns: u64) u64 {
     return idle_ns / checks + @intFromBool(idle_ns % checks != 0);
 }
 
-/// Adds the span of the timer that passed to the silence, or restarts the silence when an octet
-/// of the client's arrived in it, and returns whether the silence reached `idle_ns`.
-fn count_silence(timing: *Timing, idle_ns: u64) bool {
-    timing.silence_ns = if (timing.heard) 0 else timing.silence_ns + timing.span_ns;
-    timing.heard = false;
+/// Adds the span of the timer that passed to the idle time, or restarts the idle time when an octet
+/// of the client's arrived in it, and returns whether the idle time reached `idle_ns`.
+fn count_idle(timing: *Timing, idle_ns: u64) bool {
+    timing.idle_elapsed_ns = if (timing.received) 0 else timing.idle_elapsed_ns + timing.span_ns;
+    timing.received = false;
     // `span` keeps each timer within what is left of the idle timeout.
-    assert(timing.silence_ns <= idle_ns);
+    assert(timing.idle_elapsed_ns <= idle_ns);
     // Connect protocol, "Deadlines and Keepalive": no frame of any kind, data message, Ping or
     // Pong, arrived within the idle timeout.
-    return timing.silence_ns == idle_ns;
+    return timing.idle_elapsed_ns == idle_ns;
 }
 
 /// Takes the span of the timer that passed from the time limit, and returns whether none of it
@@ -121,9 +121,9 @@ const test_idle_odd_ns = 201;
 
 /// Passes one timer of the span that `timing` asks for, with an octet of the client's in it or
 /// not.
-fn pass_span(timing: *Timing, heard: bool) Timing.Passed {
+fn pass_span(timing: *Timing, received: bool) Timing.Passed {
     timing.span_ns = timing.span();
-    timing.heard = heard;
+    timing.received = received;
     return timing.pass();
 }
 
@@ -133,16 +133,16 @@ test "Connect protocol, \"Deadlines and Keepalive\": with no idle timeout and no
     try testing.expectEqual(Timing.Passed.deadline, pass_span(&timing, false));
 }
 
-test "Connect protocol, \"Deadlines and Keepalive\": a silent client's idle timeout passes after its checks, and a heard one's starts again" {
+test "Connect protocol, \"Deadlines and Keepalive\": a silent client's idle timeout passes after its checks, and an active one's starts again" {
     var timing: Timing = .{ .deadline_left_ns = test_deadline_ns, .ping_interval_ns = null, .idle_ns = test_idle_ns, .close_wait_ns = 0 };
     const check_ns = test_idle_ns / constants.websocket_idle_checks;
-    // An octet in the first span restarts the silence at its end.
+    // An octet in the first span restarts the idle time at its end.
     try testing.expectEqual(Timing.Passed.none, pass_span(&timing, true));
-    try testing.expectEqual(@as(u64, 0), timing.silence_ns);
+    try testing.expectEqual(@as(u64, 0), timing.idle_elapsed_ns);
     for (1..constants.websocket_idle_checks) |checked| {
         try testing.expectEqual(@as(u64, check_ns), timing.span());
         try testing.expectEqual(Timing.Passed.none, pass_span(&timing, false));
-        try testing.expectEqual(@as(u64, checked * check_ns), timing.silence_ns);
+        try testing.expectEqual(@as(u64, checked * check_ns), timing.idle_elapsed_ns);
     }
     try testing.expectEqual(Timing.Passed.idle, pass_span(&timing, false));
     // Each span the deadline lost.
@@ -154,15 +154,15 @@ test "Connect protocol, \"Deadlines and Keepalive\": the last check of an idle t
     // A span is the timeout over the checks, rounded up.
     const check_ns = test_idle_odd_ns / constants.websocket_idle_checks + 1;
     try testing.expectEqual(@as(u64, check_ns), idle_check_ns(test_idle_odd_ns));
-    var silence_ns: u64 = 0;
-    // Bounded: each check adds one span to the silence.
+    var idle_elapsed_ns: u64 = 0;
+    // Bounded: each check adds one span to the idle time.
     for (0..constants.websocket_idle_checks) |_| {
         const span_ns = timing.span();
-        try testing.expectEqual(@min(check_ns, test_idle_odd_ns - silence_ns), span_ns);
-        silence_ns += span_ns;
+        try testing.expectEqual(@min(check_ns, test_idle_odd_ns - idle_elapsed_ns), span_ns);
+        idle_elapsed_ns += span_ns;
         if (pass_span(&timing, false) == .idle) break;
     } else return error.TestIdleNotPassed;
-    try testing.expectEqual(@as(u64, test_idle_odd_ns), silence_ns);
+    try testing.expectEqual(@as(u64, test_idle_odd_ns), idle_elapsed_ns);
 }
 
 test "Connect protocol, \"Deadlines and Keepalive\": a Ping leaves at each interval while the idle timeout's checks run" {

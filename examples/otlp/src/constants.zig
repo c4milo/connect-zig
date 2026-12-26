@@ -1,6 +1,6 @@
 //! The OTLP example's limits and the values of its spans (decision 42).
 
-/// Calls the router answers at once, and room for one call's request body and for one reply with
+/// Calls the router answers at once, and space for one call's request body and for one reply with
 /// its headers: the kept requests of the receiver, at most 32 KiB, and the headers.
 pub const requests = 8;
 pub const body_bytes = 48 * 1024;

@@ -1,5 +1,5 @@
 //! The response of a server stream whose handler waits (decision 63). A message that finds no
-//! room in the response memory waits for it, so a slow client holds the handler back.
+//! space in the response memory waits for it, so a slow client holds the handler back.
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");

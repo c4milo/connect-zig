@@ -16,7 +16,7 @@ const files = struct {
 
 /// The names an expression may read, and the type of each one's value.
 pub const Scope = files.types.Scope;
-/// What an expression reads beside its names: `now`, the room it writes text into, and its
+/// What an expression reads beside its names: `now`, the space it writes text into, and its
 /// count of steps.
 pub const Env = files.types.Env;
 pub const Text = files.types.Text;

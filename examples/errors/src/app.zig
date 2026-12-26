@@ -7,12 +7,12 @@ const errors = @import("errors");
 const service = @import("errors_service");
 const constants = @import("constants.zig");
 
-/// What the routes read: the calculator service's room.
+/// What the routes read: the calculator service's storage.
 pub const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
-    calculator: service.Room = .{},
+    calculator: service.Storage = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

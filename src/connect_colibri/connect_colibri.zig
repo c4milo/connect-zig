@@ -17,7 +17,7 @@ const files = struct {
     pub const client_websocket_send = @import("client_websocket_send.zig");
     pub const client_websocket_receive = @import("client_websocket_receive.zig");
     pub const client_websocket_handshake = @import("client_websocket_handshake.zig");
-    pub const client_websocket_room = @import("client_websocket_room.zig");
+    pub const client_websocket_space = @import("client_websocket_space.zig");
     pub const client_websocket_timer = @import("client_websocket_timer.zig");
     pub const client_websocket_options = @import("client_websocket_options.zig");
     pub const dispatch = @import("dispatch.zig");
@@ -91,7 +91,7 @@ test "the root exports the names a program calls" {
         "ClientWebSocketCall",   "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions", "WaitingCalls",      "WaitingCallsOptions",
         "WaitingResponseStream",
     });
-    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after", "now_ns", "deadline_ns", "wait_token", "fail", "room", "copy" });
+    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after", "now_ns", "deadline_ns", "wait_token", "fail", "reserve", "copy" });
 }
 
 test {
@@ -100,7 +100,7 @@ test {
     _ = @import("client_stream_test.zig");
     _ = @import("client_websocket_test.zig");
     _ = @import("client_websocket_errors_test.zig");
-    _ = @import("client_websocket_room_test.zig");
+    _ = @import("client_websocket_space_test.zig");
     _ = @import("client_websocket_timer_test.zig");
     _ = @import("client_websocket_deflate_test.zig");
     _ = @import("pull_test.zig");
@@ -120,7 +120,7 @@ test {
     _ = @import("websocket_end_test.zig");
     _ = @import("websocket_storage_test.zig");
     _ = @import("websocket_errors_test.zig");
-    _ = @import("websocket_room_test.zig");
+    _ = @import("websocket_space_test.zig");
     _ = @import("websocket_timer_test.zig");
     _ = @import("websocket_idle_test.zig");
     _ = @import("websocket_finish_test.zig");

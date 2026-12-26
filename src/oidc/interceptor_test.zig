@@ -7,15 +7,15 @@ const interceptor = @import("interceptor.zig");
 const verifier_file = @import("verifier.zig");
 const support = @import("test_support.zig");
 
-/// The call a test runs: its path, its token and the room for a header. `run` gives the
+/// The call a test runs: its path, its token and the space for a header. `run` gives the
 /// interceptor views of it, as `connect_colibri` gives `Context`, `AnyRequest` and
 /// `AnyResponse`.
 const Call = struct {
     path: []const u8,
     authorization: ?[]const u8 = null,
     challenge: ?[]const u8 = null,
-    /// Whether the call has room for one more header.
-    room: bool = true,
+    /// Whether the call has space for one more header.
+    space: bool = true,
     /// The span and the error that `on_call` passed the context's `end_after`, or null.
     time_limit: ?TimeLimit = null,
 };
@@ -62,7 +62,7 @@ const Response = struct {
     call: *Call,
 
     pub fn add_header(response: *Response, name: []const u8, value: []const u8) error{TooManyHeaders}!void {
-        if (!response.call.room) return error.TooManyHeaders;
+        if (!response.call.space) return error.TooManyHeaders;
         std.debug.assert(std.mem.eql(u8, name, "www-authenticate"));
         response.call.challenge = value;
     }
@@ -220,10 +220,10 @@ test "a call whose token the verifier refuses is refused with invalid_token" {
     try expect_refused(run(Auth, &bench.app, &call, &values), &call, "invalid token", "Bearer error=\"invalid_token\"");
 }
 
-test "a call with no room for a header is still refused" {
+test "a call with no space for a header is still refused" {
     var bench: Bench = undefined;
     try bench.init();
-    var call: Call = .{ .path = "/demo.v1.Demo/Add", .room = false };
+    var call: Call = .{ .path = "/demo.v1.Demo/Add", .space = false };
     var values: Values = .{};
     try testing.expectEqual(connect.Code.unauthenticated, run(Auth, &bench.app, &call, &values).?.code);
     try testing.expectEqual(@as(?[]const u8, null), call.challenge);

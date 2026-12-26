@@ -34,7 +34,7 @@ pub const Error = error{
     Unevaluable,
     /// The expression reads `now`, and the caller passed no time.
     TimeMissing,
-    /// `format` found no room for its text in the report's storage.
+    /// `format` found no space for its text in the report's storage.
     ReportFull,
     /// A repeated field's octets do not decode: `decode` never read the message.
     Malformed,
@@ -62,28 +62,28 @@ pub const Env = struct {
     }
 };
 
-/// The room `format` writes its text into: the free part of the report's storage.
+/// The space `format` writes its text into: the free part of the report's storage.
 pub const Text = struct {
-    room: []u8,
-    /// The octets of `room` written so far.
+    space: []u8,
+    /// The octets of `space` written so far.
     len: usize = 0,
-    /// The report's mark of a full storage, which a text with no room sets, as a violation
-    /// with no room does.
+    /// The report's mark of a full storage, which a text with no space sets, as a violation
+    /// with no space does.
     full: ?*bool = null,
 
     /// Writes `octets` after the text written before.
     pub fn write(text: *Text, octets: []const u8) Error!void {
-        if (text.room.len - text.len < octets.len) return text.overflow();
-        @memcpy(text.room[text.len..][0..octets.len], octets);
+        if (text.space.len - text.len < octets.len) return text.overflow();
+        @memcpy(text.space[text.len..][0..octets.len], octets);
         text.len += octets.len;
     }
 
-    /// The room after the text written before, for a writer that fills part of it.
+    /// The space after the text written before, for a writer that fills part of it.
     pub fn unwritten(text: *const Text) []u8 {
-        return text.room[text.len..];
+        return text.space[text.len..];
     }
 
-    /// Marks the report full and fails: the text has no room.
+    /// Marks the report full and fails: the text has no space.
     pub fn overflow(text: *Text) Error {
         if (text.full) |full| full.* = true;
         return error.ReportFull;

@@ -177,7 +177,7 @@ test "a query's escape takes two hexadecimal digits" {
 
 /// What a fuzz input of the query's property holds at most.
 const fuzz_input_len_max = 256;
-/// Room for a query that carries `fuzz_input_len_max` octets in base64, with its names.
+/// Storage for a query that carries `fuzz_input_len_max` octets in base64, with its names.
 const fuzz_query_len_max = 512;
 
 /// The octets of a percent-encoded message, as WHATWG URL writes the rule, apart from the code:
@@ -206,11 +206,11 @@ fn reference_octet(rest: []const u8) Error!struct { octet: u8, len: usize } {
     return .{ .octet = std.fmt.parseInt(u8, digits, constants.protocol.hex_base) catch unreachable, .len = escape_len };
 }
 
-fn check_decode(text: []const u8, room: usize) !void {
+fn check_decode(text: []const u8, space: usize) !void {
     var want: [fuzz_input_len_max]u8 = @splat(0);
     var got: [fuzz_input_len_max]u8 = @splat(0);
-    const reference = reference_decode(text, want[0..room]);
-    const decoded = percent_decode(text, got[0..room]);
+    const reference = reference_decode(text, want[0..space]);
+    const decoded = percent_decode(text, got[0..space]);
     if (reference) |octets| try testing.expectEqualSlices(u8, octets, try decoded) else |refusal| try testing.expectError(refusal, decoded);
 }
 

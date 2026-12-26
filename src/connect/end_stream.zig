@@ -148,7 +148,7 @@ test "an end-stream message holds the error and the trailers, grouped by name" {
 
 /// What a fuzz input of the end-stream message's property holds at most.
 const fuzz_input_len_max = 256;
-/// Room for an encoded message: a JSON escape writes up to six octets for one.
+/// Storage for an encoded message: a JSON escape writes up to six octets for one.
 const fuzz_encoded_len_max = 2048;
 const fuzz_details_max = 4;
 const fuzz_metadata_max = 16;

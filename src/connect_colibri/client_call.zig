@@ -140,7 +140,7 @@ pub fn ClientCall(comptime method: connect.Method, comptime call_options: Option
             // h2 and h3 end the request with its stream (RFC 9113 §8.1, RFC 9114 §4.1).
             self.request.streamed = .{ .request = true, .response = true };
             self.response.body = buffers.piece;
-            self.outgoing = .{ .room = buffers.request.body };
+            self.outgoing = .{ .buffer = buffers.request.body };
             self.incoming = .{ .body = buffers.body };
             self.work = buffers.request.scratch.work;
         }

@@ -35,7 +35,7 @@ pub const Mode = enum {
     /// Each kept payload is decoded once and thrown away, so a malformed one fails here.
     checked,
     /// Each kept payload is decoded once, as `checked` decodes it, into the caller's storage
-    /// while it has room (decision 37). The mode is known at compile time, so a decode with no
+    /// while it has space (decision 37). The mode is known at compile time, so a decode with no
     /// storage is `checked` alone and pays nothing for it.
     stored,
     /// Each run of a repeated field is decoded once into the caller's storage, as `stored` decodes
@@ -193,13 +193,13 @@ fn read_lazy(comptime F: type, comptime kind: Kind, slot: *F, tag: wire.Tag, rea
     slot.* = .{ .bytes = payload };
 }
 
-/// With room, the message a `Lazy` payload decodes to stays in `store`, and `Lazy.get` copies
+/// With space, the message a `Lazy` payload decodes to stays in `store`, and `Lazy.get` copies
 /// it (decision 37). Without, the field keeps the payload alone.
 fn read_lazy_stored(comptime F: type, slot: *F, payload: []const u8, depth_left: u32, store: *Store) Error!void {
-    const room = store.reserve(F.Message, 1);
+    const space = store.reserve(F.Message, 1);
     const child = try decode_depth(F.Message, payload, depth_left - 1, .stored, store);
     if (slot.present()) return error.MergeUnsupported;
-    const kept = room orelse {
+    const kept = space orelse {
         slot.* = .{ .bytes = payload };
         return;
     };

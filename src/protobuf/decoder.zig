@@ -13,7 +13,7 @@ const any = @import("any.zig");
 const call_options = @import("call_options.zig");
 
 /// What a decode took of its `.storage`: the octets it filled from the start, and whether a
-/// repeated field or a `Lazy` field found no room. Such a field points into the input, and each
+/// repeated field or a `Lazy` field found no space. Such a field points into the input, and each
 /// read of it parses it again, so a program that sees `short` gives the decode more storage
 /// (decision 37).
 pub const StorageUsage = struct {
@@ -51,11 +51,11 @@ pub const Decoder = struct {
     ///   `google.api.HttpBody` is raw: `input` is its `data`, and `.http.content_type`, the
     ///   request's Content-Type, its `content_type` (decision 57 as amended on 2026-12-08).
     /// - `.storage`: the buffer the decode reads each repeated field's elements into while it has
-    ///   room, so a later read of them parses nothing again, and a binary decode each `Lazy`
+    ///   space, so a later read of them parses nothing again, and a binary decode each `Lazy`
     ///   field's message too (decision 37). A program that reads every field passes one. A field
-    ///   that finds no room stays a view of the input. The message points into the storage, which
+    ///   that finds no space stays a view of the input. The message points into the storage, which
     ///   must outlive it.
-    /// - `.storage_usage`: what the decode took of `.storage`, and whether a field found no room.
+    /// - `.storage_usage`: what the decode took of `.storage`, and whether a field found no space.
     /// - `.any_types`: the types a JSON Any may name besides the well-known types (decision 21).
     ///
     /// A JSON or an HTTP decode with storage takes what the decode with none takes, and refuses
@@ -135,7 +135,7 @@ fn json_stored(decoder: *const Decoder, comptime T: type, text: []const u8, bina
     return message;
 }
 
-/// A message decoded with nothing in storage took nothing, and no field of it found no room.
+/// A message decoded with nothing in storage took nothing, and no field of it found no space.
 fn json_stored_usage(decoder: *const Decoder, comptime T: type, text: []const u8, binary: []u8, tokens: []u8, storage: []u8, usage: *StorageUsage, comptime registry: []const type) json_scalar.DecodeError!T {
     const bytes = try json_decode.transcode(T, text, binary, tokens, decoder.cpu_features, registry);
     var store: decode_file.Store = .{ .buffer = storage, .cpu_features = &decoder.cpu_features };

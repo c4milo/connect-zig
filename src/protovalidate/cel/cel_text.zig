@@ -1,9 +1,9 @@
 //! The CEL values an expression writes as it runs: `+` of two strings or two bytes values,
 //! `string` of a number or a bool (CEL language definition, "Arithmetic Operators" and "Types
 //! and Conversions"), and
-//! `+` of two lists. A string and a bytes value are written into the room that `Env.text`
+//! `+` of two lists. A string and a bytes value are written into the space that `Env.text`
 //! gives, the free part of the report's storage, so the library holds no buffer of its own. A
-//! list is joined as it is read, and needs no room.
+//! list is joined as it is read, and needs no space.
 //!
 //! Text that a part of an expression no longer needs is given back: a comparison, a `size` or
 //! any other part whose value holds no text frees what it wrote once its value is known.
@@ -35,7 +35,7 @@ pub fn Concatenated(comptime L: type, comptime R: type) ?type {
     return lazy.Joined(L, R);
 }
 
-/// `left + right`: a string or a bytes value written into the room, or two lists joined.
+/// `left + right`: a string or a bytes value written into the space, or two lists joined.
 pub fn concat(left: anytype, right: anytype, env: *Env) Error!Concatenated(@TypeOf(left), @TypeOf(right)).? {
     const L = @TypeOf(left);
     if (comptime L == []const u8) return join(left, right, env);
@@ -58,14 +58,14 @@ fn join(left: []const u8, right: []const u8, env: *Env) Error![]const u8 {
         break :start start;
     };
     try text.write(right);
-    return text.room[start..text.len];
+    return text.space[start..text.len];
 }
 
-/// Whether `octets` lie in `text`'s room and end where its next octet goes.
+/// Whether `octets` lie in `text`'s space and end where its next octet goes.
 fn ends_where_writes_go(text: *const Text, octets: []const u8) bool {
-    const room_start = @intFromPtr(text.room.ptr);
+    const space_start = @intFromPtr(text.space.ptr);
     const octets_start = @intFromPtr(octets.ptr);
-    return octets_start >= room_start and octets_start + octets.len == room_start + text.len;
+    return octets_start >= space_start and octets_start + octets.len == space_start + text.len;
 }
 
 /// Whether `string` of a `T` is written here: an int, a uint, a double, a bool, a timestamp
@@ -91,7 +91,7 @@ pub fn to_string(value: anytype, env: *Env) Error![]const u8 {
         const written = std.fmt.bufPrint(text.unwritten(), "{d}", .{value}) catch return text.overflow();
         text.len += written.len;
     }
-    return text.room[start..text.len];
+    return text.space[start..text.len];
 }
 
 /// The longest text of a double in Zig's shortest scientific form: a sign, 17 digits, a point,
@@ -206,7 +206,7 @@ fn any_writes(comptime nodes: []const Node) bool {
     return false;
 }
 
-/// Whether a value of type `T` holds no text the room keeps: a bool, a number, null, a
+/// Whether a value of type `T` holds no text the space keeps: a bool, a number, null, a
 /// timestamp, a duration or a message, or a wrapper of one.
 pub fn holds_no_text(comptime T: type) bool {
     if (@typeInfo(T) == .optional) return holds_no_text(@typeInfo(T).optional.child);
@@ -253,10 +253,10 @@ const testing = std.testing;
 const testing_cpu_features = @import("stdx").platform.CpuFeatures.target();
 
 fn expect_double(value: f64, expected: []const u8) !void {
-    var room: [scientific_len_max]u8 = undefined;
-    var text: Text = .{ .room = &room };
+    var space: [scientific_len_max]u8 = undefined;
+    var text: Text = .{ .space = &space };
     try format_double(value, &text);
-    try testing.expectEqualStrings(expected, room[0..text.len]);
+    try testing.expectEqualStrings(expected, space[0..text.len]);
 }
 
 test "a double is written as Go's FormatFloat writes it with 'g' and the fewest digits" {
@@ -279,9 +279,9 @@ test "a double is written as Go's FormatFloat writes it with 'g' and the fewest 
     try expect_double(-std.math.inf(f64), "-Inf");
 }
 
-test "a text that ends where the room's next octet goes grows in place" {
-    var room: [scientific_len_max]u8 = undefined;
-    var text: Text = .{ .room = &room };
+test "a text that ends where the space's next octet goes grows in place" {
+    var space: [scientific_len_max]u8 = undefined;
+    var text: Text = .{ .space = &space };
     var env: Env = .{ .cpu_features = &testing_cpu_features, .text = &text };
     const ab = try join("a", "b", &env);
     const abc = try join(ab, "c", &env);

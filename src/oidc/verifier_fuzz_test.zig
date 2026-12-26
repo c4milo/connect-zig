@@ -20,10 +20,10 @@ fn expect_refused(fixture: *Fixture, token: []const u8) !void {
     try testing.expectEqual(@as(i64, 0), fixture.claims.expires_unix_seconds);
 }
 
-/// Changes up to `edits_max` octets of `room`'s first `len` octets, none of them the last.
-fn change_octets(smith: *testing.Smith, room: []u8, len: usize) void {
+/// Changes up to `edits_max` octets of `space`'s first `len` octets, none of them the last.
+fn change_octets(smith: *testing.Smith, space: []u8, len: usize) void {
     for (0..smith.index(edits_max) + 1) |_| {
-        room[smith.index(len - 1)] = smith.value(u8);
+        space[smith.index(len - 1)] = smith.value(u8);
     }
 }
 
@@ -60,11 +60,11 @@ fn fuzz_tokens(_: void, smith: *testing.Smith) anyerror!void {
     // The token the key signed verifies, so the refusals after it must empty what it wrote.
     _ = try fixture.verify(token);
     try expect_refused(fixture, token[0..smith.index(token.len)]);
-    var room: [constants.token_bytes_max]u8 = @splat(0);
-    @memcpy(room[0..token.len], token);
-    change_octets(smith, &room, token.len);
-    if (std.mem.eql(u8, room[0..token.len], token)) return;
-    try expect_refused(fixture, room[0..token.len]);
+    var space: [constants.token_bytes_max]u8 = @splat(0);
+    @memcpy(space[0..token.len], token);
+    change_octets(smith, &space, token.len);
+    if (std.mem.eql(u8, space[0..token.len], token)) return;
+    try expect_refused(fixture, space[0..token.len]);
 }
 
 test "fuzz: no text verifies but the token the key signed, whole and as it was" {

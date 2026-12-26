@@ -5,7 +5,7 @@
 //! A run whose elements hold no repeated field of their own takes one pass: each element follows
 //! the one before, since nothing else takes storage while it is read. Any other run is counted
 //! first, so its elements stay together while their own runs take storage after them. A field
-//! whose records come in two runs, or a run that finds no room, keeps decision 6's view alone,
+//! whose records come in two runs, or a run that finds no space, keeps decision 6's view alone,
 //! and a decode refuses the same inputs either way.
 const std = @import("std");
 const assert = std.debug.assert;
@@ -25,21 +25,21 @@ pub const Store = struct {
     /// `Decoder` holds.
     cpu_features: *const platform.CpuFeatures,
     len: usize = 0,
-    /// Whether a run or a `Lazy` message found no room, and so stays in the input, where each
+    /// Whether a run or a `Lazy` message found no space, and so stays in the input, where each
     /// read of it parses it again.
     short: bool = false,
 
-    /// Room for `count` elements of `T` past what the store holds, or null when it has none.
+    /// Storage for `count` elements of `T` past what the store holds, or null when it has none.
     pub fn reserve(store: *Store, comptime T: type, count: usize) ?[]T {
-        const start = store.aligned(T) orelse return store.no_room(T);
-        if (count > (store.buffer.len - start) / @sizeOf(T)) return store.no_room(T);
+        const start = store.aligned(T) orelse return store.no_space(T);
+        if (count > (store.buffer.len - start) / @sizeOf(T)) return store.no_space(T);
         store.len = start + count * @sizeOf(T);
         const first: [*]T = @ptrCast(@alignCast(store.buffer.ptr + start));
         return first[0..count];
     }
 
-    /// Notes that the store had no room for a run, and gives no room.
-    fn no_room(store: *Store, comptime T: type) ?[]T {
+    /// Notes that the store had no space for a run, and gives no space.
+    fn no_space(store: *Store, comptime T: type) ?[]T {
         store.short = true;
         return null;
     }
@@ -55,12 +55,12 @@ pub const Store = struct {
 };
 
 /// Reads the run of the field's records that starts at the record whose tag the reader just read,
-/// into `store`. A field that already holds a view, or a run that finds no room, takes the view
+/// into `store`. A field that already holds a view, or a run that finds no space, takes the view
 /// alone, as `decode.read_repeated` reads it.
 pub fn read(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) Error!void {
     comptime assert(!repeated.holds_closed(F));
     comptime assert(mode.stores());
-    // A store of no octets has room for no run.
+    // A store of no octets has space for no run.
     if (store.buffer.len == 0) store.short = true;
     if (store.buffer.len == 0 or slot.view.bytes.len != 0 or slot.items.len != 0) {
         // A second run of the field's records keeps them all in the view.
@@ -78,7 +78,7 @@ pub fn read(comptime F: type, slot: *F, field_start: usize, bytes: []const u8, n
         return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
     const read_count = read_records(F, slot, items, field_start, bytes, number, tag, reader, depth_left, mode, store) catch |failure| switch (failure) {
         // The count and the records disagree only in a malformed run.
-        error.NoRoom => return error.Truncated,
+        error.NoSpaceLeft => return error.Truncated,
         else => |other| return other,
     };
     if (read_count != count) return error.Truncated;
@@ -111,10 +111,10 @@ fn read_appended(comptime F: type, slot: *F, field_start: usize, bytes: []const 
         return read_view(F, mode, slot, field_start, bytes, number, tag, reader, depth_left, store);
     };
     const first: [*]T = @ptrCast(@alignCast(store.buffer.ptr + start));
-    const room = first[0 .. (store.buffer.len - start) / @sizeOf(T)];
+    const space = first[0 .. (store.buffer.len - start) / @sizeOf(T)];
     const before = reader.*;
-    const count = read_records(F, slot, room, field_start, bytes, number, tag, reader, depth_left, mode, store) catch |failure| switch (failure) {
-        error.NoRoom => {
+    const count = read_records(F, slot, space, field_start, bytes, number, tag, reader, depth_left, mode, store) catch |failure| switch (failure) {
+        error.NoSpaceLeft => {
             // The run outgrew the store: the view alone holds the field, as with no storage. The
             // view already starts at the run's first record, so reading the run again widens it.
             store.short = true;
@@ -129,7 +129,7 @@ fn read_appended(comptime F: type, slot: *F, field_start: usize, bytes: []const 
 
 /// Reads each record of the run into `items`, widens the field's view over it, and returns the
 /// count of elements read.
-fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoRoom})!usize {
+fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usize, bytes: []const u8, number: u32, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoSpaceLeft})!usize {
     var count: usize = 0;
     var record_tag = tag;
     // Each record takes at least one byte.
@@ -152,14 +152,14 @@ fn read_records(comptime F: type, slot: *F, items: []F.Element, field_start: usi
 }
 
 /// Reads one record's elements into `items` from `index`, and returns the index past them.
-fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoRoom})!usize {
+fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag, reader: *wire.Reader, depth_left: u32, comptime mode: decode.Mode, store: *Store) (Error || error{NoSpaceLeft})!usize {
     if (comptime F.kind.packable()) {
         // "Packed Repeated Fields": a parser accepts the packed form for any packable field.
         if (tag.wire_type == .len) return read_packed(F, items, index, try reader.length_delimited());
     }
     // "Message Structure": a known field with another wire type is malformed.
     if (tag.wire_type != F.kind.wire_type()) return error.WireTypeMismatch;
-    if (index == items.len) return error.NoRoom;
+    if (index == items.len) return error.NoSpaceLeft;
     if (comptime F.kind.holds_message()) {
         const payload = try decode.message_payload(F.kind, tag, reader, depth_left);
         items[index] = .{};
@@ -170,14 +170,14 @@ fn read_record(comptime F: type, items: []F.Element, index: usize, tag: wire.Tag
     return index + 1;
 }
 
-fn read_packed(comptime F: type, items: []F.Element, start_index: usize, payload: []const u8) (Error || error{NoRoom})!usize {
+fn read_packed(comptime F: type, items: []F.Element, start_index: usize, payload: []const u8) (Error || error{NoSpaceLeft})!usize {
     if (comptime F.kind.wire_type() == .varint) return read_packed_varints(F, items, start_index, payload);
     var packed_reader: wire.Reader = .{ .bytes = payload };
     var index = start_index;
     // Each element takes at least one byte.
     for (0..payload.len + 1) |_| {
         if (packed_reader.at_end()) return index;
-        if (index == items.len) return error.NoRoom;
+        if (index == items.len) return error.NoSpaceLeft;
         // "Packed Repeated Fields": only scalar numeric types pack, so no element is a string.
         items[index] = try scalar.read(F.kind, F.Element, &packed_reader, null);
         index += 1;
@@ -188,13 +188,13 @@ fn read_packed(comptime F: type, items: []F.Element, start_index: usize, payload
 /// Reads a packed record of varints with its position in a local, each varint with no call: a
 /// reader's address would put the position in memory at each element, and each element would
 /// wait for the one before it to store it.
-fn read_packed_varints(comptime F: type, items: []F.Element, start_index: usize, payload: []const u8) (Error || error{NoRoom})!usize {
+fn read_packed_varints(comptime F: type, items: []F.Element, start_index: usize, payload: []const u8) (Error || error{NoSpaceLeft})!usize {
     var index = start_index;
     var position: usize = 0;
     // Each element takes at least one byte.
     for (0..payload.len + 1) |_| {
         if (position == payload.len) return index;
-        if (index == items.len) return error.NoRoom;
+        if (index == items.len) return error.NoSpaceLeft;
         items[index] = scalar.from_varint(F.kind, F.Element, try packed_varint(payload, &position));
         index += 1;
     }

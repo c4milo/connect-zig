@@ -13,7 +13,7 @@ threadlocal var gzip_decoder: connect.GzipDecoder align(@alignOf(connect.GzipDec
 /// A decoder the test starts itself, which names the path a set of features picks.
 threadlocal var reference: connect.GzipDecoder align(@alignOf(connect.GzipDecoder)) = undefined;
 
-/// Room for one note, its gzip, and its envelope.
+/// Storage for one note, its gzip, and its envelope.
 const note_bytes = 64;
 const coded_bytes = 128;
 const window = 4096;

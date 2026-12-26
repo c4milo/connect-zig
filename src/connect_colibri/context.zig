@@ -91,20 +91,20 @@ pub const Context = struct {
 
     /// Memory for `count` items of a reply, for a call that waits. It lasts until the call ends,
     /// unlike a local of the handler, which may end before the route writes the reply. A route's
-    /// `wait_room_bytes` bounds what a call takes.
-    pub fn room(ctx: *const Context, comptime T: type, count: usize) error{RoomFull}![]T {
+    /// `wait_storage_bytes` bounds what a call takes.
+    pub fn reserve(ctx: *const Context, comptime T: type, count: usize) error{NoSpaceLeft}![]T {
         const entry = ctx.waiting();
-        const skipped = std.mem.alignPointerOffset(entry.room.ptr, @alignOf(T)) orelse return error.RoomFull;
-        const len = std.math.mul(usize, count, @sizeOf(T)) catch return error.RoomFull;
-        if (skipped > entry.room.len or len > entry.room.len - skipped) return error.RoomFull;
-        const taken = entry.room[skipped..][0..len];
-        entry.room = entry.room[skipped + len ..];
+        const skipped = std.mem.alignPointerOffset(entry.storage.ptr, @alignOf(T)) orelse return error.NoSpaceLeft;
+        const len = std.math.mul(usize, count, @sizeOf(T)) catch return error.NoSpaceLeft;
+        if (skipped > entry.storage.len or len > entry.storage.len - skipped) return error.NoSpaceLeft;
+        const taken = entry.storage[skipped..][0..len];
+        entry.storage = entry.storage[skipped + len ..];
         return @alignCast(std.mem.bytesAsSlice(T, taken));
     }
 
-    /// `text`, copied into `room`: a string of a row that the handler gives to its reply.
-    pub fn copy(ctx: *const Context, text: []const u8) error{RoomFull}![]const u8 {
-        const kept = try ctx.room(u8, text.len);
+    /// `text`, copied into the storage of `reserve`: a string of a row that the handler gives to its reply.
+    pub fn copy(ctx: *const Context, text: []const u8) error{NoSpaceLeft}![]const u8 {
+        const kept = try ctx.reserve(u8, text.len);
         @memcpy(kept, text);
         return kept;
     }
@@ -288,7 +288,7 @@ const testing = std.testing;
 
 test "decision 35 as amended: of two time limits that on_call sets, the shorter stands" {
     const headers: call_file.RequestHeaders = .{};
-    var call: Call = .{ .reply = undefined, .response = undefined, .room = undefined, .headers = &headers, .context = undefined, .path = "", .stage = .calling };
+    var call: Call = .{ .reply = undefined, .response = undefined, .memory = undefined, .headers = &headers, .context = undefined, .path = "", .stage = .calling };
     const ctx: Context = .{ .call = &call };
     const first: connect.RpcError = .{ .code = .unauthenticated, .message = "first" };
     const second: connect.RpcError = .{ .code = .permission_denied, .message = "second" };

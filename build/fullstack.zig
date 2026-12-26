@@ -27,9 +27,9 @@ pub fn add(b: *std.Build, graph: Graph) void {
     // `protovalidate.Interceptor` around `Export`.
     const validating = sink(b, graph, "otlp-sink-validate", "tools/fullstack/validate/gen/opentelemetry/proto/", .validate);
     b.step("otlp-sink-validate", "Install the OTLP sink that validates each export to zig-out/bin").dependOn(&b.addInstallArtifact(validating, .{}).step);
-    // The same sink with room for more calls at once, for the compression part.
+    // The same sink with space for more calls at once, for the compression part.
     const for_compression = sink(b, graph, "otlp-sink-compression", "examples/otlp/gen/opentelemetry/proto/", .compression);
-    b.step("otlp-sink-compression", "Install the OTLP sink of the compression part, with room for more calls at once, to zig-out/bin").dependOn(&b.addInstallArtifact(for_compression, .{}).step);
+    b.step("otlp-sink-compression", "Install the OTLP sink of the compression part, with space for more calls at once, to zig-out/bin").dependOn(&b.addInstallArtifact(for_compression, .{}).step);
     const compress = b.addExecutable(.{ .name = "otlp-compress", .root_module = b.createModule(.{
         .root_source_file = b.path("tools/otlp_compress/main.zig"),
         .target = graph.target,

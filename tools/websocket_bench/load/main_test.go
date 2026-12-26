@@ -29,7 +29,7 @@ func TestWrongFlagsAreNoRun(t *testing.T) {
 		"no connection":                {"-connections", "0"},
 		"an empty text":                {"-size", "0"},
 		"a text whose echo is too big": {"-size", "4088"},
-		"a window past the room":       {"-size", "4087", "-in-flight", "4"},
+		"a window past the space":       {"-size", "4087", "-in-flight", "4"},
 		"another mode":                 {"-mode", "ladder"},
 		"no duration":                  {"-duration", "0s"},
 		"a negative warm-up":           {"-warmup", "-1s"},
@@ -38,7 +38,7 @@ func TestWrongFlagsAreNoRun(t *testing.T) {
 		"a rate past the most":         {"-mode", "latency", "-rate", "10000001"},
 		"more workers than calls":      {"-mode", "latency", "-connections", "2", "-workers", "3"},
 		"a plan past the most":         {"-mode", "latency", "-rate", "10000000", "-duration", "4m"},
-		"a latency window past room":   {"-mode", "latency", "-window", "205"},
+		"a latency window past space":   {"-mode", "latency", "-window", "205"},
 		"an argument":                  {"extra"},
 		"an unknown flag":              {"-url", "ws://x"},
 	}

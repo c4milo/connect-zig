@@ -21,7 +21,7 @@ pub fn write_base64_field(octets: []const u8, writer: *wire.Writer, cpu_features
     // "JSON Mapping", bytes: a parser accepts either alphabet, but one alone in a text (RFC 4648
     // §5), with or without padding. RFC 4648 §3.5 lets a decoder refuse a last letter whose pad
     // bits are not zero; protobuf's parsers read it and drop the bits (the conformance suite's
-    // "BytesFieldBase64Url"), so the decoder drops them. It takes the free room after the
+    // "BytesFieldBase64Url"), so the decoder drops them. It takes the free space after the
     // length, whose slack its vector step uses, and writes `len` octets.
     var decoder: base64.Decoder = undefined;
     decoder.init(.{ .accept = .either, .padding = .optional, .pad_bits = .drop }, cpu_features);
@@ -79,8 +79,8 @@ test "bytes of each length write the base64 that std.base64 writes, and read bac
         var reference: [300]u8 = undefined;
         const want = std.base64.standard.Encoder.encode(&reference, octets[0..len]);
         try testing.expectEqualStrings(want, text[1 .. text.len - 1]);
-        var room: [300]u8 = undefined;
-        var writer: wire.Writer = .{ .buffer = &room };
+        var space: [300]u8 = undefined;
+        var writer: wire.Writer = .{ .buffer = &space };
         try write_base64_field(want, &writer, support.cpu_features);
         try testing.expectEqualSlices(u8, octets[0..len], writer.written()[writer.written().len - len ..]);
     }

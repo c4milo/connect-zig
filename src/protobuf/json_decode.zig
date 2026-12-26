@@ -321,7 +321,7 @@ fn enum_of(comptime V: type, value: json.TextReader.Item) Error!V {
 }
 
 /// An enum's value from its number. A closed enum takes only the numbers it names, as Go's protojson
-/// takes them: its field has no room for another (editions, "enum_type").
+/// takes them: its field has no space for another (editions, "enum_type").
 fn number_of_enum(comptime V: type, number: i32) Error!V {
     if (comptime V.protobuf.closed) {
         if (!V.protobuf.contains(number)) return error.InvalidEnum;

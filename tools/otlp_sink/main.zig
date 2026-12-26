@@ -4,7 +4,7 @@
 //! loads it beside OpenTelemetry's Collector. Run it with `zig build run-otlp-sink -- [port]
 //! [cleartext]`. Port 0 lets the kernel choose. With `cleartext` it serves h11 and h2 with no TLS,
 //! and no h3, for the benchmark's cleartext climb. It prints `listening on port <port>`, and
-//! serves until it is killed. `otlp-sink-compression` is the same program with room for more
+//! serves until it is killed. `otlp-sink-compression` is the same program with space for more
 //! calls at once, for the compression part (`constants.requests_compression`).
 const std = @import("std");
 const connect = @import("connect");
@@ -46,7 +46,7 @@ const State = struct {
     zstd_decoder: connect.ZstdDecoder,
     brotli_decoder: connect.BrotliDecoder,
     /// The TLS session of each connection over TLS (colibri decision 167). A sink in cleartext
-    /// passes none, so this room stays untouched.
+    /// passes none, so this space stays untouched.
     tls_buffer: [server.Config.tls_buffer_len(constants.tcp_connections)]u8,
 };
 

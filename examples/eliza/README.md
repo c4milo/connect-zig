@@ -72,7 +72,7 @@ buf generate
 ## Use the service in another project
 
 The package exports `eliza`, the generated code, and `eliza_service`, the handlers. A program's
-`App` holds the service's `Room` in its field `eliza`, so one route table serves ELIZA beside other
+`App` holds the service's `Storage` in its field `eliza`, so one route table serves ELIZA beside other
 services, as [socket_server](../socket_server) does:
 
 ```zig
@@ -81,14 +81,14 @@ pub const App = struct {
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
     codings: rpc.Codings = .{},
-    eliza: eliza_service.Room = .{},
-    streaming: streaming_service.Room = .{},
-    whoami: interceptors_service.Room = .{},
-    calculator: errors_service.Room = .{},
-    github: github_service.Room = .{},
+    eliza: eliza_service.Storage = .{},
+    streaming: streaming_service.Storage = .{},
+    whoami: interceptors_service.Storage = .{},
+    calculator: errors_service.Storage = .{},
+    github: github_service.Storage = .{},
     oidc: oidc.Verifier = undefined,
-    otlp: otlp_service.Room = .{},
-    library: library_service.Room = .{},
+    otlp: otlp_service.Storage = .{},
+    library: library_service.Storage = .{},
 };
 ```
 

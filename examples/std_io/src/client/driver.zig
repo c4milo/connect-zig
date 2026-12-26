@@ -1,6 +1,6 @@
 //! A client loop over a real TCP socket, with no Rotor (decision 32): one `client.ConnectionPool`
 //! that the program drives by hand through Zig 0.16's `std.Io`. It opens the socket the pool
-//! asks for, passes the pool what the socket read, writes what the pool owes, and reads the
+//! asks for, passes the pool what the socket read, writes what the pool has to send, and reads the
 //! clock through `std.Io` for each instant it passes. It runs in cleartext, over h2 with prior
 //! knowledge or h11 (decision 13).
 //!
@@ -60,7 +60,7 @@ pub fn Call(comptime method: connect.Method) type {
     };
 }
 
-/// Room for one response's strings, details and metadata. Each `read` reuses it.
+/// Storage for one response's strings, details and metadata. Each `read` reuses it.
 const ReadBuffers = struct {
     message: [constants.read_len]u8,
     work: [constants.read_len]u8,
@@ -120,14 +120,14 @@ pub const Driver = struct {
         driver.requested += 1;
     }
 
-    /// Room for one response's strings, details and metadata. Each `read` reuses it.
+    /// Storage for one response's strings, details and metadata. Each `read` reuses it.
     pub fn storage(driver: *Driver) connect.client.Storage {
-        const room = &driver.read_buffers;
+        const buffers = &driver.read_buffers;
         return .{
-            .scratch = .{ .message = &room.message, .work = &room.work, .tokens = &room.tokens },
-            .octets = &room.octets,
-            .details = &room.details,
-            .metadata = &room.metadata,
+            .scratch = .{ .message = &buffers.message, .work = &buffers.work, .tokens = &buffers.tokens },
+            .octets = &buffers.octets,
+            .details = &buffers.details,
+            .metadata = &buffers.metadata,
         };
     }
 
@@ -193,7 +193,7 @@ pub const Driver = struct {
     fn report(driver: *Driver, io: Io, event: client.Event, now: u64) !void {
         switch (event) {
             .open => |open| try driver.open_socket(io, open),
-            .send => |connection| try driver.send_owed(io, connection, now),
+            .send => |connection| try driver.send_pending(io, connection, now),
             .connected => |connected| driver.spoken = connected.protocol,
             .finished => {
                 driver.finished += 1;
@@ -225,7 +225,7 @@ pub const Driver = struct {
         try driver.pool.start_tcp(open.connection, 0, null);
     }
 
-    fn send_owed(driver: *Driver, io: Io, connection: client.ConnectionHandle, now: u64) !void {
+    fn send_pending(driver: *Driver, io: Io, connection: client.ConnectionHandle, now: u64) !void {
         const open = driver.stream orelse return error.CallWrong;
         var writer = open.writer(io, &.{});
         for (0..constants.sends_per_event_max) |_| {

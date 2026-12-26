@@ -1,5 +1,5 @@
 //! The streaming service, streaming.v1.StreamingService: a handler for each method, and the
-//! interceptor around Chat. A program's `App` holds the service's `Room` in its field
+//! interceptor around Chat. A program's `App` holds the service's `Storage` in its field
 //! `streaming`, so one route table may serve it beside other services (decision 41).
 //!
 //! - Chat and Sum are type handlers: they take each message as it arrives. Chat answers each one
@@ -15,15 +15,15 @@ const constants = @import("constants.zig");
 const StreamingService = streaming.StreamingService;
 
 /// The service's part of a program's `App`. A reply and a trailer go out before their handler
-/// returns, so one room serves every call, even while several calls run at once.
-pub const Room = struct {
+/// returns, so one storage serves every call, even while several calls run at once.
+pub const Storage = struct {
     text: [constants.text_len_max]u8 = undefined,
     /// The digits of the counts `Counting` reports.
     received_digits: [constants.count_len_max]u8 = undefined,
     sent_digits: [constants.count_len_max]u8 = undefined,
 };
 
-/// The route options of each method: room for a message and a JSON token of the longest text.
+/// The route options of each method: space for a message and a JSON token of the longest text.
 pub const route_options: rpc.RouteOptions = .{ .message_bytes = constants.text_len_max, .token_bytes = constants.text_len_max };
 
 /// The largest `from` Countdown counts down from.
@@ -36,7 +36,7 @@ pub const sent_trailer = "call-sent";
 
 /// The service's handlers over `App`, and their entries in a route table:
 /// `Service(App).routes`. Each handler passes the call to the function below of the same name,
-/// with the service's room.
+/// with the service's storage.
 pub fn Service(comptime App: type) type {
     return struct {
         /// Chat runs behind `Counting`; Sum and Countdown run behind no interceptor.
@@ -89,7 +89,7 @@ pub fn Service(comptime App: type) type {
         };
 
         /// Countdown sends `from`, `from - 1`, ... down to 1. Its route calls `next` for one
-        /// number at a time, while the response memory has room.
+        /// number at a time, while the response memory has space.
         pub const Countdown = struct {
             pub const State = CountdownState;
 
@@ -111,11 +111,11 @@ fn with_interceptors(comptime interceptors: []const type) rpc.RouteOptions {
 }
 
 /// Writes the counts of messages the call read and wrote as trailers. The trailers go out as
-/// soon as `on_finish` returns, so one room serves every call.
-fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
+/// soon as `on_finish` returns, so one storage serves every call.
+fn count_finish(storage: *Storage, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
     // A u64 has at most `count_len_max` digits, so each count fits.
-    const received = std.fmt.bufPrint(&room.received_digits, "{d}", .{ctx.received()}) catch unreachable;
-    const sent = std.fmt.bufPrint(&room.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
+    const received = std.fmt.bufPrint(&storage.received_digits, "{d}", .{ctx.received()}) catch unreachable;
+    const sent = std.fmt.bufPrint(&storage.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
     response.add_trailer(received_trailer, received) catch {};
     response.add_trailer(sent_trailer, sent) catch {};
     return failure;
@@ -124,17 +124,17 @@ fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, fail
 /// What one Chat call keeps: the messages it answered.
 const ChatState = struct { turns: u32 = 0 };
 
-fn chat_message(room: *Room, state: *ChatState, request: *const rpc.Request(streaming.ChatMessage), response: *rpc.ResponseStream(streaming.ChatMessage)) ?connect.RpcError {
+fn chat_message(storage: *Storage, state: *ChatState, request: *const rpc.Request(streaming.ChatMessage), response: *rpc.ResponseStream(streaming.ChatMessage)) ?connect.RpcError {
     // An error from `on_message` ends the call at once, after the answers already sent.
     if (request.message.text.len == 0) return .{ .code = .invalid_argument, .message = "empty message" };
     state.turns += 1;
-    // `send` writes the message out before it returns, so `room.text` is free again after.
-    response.send(&.{ .text = reply(room, "echo: {s}", .{request.message.text}) }) catch return .{ .code = .resource_exhausted };
+    // `send` writes the message out before it returns, so `storage.text` is free again after.
+    response.send(&.{ .text = reply(storage, "echo: {s}", .{request.message.text}) }) catch return .{ .code = .resource_exhausted };
     return null;
 }
 
-fn chat_end(room: *Room, state: *ChatState, response: *rpc.ResponseStream(streaming.ChatMessage)) ?connect.RpcError {
-    response.send(&.{ .text = reply(room, "bye after {d}", .{state.turns}) }) catch return .{ .code = .resource_exhausted };
+fn chat_end(storage: *Storage, state: *ChatState, response: *rpc.ResponseStream(streaming.ChatMessage)) ?connect.RpcError {
+    response.send(&.{ .text = reply(storage, "bye after {d}", .{state.turns}) }) catch return .{ .code = .resource_exhausted };
     response.add_trailer(turns_trailer, if (state.turns == 0) "none" else "some") catch {};
     return null;
 }
@@ -169,7 +169,7 @@ fn countdown_next(state: *CountdownState, response: *rpc.Response(streaming.Coun
     return .message;
 }
 
-/// Writes a reply into `room`, which stays valid until the next call writes there.
-fn reply(room: *Room, comptime format: []const u8, args: anytype) []const u8 {
-    return std.fmt.bufPrint(&room.text, format, args) catch "too long";
+/// Writes a reply into `storage`, which stays valid until the next call writes there.
+fn reply(storage: *Storage, comptime format: []const u8, args: anytype) []const u8 {
+    return std.fmt.bufPrint(&storage.text, format, args) catch "too long";
 }

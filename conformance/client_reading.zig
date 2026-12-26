@@ -6,11 +6,11 @@ const connect = @import("connect");
 const constants = @import("constants.zig");
 const invoke = @import("client_invoke.zig");
 
-const out_of_room: connect.RpcError = .{ .code = .internal, .message = "the client's result ran out of room" };
+const out_of_space: connect.RpcError = .{ .code = .internal, .message = "the client's result ran out of space" };
 
 /// Reads each message of a streamed response that arrived whole. A unary-response call reads
 /// none until it ended. A call over WebSocket then takes a piece that it held while its response
-/// buffer had no room, and the messages it brings are read too (decision 61).
+/// buffer had no space, and the messages it brings are read too (decision 61).
 pub fn read_arrived(self: anytype) void {
     const Self = @TypeOf(self.*);
     if (Self.single_response) return;
@@ -34,11 +34,11 @@ fn read_whole(self: anytype) void {
 }
 
 /// Records a message's payload. It returns the failure the call stops with: a cancel after this
-/// many responses, or a result out of room.
+/// many responses, or a result out of space.
 fn record(self: anytype, message: anytype) ?connect.RpcError {
     const Response = @TypeOf(message.*);
     const payload = if (@hasField(Response, "payload")) message.payload else null;
-    self.result.add_payload(payload) catch return out_of_room;
+    self.result.add_payload(payload) catch return out_of_space;
     return switch (self.plan.cancel) {
         .after_responses => |count| if (self.result.payloads == count) invoke.canceled else null,
         else => null,
@@ -65,7 +65,7 @@ fn read_messages(self: anytype, response: *connect.client.Response) ?connect.Rpc
         } orelse return response.failure;
         if (record(self, &message)) |failure| return failure;
     }
-    return out_of_room;
+    return out_of_space;
 }
 
 /// Records the response's headers and trailers, when its head arrived. Their lines go into the

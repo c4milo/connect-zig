@@ -19,8 +19,8 @@ const request_headers_max = rpc.constants.request_headers_max;
 /// The prefix of an Any's type URL (google/protobuf/any.proto).
 const type_url_prefix = "type.googleapis.com/";
 
-/// The room a handler writes its echo into. A handler fills it and its reply goes out before
-/// the next handler runs, so one room in the program's context serves every call.
+/// The space a handler writes its echo into. A handler fills it and its reply goes out before
+/// the next handler runs, so one space in the program's context serves every call.
 pub const Echo = struct {
     groups: [request_headers_max]Header = undefined,
     values: [request_headers_max][]const u8 = undefined,
@@ -81,7 +81,7 @@ pub const Echo = struct {
 };
 
 /// The error a handler answers when the server itself fails.
-pub const internal: connect.RpcError = .{ .code = .internal, .message = "the conformance server ran out of room" };
+pub const internal: connect.RpcError = .{ .code = .internal, .message = "the conformance server ran out of space" };
 
 /// `message` as an Any: its full name, and its binary encoding in `buffer`.
 pub fn any_of(comptime T: type, message: *const T, buffer: []u8) !Any {
@@ -136,7 +136,7 @@ fn named_before(entries: []const connect.Header, name: []const u8) bool {
 }
 
 /// The pairs of a query, their values percent-decoded into `octets` (RFC 3986 §2.1). Pairs past
-/// `pairs.len`, and values past the room of `octets`, are left out.
+/// `pairs.len`, and values past the space of `octets`, are left out.
 pub fn split_query(query: []const u8, pairs: []connect.Header, octets: []u8) []const connect.Header {
     var count: usize = 0;
     var used: usize = 0;

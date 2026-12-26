@@ -11,12 +11,12 @@ pub const tcp_connections = 16;
 pub const quic_connections = 4;
 /// Calls the router answers at once.
 pub const requests = 8;
-/// Room for one call's request body. The suite's largest request takes under 2 KiB as JSON.
+/// Storage for one call's request body. The suite's largest request takes under 2 KiB as JSON.
 pub const body_bytes = 16 * 1024;
-/// Room for one reply with its headers. A reply holds the request it answers.
+/// Storage for one reply with its headers. A reply holds the request it answers.
 pub const response_bytes = 16 * 1024;
 
-/// The largest message a route reads or writes: the suite's largest request, with room.
+/// The largest message a route reads or writes: the suite's largest request, with space.
 pub const message_bytes = 16 * 1024;
 /// The longest JSON token of a request: a string's octets.
 pub const token_bytes = 4 * 1024;

@@ -54,9 +54,9 @@ const State = struct {
     converse: ConverseCall,
     say_grpc: SayCall,
     say_empty: SayCall,
-    /// The server's first line, and the room of the read that waits for the idle socket's close.
+    /// The server's first line, and the space of the read that waits for the idle socket's close.
     line: [constants.line_len_max]u8,
-    idle_room: [constants.line_len_max]u8,
+    idle_space: [constants.line_len_max]u8,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -81,7 +81,7 @@ pub fn main(init: std.process.Init) !void {
     const idle_since = now_ns(io);
     try round(io, state, port, .{ .h11 = false, .h3 = false }, .h2);
     try round(io, state, port, .{ .h2 = false, .h3 = false }, .h11);
-    try expect_closed(io, idle, idle_since, &state.idle_room);
+    try expect_closed(io, idle, idle_since, &state.idle_space);
     std.debug.print("std_io: every call answered over h2 and h11, with no Rotor\n", .{});
 }
 
@@ -91,12 +91,12 @@ fn now_ns(io: Io) u64 {
 
 /// Waits for the server to close the idle socket, and checks it closed at its first-request
 /// deadline.
-fn expect_closed(io: Io, idle: Io.net.Stream, since_ns: u64, room: []u8) !void {
+fn expect_closed(io: Io, idle: Io.net.Stream, since_ns: u64, space: []u8) !void {
     const latest_ns = since_ns + constants.first_request_timeout_ns + constants.close_margin_ns;
     const wait_ns = latest_ns -| now_ns(io);
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromNanoseconds(wait_ns), .clock = .awake } };
     const file: Io.File = .{ .handle = idle.socket.handle, .flags = .{ .nonblocking = false } };
-    const operation: Io.Operation = .{ .file_read_streaming = .{ .file = file, .data = &.{room} } };
+    const operation: Io.Operation = .{ .file_read_streaming = .{ .file = file, .data = &.{space} } };
     const result = io.operateTimeout(operation, timeout) catch |failure| switch (failure) {
         error.Timeout => return error.IdleKept,
         else => return failure,
@@ -118,11 +118,11 @@ fn port_of(io: Io, stderr: Io.File, line: []u8) !u16 {
 fn round(io: Io, state: *State, port: u16, protocols: client.Protocols, expected: client.Protocol) !void {
     const driver = &state.driver;
     try driver.begin(protocols, port, state.client.cpu_features);
-    try state.say_proto.init(&state.client, &.{}, &.{.{ .sentence = service.said }});
-    try state.say_get.init(&state.client, &.{ .codec = .json, .use_get = true }, &.{.{ .sentence = service.said }});
+    try state.say_proto.init(&state.client, &.{}, &.{.{ .sentence = service.say_sentence }});
+    try state.say_get.init(&state.client, &.{ .codec = .json, .use_get = true }, &.{.{ .sentence = service.say_sentence }});
     try state.introduce.init(&state.client, &.{ .protocol = .grpc_web }, &.{.{ .name = service.name }});
     try state.converse.init(&state.client, &.{ .codec = .json }, &.{ .{ .sentence = service.conversation[0] }, .{ .sentence = service.conversation[1] } });
-    try state.say_grpc.init(&state.client, &.{ .protocol = .grpc }, &.{.{ .sentence = service.said }});
+    try state.say_grpc.init(&state.client, &.{ .protocol = .grpc }, &.{.{ .sentence = service.say_sentence }});
     try state.say_empty.init(&state.client, &.{ .protocol = .grpc }, &.{.{}});
     inline for (.{ "say_proto", "say_get", "introduce", "converse", "say_grpc", "say_empty" }) |field| {
         const call = &@field(state, field).call;
@@ -147,16 +147,16 @@ fn expect_sentences(response: *connect.client.Response, comptime T: type, senten
 
 fn check(state: *State) !void {
     const storage = state.driver.storage();
-    var said_proto = state.say_proto.call.read(storage);
-    try expect_sentences(&said_proto, eliza.SayResponse, &.{service.say_answer});
-    var said_get = state.say_get.call.read(storage);
-    try expect_sentences(&said_get, eliza.SayResponse, &.{service.say_answer});
+    var proto_response = state.say_proto.call.read(storage);
+    try expect_sentences(&proto_response, eliza.SayResponse, &.{service.say_answer});
+    var get_response = state.say_get.call.read(storage);
+    try expect_sentences(&get_response, eliza.SayResponse, &.{service.say_answer});
     var introduced = state.introduce.call.read(storage);
     try expect_sentences(&introduced, eliza.IntroduceResponse, &service.introduce_answers);
     var conversed = state.converse.call.read(storage);
     try expect_sentences(&conversed, eliza.ConverseResponse, &service.converse_answers);
-    var said_grpc = state.say_grpc.call.read(storage);
-    try expect_sentences(&said_grpc, eliza.SayResponse, &.{service.say_answer});
+    var grpc_response = state.say_grpc.call.read(storage);
+    try expect_sentences(&grpc_response, eliza.SayResponse, &.{service.say_answer});
     var empty = state.say_empty.call.read(storage);
     if (try empty.next(eliza.SayResponse) != null) return error.CallWrong;
     const failure = empty.failure orelse return error.CallWrong;

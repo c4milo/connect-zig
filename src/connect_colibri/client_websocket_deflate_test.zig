@@ -45,7 +45,7 @@ const short_header_len = 6;
 const server_short_header_len = 2;
 /// The halves that a test cuts a payload into.
 const halves = 2;
-/// A response buffer, and the text of the B message that fills it whole after the room of its
+/// A response buffer, and the text of the B message that fills it whole after the space of its
 /// envelope's prefix.
 const full_inbox_len = 32;
 const marker_at = connect.constants.protocol.envelope_prefix_len - connect.constants.protocol.websocket.marker_len;
@@ -93,18 +93,18 @@ fn offered(fixture: *const Chat) ?[]const u8 {
     return null;
 }
 
-/// The B message of `text`, of fewer than 128 octets, into `room`.
-fn note_body(room: []u8, text: []const u8) []const u8 {
+/// The B message of `text`, of fewer than 128 octets, into `space`.
+fn note_body(space: []u8, text: []const u8) []const u8 {
     const prefix = [support.note_prefix_len]u8{ 'B', support.note_tag, @intCast(text.len) };
-    @memcpy(room[0..support.note_prefix_len], &prefix);
-    @memcpy(room[support.note_prefix_len..][0..text.len], text);
-    return room[0 .. support.note_prefix_len + text.len];
+    @memcpy(space[0..support.note_prefix_len], &prefix);
+    @memcpy(space[support.note_prefix_len..][0..text.len], text);
+    return space[0 .. support.note_prefix_len + text.len];
 }
 
 /// The server's compressed frame of the B message of `text`, into `wire` (RFC 7692 §7.2.1).
 fn compressed_note(fixture: *Chat, text: []const u8, wire: []u8) ![]const u8 {
-    var room: [texts_len]u8 = @splat(0);
-    var rest = note_body(&room, text);
+    var space: [texts_len]u8 = @splat(0);
+    var rest = note_body(&space, text);
     var used: usize = 0;
     // Bounded: a pass takes an octet of the message, or writes the frame that ends it.
     for (0..rest.len + 1) |_| {
@@ -230,7 +230,7 @@ test "a long message leaves as it is where the 101 accepted no extension, or ano
     try testing.expect(client_encoder.busy);
 }
 
-/// Sends a message whose frame leaves less room in the request buffer than a Close frame, while
+/// Sends a message whose frame leaves less space in the request buffer than a Close frame, while
 /// the pool holds the M frame, and which the pool then holds.
 fn fill_requests(fixture: *Chat) !void {
     const left = support.request_len - fixture.call.outgoing.queued_end;
@@ -267,13 +267,13 @@ test "a call that closes gives the encoder back at once, and the decoder once it
     try hold_both(&fixture);
     fixture.call.cancel(.{ .code = .canceled, .message = "" });
     try testing.expect(!client_encoder.busy);
-    // The Close frame waits for room too, so the connection holds the decoder.
+    // The Close frame waits for space too, so the connection holds the decoder.
     try testing.expectEqual(@as(usize, 0), client_pool.storage().free_count());
     _ = fixture.call.read(fixture.storage());
     try testing.expectEqual(@as(usize, 1), client_pool.storage().free_count());
 }
 
-test "a compressed message that the unread messages leave no room for waits until the program read" {
+test "a compressed message that the unread messages leave no space for waits until the program read" {
     var fixture: Chat = .{};
     try opened(&fixture);
     fixture.metadata_arrives();
@@ -284,7 +284,7 @@ test "a compressed message that the unread messages leave no room for waits unti
     var wire: [wire_len]u8 = @splat(0);
     fixture.arrive(try compressed_note(&fixture, text, &wire));
     try testing.expect(fixture.holding);
-    // A read that leaves the room empty takes nothing.
+    // A read that leaves the space empty takes nothing.
     try testing.expect(!fixture.read_on());
     var texts: [texts_len]u8 = @splat(0);
     try testing.expectEqualStrings(longest ++ longest, try fixture.read_notes(&texts));
@@ -331,7 +331,7 @@ test "a compressed message that finds every decoder taken fails the call with re
     try expect_closed(&second, .resource_exhausted, .internal_error);
 }
 
-/// A call whose compressed message waits for room in the request buffer, and holds the encoder,
+/// A call whose compressed message waits for space in the request buffer, and holds the encoder,
 /// while the server's cut message holds the decoder.
 fn hold_both(fixture: *Chat) !void {
     try start(fixture);
@@ -366,24 +366,24 @@ const long_text_len = 1200;
 
 /// A text of `long_text_len` octets at most that DEFLATE finds few matches in: the cubes, in
 /// decimal.
-fn cubes_text(room: *[long_text_len]u8) []const u8 {
+fn cubes_text(space: *[long_text_len]u8) []const u8 {
     var used: usize = 0;
     for (0..long_text_len) |i| {
-        const written = std.fmt.bufPrint(room[used..], "{d} ", .{i * i * i}) catch break;
+        const written = std.fmt.bufPrint(space[used..], "{d} ", .{i * i * i}) catch break;
         used += written.len;
     }
-    return room[0..used];
+    return space[0..used];
 }
 
 test "a compressed message longer than the request buffer leaves in frames, and inflates whole" {
     var fixture: Chat = .{};
     try opened(&fixture);
     const pieces_before = fixture.pool.count;
-    var room: [long_text_len]u8 = @splat(0);
-    const text = cubes_text(&room);
+    var space: [long_text_len]u8 = @splat(0);
+    const text = cubes_text(&space);
     var sender = fixture.call.sender();
     try sender.send(&.{ .text = text });
-    // Bounded: each piece that the pool gives back makes room for a frame of the message.
+    // Bounded: each piece that the pool gives back makes space for a frame of the message.
     for (0..fixture.pool.ends.len) |_| {
         if (fixture.call.tunnel.unsent == null) break;
         try fixture.taken();

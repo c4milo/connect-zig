@@ -21,7 +21,7 @@ pub const Scratch = struct {
     storage: []u8 = &.{},
     /// A count the decode adds one to for each message whose repeated fields did not all fit in
     /// `storage`. Each field that did not fit is parsed again by each read of it, so a count that
-    /// grows tells the program to give `storage` more room.
+    /// grows tells the program to give `storage` more space.
     storage_short: ?*u64 = null,
 };
 
@@ -39,7 +39,7 @@ pub fn encode(comptime T: type, codec: Codec, message: *const T, buffer: []u8, c
 }
 
 /// Decodes `octets`. A JSON message's strings point into `scratch.work`, a binary one's into
-/// `octets`, and either's repeated fields into `scratch.storage` while it has room. The decode checks
+/// `octets`, and either's repeated fields into `scratch.storage` while it has space. The decode checks
 /// its input with the program's CPU features, which the server and the client keep in their
 /// `Decoders`.
 pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
@@ -51,7 +51,7 @@ pub fn decode(comptime T: type, codec: Codec, octets: []const u8, scratch: Scrat
 }
 
 /// Decodes a binary message into `scratch.storage`, and counts it in `scratch.storage_short` when
-/// a field found no room there.
+/// a field found no space there.
 fn decode_stored(comptime T: type, decoder: *const proto.Decoder, octets: []const u8, scratch: Scratch) proto.Error!T {
     var usage: proto.StorageUsage = .{};
     const message = try decoder.decode(T, octets, .{ .format = .binary, .storage = scratch.storage, .storage_usage = &usage });
@@ -71,7 +71,7 @@ fn decode_json_stored(comptime T: type, decoder: *const proto.Decoder, octets: [
 /// names, then each of `fields`, which the path and the query name (decision 57). A body that is
 /// a `google.api.HttpBody` is raw, and takes `content_type` (decision 57 as amended on
 /// 2026-12-08). The message's strings point into `scratch.work`, and its repeated fields into
-/// `scratch.storage` while it has room.
+/// `scratch.storage` while it has space.
 pub fn decode_http(comptime T: type, octets: []const u8, body: []const u8, content_type: []const u8, fields: []const proto.FieldText, scratch: Scratch, cpu_features: platform.CpuFeatures) DecodeError!T {
     const decoder: proto.Decoder = .init(cpu_features);
     if (scratch.storage.len == 0) {
@@ -221,7 +221,7 @@ test "a binary message whose repeated fields do not fit the storage is counted, 
     var scratch: Scratch = .{ .message = &.{}, .work = &.{}, .tokens = &.{}, .storage = &storage, .storage_short = &short };
     _ = try decode(Bag, .proto, encoded, scratch, test_cpu_features);
     try testing.expectEqual(@as(u64, 0), short);
-    // Room for two of the three numbers.
+    // Storage for two of the three numbers.
     scratch.storage = storage[0 .. 2 * @sizeOf(u32)];
     const kept = try decode(Bag, .proto, encoded, scratch, test_cpu_features);
     try testing.expectEqual(@as(u64, 1), short);
@@ -259,7 +259,7 @@ test "a JSON message whose repeated fields do not fit the storage is counted, an
     var scratch: Scratch = .{ .message = &.{}, .work = &work, .tokens = &tokens, .storage = &storage, .storage_short = &short };
     _ = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
     try testing.expectEqual(@as(u64, 0), short);
-    // Room for two of the three numbers.
+    // Storage for two of the three numbers.
     scratch.storage = storage[0 .. 2 * @sizeOf(u32)];
     const kept = try decode(Bag, .json, bag_json, scratch, test_cpu_features);
     try testing.expectEqual(@as(u64, 1), short);

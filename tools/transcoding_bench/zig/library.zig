@@ -27,7 +27,7 @@ pub const books = books: {
     break :books result;
 };
 
-/// The route options of each method: room for a message and a JSON token of `message_bytes`.
+/// The route options of each method: space for a message and a JSON token of `message_bytes`.
 const route_options: rpc.RouteOptions = .{ .message_bytes = constants.message_bytes, .token_bytes = constants.message_bytes };
 
 /// The Connect route of each method, then the transcoded route of each rule.
@@ -49,7 +49,7 @@ const Handlers = struct {
         return no_book;
     }
 
-    /// Lists the books of the shelf `parent`. The reply's list points into the app's room, which
+    /// Lists the books of the shelf `parent`. The reply's list points into the app's space, which
     /// the route writes out before the next call starts.
     pub fn list_books(app: *App, _: *rpc.Context, request: *const rpc.Request(library.ListBooksRequest), response: *rpc.Response(library.ListBooksResponse)) ?connect.RpcError {
         const asked = &request.message;
@@ -68,7 +68,7 @@ const Handlers = struct {
         return null;
     }
 
-    /// Answers the book `parent`/books/`book_id`, whose name the app's room holds.
+    /// Answers the book `parent`/books/`book_id`, whose name the app's space holds.
     pub fn create_book(app: *App, _: *rpc.Context, request: *const rpc.Request(library.CreateBookRequest), response: *rpc.Response(library.Book)) ?connect.RpcError {
         const asked = &request.message;
         if (asked.book_id.len == 0) return .{ .code = .invalid_argument, .message = "book_id is empty" };

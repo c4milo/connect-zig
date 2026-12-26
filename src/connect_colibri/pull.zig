@@ -1,6 +1,6 @@
 //! A stream that its route asks for one message at a time (decision 33). colibri's router calls
-//! a struct route's `next` while the response memory has room, and the route then calls
-//! the handler's `next`. A message that found no room stays in the call until the next call, so
+//! a struct route's `next` while the response memory has space, and the route then calls
+//! the handler's `next`. A message that found no space stays in the call until the next call, so
 //! the handler never writes one twice. The router's `response_buffer_bytes` then bound the octets
 //! in flight, not the stream (colibri decisions 103 and 127 as amended on 2026-11-09).
 const std = @import("std");
@@ -29,7 +29,7 @@ pub const Next = union(enum) {
 /// What a route with `next` keeps between two calls of `next`.
 pub const Outgoing = struct {
     phase: Phase = .messages,
-    /// The end of the response, built once into the call's `Room`, so that a later call writes
+    /// The end of the response, built once into the call's `ReplyMemory`, so that a later call writes
     /// it with no handler.
     end: connect.server.Reply.Ending = .{},
 
@@ -101,7 +101,7 @@ fn send_next(comptime method: connect.Method, comptime handler: type, comptime I
     return .go_on;
 }
 
-/// Encodes `message` straight into the response memory, or, when it has no room there, into the
+/// Encodes `message` straight into the response memory, or, when it has no space there, into the
 /// reply's scratch storage, where the call holds it as one envelope for `write_held`.
 pub fn write_or_hold(comptime T: type, call: *Call, message: *const T) connect.server.ReplyError!void {
     assert(call.held.len == 0);
@@ -127,7 +127,7 @@ fn failure_of(failure: connect.server.ReplyError) connect.RpcError {
 const waited_after_end: connect.RpcError = .{ .code = .internal, .message = "the stream waited after its request ended" };
 
 /// Ends the stream. The interceptors see the outcome, and the end of the response is built
-/// once: later calls write it from the call's `Room`, whatever the handler's memory holds then.
+/// once: later calls write it from the call's `ReplyMemory`, whatever the handler's memory holds then.
 fn begin_end(comptime I: type, app: anytype, call: *Call, outgoing: *Outgoing, failure: ?connect.RpcError) !void {
     const outcome = I.on_finish(app, call, failure);
     // Nothing went out yet, so the response memory is free: the whole end fits in this call.
@@ -136,8 +136,8 @@ fn begin_end(comptime I: type, app: anytype, call: *Call, outgoing: *Outgoing, f
         outgoing.phase = .done;
         return call_file.finish(call, outcome);
     }
-    const metadata = call.room.metadata[0..call.room.metadata_count];
-    outgoing.end = try call.reply.ending(outcome, metadata, &call.room.storage, &call.room.headers);
+    const metadata = call.memory.metadata[0..call.memory.metadata_count];
+    outgoing.end = try call.reply.ending(outcome, metadata, &call.memory.storage, &call.memory.headers);
     outgoing.phase = .end_body;
 }
 

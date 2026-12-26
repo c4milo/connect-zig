@@ -343,22 +343,22 @@ const Finished = struct {
 test "a finished call reads its outcome against the client's deadline" {
     const testing = std.testing;
     const deadline_ns = 2 * constants.nanos_per_milli;
-    var room: [4][64]u8 = undefined;
+    var space: [4][64]u8 = undefined;
     const storage: connect.client.Storage = .{
-        .scratch = .{ .message = &room[0], .work = &room[1], .tokens = &room[2] },
-        .octets = &room[3],
+        .scratch = .{ .message = &space[0], .work = &space[1], .tokens = &space[2] },
+        .octets = &space[3],
         .details = &.{},
         .metadata = &.{},
     };
     const wire_format: connect.WireFormat = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
-    const lookup: connect.Lookup = .{ .context = &room, .find_fn = Finished.find };
+    const lookup: connect.Lookup = .{ .context = &space, .find_fn = Finished.find };
     const shared: connect.Client = .{ .cpu_features = .target() };
     var response = shared.response(wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = lookup, .body = "" }, &storage);
     response.done = true;
     response.failure = .{ .code = .canceled, .message = "the server canceled the stream" };
     const lists = try testing.allocator.create(@import("client_result.zig").Lists);
     defer testing.allocator.destroy(lists);
-    var result: Result = .{ .bytes = &room[3], .lists = lists };
+    var result: Result = .{ .bytes = &space[3], .lists = lists };
     var finished: Finished = .{ .call = .{ .response = response }, .storage = storage, .plan = &.{ .cancel = .none }, .result = &result, .deadline_ns = deadline_ns };
     read_end(&finished, deadline_ns - 1);
     try testing.expectEqual(connect.Code.canceled, result.failure.?.code);

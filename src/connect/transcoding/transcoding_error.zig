@@ -38,9 +38,9 @@ pub fn encode(failure: *const RpcError, storage: *const Storage, cpu_features: p
     return encoder.encode(Status, &bare, storage.text, .{ .format = .json, .any_types = &.{} });
 }
 
-/// The error with each of its details, or null when one finds no room or is no message the
+/// The error with each of its details, or null when one finds no space or is no message the
 /// JSON can spell. The details go through the binary Status that gRPC carries, whose decode
-/// reads them where they are, so no list of them takes room here.
+/// reads them where they are, so no list of them takes space here.
 fn detailed(failure: *const RpcError, encoder: *const proto.Encoder, storage: *const Storage, cpu_features: platform.CpuFeatures) ?[]const u8 {
     const bytes = rpc_error.encode_status(failure.*, storage.binary, storage.type_url) catch return null;
     const decoder: proto.Decoder = .init(cpu_features);
@@ -101,7 +101,7 @@ test "an error with a detail the JSON cannot spell goes out with no detail" {
     try testing.expectEqualStrings(test_bare, try encode_details(&malformed, &buffers.storage()));
 }
 
-test "an error whose details find no room goes out with no detail" {
+test "an error whose details find no space goes out with no detail" {
     var buffers: TestBuffers = .{};
     const one: rpc_error.Detail = .{ .type_name = "google.protobuf.Empty", .value = "" };
     // More details than a Status carries here.
@@ -109,19 +109,19 @@ test "an error whose details find no room goes out with no detail" {
     try testing.expectEqualStrings(test_bare, try encode_details(&many, &buffers.storage()));
     const most = [_]rpc_error.Detail{one} ** 2;
     try testing.expect(std.mem.indexOf(u8, try encode_details(&most, &buffers.storage()), "google.protobuf.Empty\"},{") != null);
-    // A type URL with no room, and one that fits exactly.
+    // A type URL with no space, and one that fits exactly.
     const url_len = rpc_error.type_url_prefix.len + one.type_name.len;
     var storage = buffers.storage();
     storage.type_url = buffers.type_url[0 .. url_len - 1];
     try testing.expectEqualStrings(test_bare, try encode_details(&.{one}, &storage));
     storage.type_url = buffers.type_url[0..url_len];
     try testing.expect(std.mem.indexOf(u8, try encode_details(&.{one}, &storage), "google.protobuf.Empty") != null);
-    // A binary Status with no room.
+    // A binary Status with no space.
     storage.binary = buffers.binary[0..8];
     try testing.expectEqualStrings(test_bare, try encode_details(&.{one}, &storage));
 }
 
-test "an error that finds no room for its text is refused" {
+test "an error that finds no space for its text is refused" {
     var buffers: TestBuffers = .{};
     var storage = buffers.storage();
     storage.text = buffers.text[0..8];

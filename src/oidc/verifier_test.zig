@@ -118,22 +118,22 @@ test "a token changed after its signature is refused" {
     for (kinds) |kind| {
         var fixture: Fixture = undefined;
         try fixture.init(kind);
-        var room: [constants.token_bytes_max]u8 = undefined;
+        var space: [constants.token_bytes_max]u8 = undefined;
         const token = fixture.token(support.good_claims);
         const first = std.mem.indexOfScalar(u8, token, '.').?;
         const second = std.mem.lastIndexOfScalar(u8, token, '.').?;
         // A letter of the payload or of the signature changed: the signature fails.
         for ([_]usize{ first + 1, second - 1, second + 1, token.len - 2 }) |at| {
-            @memcpy(room[0..token.len], token);
-            room[at] = if (room[at] == 'A') 'B' else 'A';
-            try testing.expectError(error.InvalidSignature, fixture.verify(room[0..token.len]));
+            @memcpy(space[0..token.len], token);
+            space[at] = if (space[at] == 'A') 'B' else 'A';
+            try testing.expectError(error.InvalidSignature, fixture.verify(space[0..token.len]));
             try expect_empty(&fixture.claims);
         }
         // A letter of the header changed: the header is refused, or the signature fails.
         for ([_]usize{ 0, first - 1 }) |at| {
-            @memcpy(room[0..token.len], token);
-            room[at] = if (room[at] == 'A') 'B' else 'A';
-            try testing.expect(std.meta.isError(fixture.verify(room[0..token.len])));
+            @memcpy(space[0..token.len], token);
+            space[at] = if (space[at] == 'A') 'B' else 'A';
+            try testing.expect(std.meta.isError(fixture.verify(space[0..token.len])));
         }
         // The payload of another token under this token's signature.
         var other_buffer: [support.text_bytes]u8 = undefined;
@@ -253,24 +253,24 @@ test "a text that is no JWT is malformed" {
     const token = fixture.token(support.good_claims);
     const first = std.mem.indexOfScalar(u8, token, '.').?;
     const second = std.mem.lastIndexOfScalar(u8, token, '.').?;
-    var room: [support.text_bytes]u8 = undefined;
+    var space: [support.text_bytes]u8 = undefined;
     // RFC 7515 §7.1: three parts.
     for ([_][]const u8{ "", ".", "..", "a.b", token[0..second], "a.b.c.d.e" }) |text| try testing.expectError(error.Malformed, fixture.verify(text));
-    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&room, "{s}.x", .{token})));
+    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&space, "{s}.x", .{token})));
     // RFC 7515 §2: base64url with no padding, and no other character, in the header and in the
     // signature. In the payload the signature fails first: no claim is read before it passed.
     for ([_]u8{ '=', '+', '/', ' ', '\n' }) |octet| {
         for ([_]usize{ first - 1, token.len - 1 }) |at| {
-            @memcpy(room[0..token.len], token);
-            room[at] = octet;
-            try testing.expectError(error.Malformed, fixture.verify(room[0..token.len]));
+            @memcpy(space[0..token.len], token);
+            space[at] = octet;
+            try testing.expectError(error.Malformed, fixture.verify(space[0..token.len]));
         }
-        @memcpy(room[0..token.len], token);
-        room[second - 1] = octet;
-        try testing.expectError(error.InvalidSignature, fixture.verify(room[0..token.len]));
+        @memcpy(space[0..token.len], token);
+        space[second - 1] = octet;
+        try testing.expectError(error.InvalidSignature, fixture.verify(space[0..token.len]));
     }
-    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&room, "{s}=", .{token})));
-    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&room, "{s}=.{s}", .{ token[0..first], token[first + 1 ..] })));
+    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&space, "{s}=", .{token})));
+    try testing.expectError(error.Malformed, fixture.verify(try std.fmt.bufPrint(&space, "{s}=.{s}", .{ token[0..first], token[first + 1 ..] })));
     // A payload that is not base64url, under a true signature: "e30" is "{}", and each text
     // here is refused where RFC 4648 §3.5 and §5 refuse it.
     var header_part: [128]u8 = undefined;

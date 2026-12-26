@@ -364,7 +364,7 @@ test "a decode takes the most fields and the deepest path the limits allow, and 
     const deepest = "next." ** (constants.limits.json_depth_max - 1) ++ "value";
     _ = try transcoding_decode.transcode(Node, "", "", "", &.{.{ .path = deepest, .text = "1" }}, &buffers.binary, &buffers.tokens, support.cpu_features, any.types);
     try testing.expectError(error.DepthExceeded, decode(Node, "", "", &.{.{ .path = "next." ++ deepest, .text = "1" }}, &buffers));
-    // A binary buffer with no room for the fields fails with no write past it.
+    // A binary buffer with no space for the fields fails with no write past it.
     var small: [2]u8 = undefined;
     try testing.expectError(error.NoSpaceLeft, transcoding_decode.transcode(All, "", "", "", fields[0..2], &small, &buffers.tokens, support.cpu_features, any.types));
 }
@@ -381,7 +381,7 @@ test "an HTTP decode reads its repeated fields into storage, and reports what it
     try testing.expectEqualSlices(i32, &.{ 7, 1, 2 }, reported.numbers.items);
     try testing.expectEqual(@as(usize, 3 * @sizeOf(i32)), usage.octets);
     try testing.expect(!usage.short);
-    // Room for two of the three numbers.
+    // Storage for two of the three numbers.
     _ = try support.decoder.decode(All, "[7]", .{ .format = .http, .http = http, .storage = storage[0 .. 2 * @sizeOf(i32)], .storage_usage = &usage, .any_types = &.{} });
     try testing.expect(usage.short);
 }
