@@ -101,11 +101,11 @@ const Server = struct {
             const note = try messages.next(method.Request) orelse break;
             for (0..@intCast(@max(note.count, 1))) |index| {
                 const prepared = try reply.prepare(Note, &.{ .text = note.text, .count = @intCast(index) });
-                if (!accepted.speaks.enveloped) server.head = reply.head(prepared.body());
+                if (!accepted.wire_format.enveloped) server.head = reply.head(prepared.body());
                 try reply.write_message(prepared, &body);
             }
         }
-        if (accepted.speaks.enveloped) server.trailers = try reply.finish(null, &.{.{ .name = "x-served", .value = "yes" }}, &body, &server.trailers_storage, &server.trailer_out);
+        if (accepted.wire_format.enveloped) server.trailers = try reply.finish(null, &.{.{ .name = "x-served", .value = "yes" }}, &body, &server.trailers_storage, &server.trailer_out);
     }
 
     fn fail(server: *Server, reply: *server_reply.Reply, failure: connect.RpcError, body: *std.Io.Writer) !void {
@@ -136,7 +136,7 @@ const Client = struct {
         return .{ .body = &client.body, .scratch = .{ .message = &client.message, .work = &client.work, .tokens = &.{} }, .values = &client.values };
     }
 
-    fn response(client: *Client, shared: *const connect.Client, speaks: connect.Speaks, server: *const Server) client_response.Response {
+    fn response(client: *Client, shared: *const connect.Client, wire_format: connect.WireFormat, server: *const Server) client_response.Response {
         client.head_list = .{ .entries = server.head.headers() };
         client.trailer_list = .{ .entries = server.trailers };
         const storage: client_response.Storage = .{
@@ -145,7 +145,7 @@ const Client = struct {
             .details = &client.details,
             .metadata = &client.metadata,
         };
-        return shared.response(speaks, &.{
+        return shared.response(wire_format, &.{
             .status = server.head.status,
             .headers = client.head_list.lookup(),
             .body = server.body[0..server.body_len],
@@ -154,7 +154,7 @@ const Client = struct {
     }
 };
 
-fn speaks_of(comptime method: connect.Method, options: client_call.Options) connect.Speaks {
+fn wire_format_of(comptime method: connect.Method, options: client_call.Options) connect.WireFormat {
     return .{ .protocol = options.protocol, .codec = options.codec, .enveloped = options.protocol != .connect or method.stream_type.enveloped(), .stream_type = method.stream_type };
 }
 
@@ -172,7 +172,7 @@ fn round_trip(comptime method: connect.Method, options: client_call.Options, mes
 fn round_trip_of(shared: *const connect.Client, comptime method: connect.Method, options: client_call.Options, messages: []const Note, failure: ?connect.RpcError) !client_response.Response {
     const request = try shared.request(method, &options, messages, &client_state.call_buffers());
     try server_state.serve(method, &request, failure);
-    return client_state.response(shared, speaks_of(method, options), &server_state);
+    return client_state.response(shared, wire_format_of(method, options), &server_state);
 }
 
 const protocols = [_]connect.Protocol{ .connect, .grpc, .grpc_web };
@@ -251,7 +251,7 @@ test "a Connect stream with no end-stream message fails, and a short message is 
     var response = try round_trip(count_up, .{}, &.{.{ .text = "n", .count = 1 }}, null);
     // Cut the end-stream envelope off the body the server wrote.
     server_state.body_len = 5 + 3;
-    response = client_state.response(&test_codecs.client(), speaks_of(count_up, .{}), &server_state);
+    response = client_state.response(&test_codecs.client(), wire_format_of(count_up, .{}), &server_state);
     try testing.expectEqual(@as(i32, 0), (try response.next(Note)).?.count);
     try testing.expectEqual(@as(?Note, null), try response.next(Note));
     try testing.expectEqual(connect.Code.internal, response.failure.?.code);

@@ -37,7 +37,7 @@ const files = struct {
 pub const Code = files.code.Code;
 pub const Protocol = files.protocol.Protocol;
 pub const Codec = files.protocol.Codec;
-pub const Speaks = files.protocol.Speaks;
+pub const WireFormat = files.protocol.WireFormat;
 pub const Method = files.method.Method;
 pub const StreamType = files.method.StreamType;
 pub const Idempotency = files.method.Idempotency;
@@ -259,7 +259,7 @@ pub const websocket = struct {
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",   "Code",        "Protocol",      "Codec",       "Speaks",        "Method",
+        "constants",   "Code",        "Protocol",      "Codec",       "WireFormat",    "Method",
         "StreamType",  "Idempotency", "Header",        "Detail",      "RpcError",      "Status",
         "Coding",      "Decoders",    "GzipEncoder",   "ZstdEncoder", "BrotliEncoder", "Encoders",
         "GzipDecoder", "ZstdDecoder", "BrotliDecoder", "Envelope",    "EnvelopeFlags", "EnvelopeReader",

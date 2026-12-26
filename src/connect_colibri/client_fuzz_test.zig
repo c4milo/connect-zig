@@ -117,8 +117,8 @@ const Exchange = struct {
 
     /// Draws the head and the trailers, in the order `seed` writes them.
     fn draw_sections(exchange: *Exchange, smith: *testing.Smith) void {
-        const speaks: connect.Speaks = .{ .protocol = exchange.protocol, .codec = exchange.codec, .enveloped = exchange.protocol != .connect or exchange.stream_type != .unary };
-        const content_types = [_][]const u8{ connect.protocol.content_type(speaks), "application/proto", "application/json", "application/connect+proto", "application/grpc", "application/grpc-web+json", "text/plain" };
+        const wire_format: connect.WireFormat = .{ .protocol = exchange.protocol, .codec = exchange.codec, .enveloped = exchange.protocol != .connect or exchange.stream_type != .unary };
+        const content_types = [_][]const u8{ connect.protocol.content_type(wire_format), "application/proto", "application/json", "application/connect+proto", "application/grpc", "application/grpc-web+json", "text/plain" };
         add(&exchange.headers, &exchange.headers_len, "content-type", exchange.pick(smith, &content_types));
         const coding = exchange.pick(smith, &codings);
         for ([_][]const u8{ "content-encoding", "connect-content-encoding", "grpc-encoding" }) |name| add(&exchange.headers, &exchange.headers_len, name, coding);

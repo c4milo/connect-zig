@@ -34,13 +34,13 @@ pub fn request_buffers(storage: *Storage) connect.client.Buffers {
     };
 }
 
-/// Sends `request` to the server on `port` and starts the read of its response, in `speaks`.
+/// Sends `request` to the server on `port` and starts the read of its response, in `wire_format`.
 pub fn exchange(
     connect_client: *const connect.Client,
     http_client: *std.http.Client,
     port: u16,
     request: *const connect.client.Request,
-    speaks: connect.Speaks,
+    wire_format: connect.WireFormat,
     storage: *Storage,
 ) !connect.client.Response {
     const url = try std.fmt.bufPrint(&storage.url, "http://{s}:{d}{s}", .{ constants.address, port, request.target });
@@ -70,5 +70,5 @@ pub fn exchange(
         .details = &storage.details,
         .metadata = &storage.metadata,
     };
-    return connect_client.response(speaks, &incoming, &reading);
+    return connect_client.response(wire_format, &incoming, &reading);
 }

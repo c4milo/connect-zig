@@ -69,11 +69,11 @@ pub const Reply = struct {
     /// prefix free before it, in `scratch.message` and in `scratch.work`, where `envelope_of`
     /// writes the prefix.
     pub fn prepare(reply: *Reply, comptime T: type, message: *const T) Error!Prepared {
-        const headroom: usize = if (reply.accepted.speaks.enveloped) constants.protocol.envelope_prefix_len else 0;
+        const headroom: usize = if (reply.accepted.wire_format.enveloped) constants.protocol.envelope_prefix_len else 0;
         const scratch = reply.scratch;
         if (scratch.message.len < headroom or scratch.work.len < headroom) return error.NoSpaceLeft;
         const room: message_codec.Scratch = .{ .message = scratch.message[headroom..], .work = scratch.work[headroom..], .tokens = scratch.tokens };
-        return message_codec.prepare(T, reply.accepted.speaks.codec, reply.accepted.response_coding, &reply.encoders, message, room, reply.accepted.cpu_features);
+        return message_codec.prepare(T, reply.accepted.wire_format.codec, reply.accepted.response_coding, &reply.encoders, message, room, reply.accepted.cpu_features);
     }
 
     /// `prepare` for a transcoded reply: its body is the message's JSON, or the JSON of the one
@@ -81,7 +81,7 @@ pub const Reply = struct {
     /// route calls this in place of `prepare`, so a reply of another protocol runs no transcoding
     /// branch.
     pub fn prepare_http(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule) Error!Prepared {
-        assert(reply.accepted.speaks.protocol == .http);
+        assert(reply.accepted.wire_format.protocol == .http);
         const octets = try message_codec.encode_http(T, message, rule.response_body, reply.scratch.message, reply.accepted.cpu_features);
         return message_codec.compress(reply.accepted.response_coding, &reply.encoders, octets, reply.scratch.work, reply.accepted.cpu_features);
     }
@@ -91,7 +91,7 @@ pub const Reply = struct {
     /// takes one slice whole or not at all then never takes half an envelope. The slice lasts
     /// until the next `prepare`.
     pub fn envelope_of(reply: *const Reply, prepared: Prepared) []const u8 {
-        assert(reply.accepted.speaks.enveloped);
+        assert(reply.accepted.wire_format.enveloped);
         const prefix_len = constants.protocol.envelope_prefix_len;
         const buffer = if (prepared.compressed) reply.scratch.work else reply.scratch.message;
         assert(buffer.len >= prefix_len + prepared.octets.len);
@@ -104,13 +104,13 @@ pub const Reply = struct {
     /// The head of a response that carries messages. `body` says whether a unary Connect body is
     /// compressed; a stream announces its coding whatever each message does.
     pub fn head(reply: *const Reply, body: message_codec.Body) Head {
-        const speaks = reply.accepted.speaks;
+        const wire_format = reply.accepted.wire_format;
         var result: Head = .{ .status = constants.protocol.status.ok };
-        result.add("content-type", protocol.content_type(speaks));
+        result.add("content-type", protocol.content_type(wire_format));
         const coding = reply.accepted.response_coding;
-        switch (speaks.protocol) {
+        switch (wire_format.protocol) {
             // A transcoded body is coded as a whole, as a Connect unary body is (RFC 9110 §8.4).
-            .connect, .http => if (!speaks.enveloped) {
+            .connect, .http => if (!wire_format.enveloped) {
                 if (body == .compressed) result.add("content-encoding", coding.name());
             } else if (coding != .identity) result.add("connect-content-encoding", coding.name()),
             .grpc, .grpc_web => if (coding != .identity) result.add("grpc-encoding", coding.name()),
@@ -122,7 +122,7 @@ pub const Reply = struct {
     /// Connect unary head names the body's coding, so its body is written direct only when the
     /// response is not compressed.
     pub fn writes_direct(reply: *const Reply) bool {
-        return reply.accepted.speaks.enveloped or reply.accepted.response_coding == .identity;
+        return reply.accepted.wire_format.enveloped or reply.accepted.response_coding == .identity;
     }
 
     /// Encodes a message straight into the free space of `body`'s buffer, after room for its
@@ -132,10 +132,10 @@ pub const Reply = struct {
     /// and `write_message`, which write through the buffer in pieces.
     pub fn write_direct(reply: *Reply, comptime T: type, message: *const T, body: *std.Io.Writer) Error!bool {
         assert(reply.writes_direct());
-        const prefix_len: usize = if (reply.accepted.speaks.enveloped) constants.protocol.envelope_prefix_len else 0;
+        const prefix_len: usize = if (reply.accepted.wire_format.enveloped) constants.protocol.envelope_prefix_len else 0;
         const room = body.unusedCapacitySlice();
         if (room.len <= prefix_len) return false;
-        const encoded = message_codec.encode(T, reply.accepted.speaks.codec, message, room[prefix_len..], reply.accepted.cpu_features) catch |failure| switch (failure) {
+        const encoded = message_codec.encode(T, reply.accepted.wire_format.codec, message, room[prefix_len..], reply.accepted.cpu_features) catch |failure| switch (failure) {
             error.NoSpaceLeft => return false,
             else => |other| return other,
         };
@@ -150,7 +150,7 @@ pub const Reply = struct {
     /// `write_direct` for a transcoded reply, with the rule that names its body (`prepare_http`). A
     /// transcoded reply holds no envelope, and is written direct only when it is not compressed.
     pub fn write_direct_http(reply: *Reply, comptime T: type, message: *const T, rule: *const method.HttpRule, body: *std.Io.Writer) Error!bool {
-        assert(reply.accepted.speaks.protocol == .http and reply.writes_direct());
+        assert(reply.accepted.wire_format.protocol == .http and reply.writes_direct());
         const encoded = message_codec.encode_http(T, message, rule.response_body, body.unusedCapacitySlice(), reply.accepted.cpu_features) catch |failure| switch (failure) {
             error.NoSpaceLeft => return false,
             else => |other| return other,
@@ -164,23 +164,23 @@ pub const Reply = struct {
     /// response coding is gzip and that makes it shorter, else the octets as they are.
     fn shrink(reply: *const Reply, encoded: []const u8) Prepared {
         // An enveloped message is compressed one by one; a unary body only through `prepare`.
-        if (!reply.accepted.speaks.enveloped) return .{ .octets = encoded, .compressed = false };
+        if (!reply.accepted.wire_format.enveloped) return .{ .octets = encoded, .compressed = false };
         return message_codec.compress(reply.accepted.response_coding, &reply.encoders, encoded, reply.scratch.work, reply.accepted.cpu_features);
     }
 
     /// Writes one message: the whole body of a Connect unary response, or one envelope. Either
     /// goes to `body` as one slice, in one write.
     pub fn write_message(reply: *Reply, prepared: Prepared, body: *std.Io.Writer) Error!void {
-        try body.writeAll(if (reply.accepted.speaks.enveloped) reply.envelope_of(prepared) else prepared.octets);
+        try body.writeAll(if (reply.accepted.wire_format.enveloped) reply.envelope_of(prepared) else prepared.octets);
         reply.sent = true;
     }
 
     /// Whether `failure` is answered with `error_head` and `write_error_body` alone: a Connect
     /// unary error, a transcoded error, or a gRPC error before any message (Trailers-Only).
     pub fn error_only(reply: *const Reply) bool {
-        const speaks = reply.accepted.speaks;
-        return switch (speaks.protocol) {
-            .connect, .http => !speaks.enveloped,
+        const wire_format = reply.accepted.wire_format;
+        return switch (wire_format.protocol) {
+            .connect, .http => !wire_format.enveloped,
             .grpc => !reply.sent,
             .grpc_web => false,
         };
@@ -190,15 +190,15 @@ pub const Reply = struct {
     /// whose values are written into `storage`.
     pub fn error_head(reply: *const Reply, failure: *const RpcError, storage: []u8) Error!Head {
         assert(reply.error_only());
-        const speaks = reply.accepted.speaks;
+        const wire_format = reply.accepted.wire_format;
         // google/rpc/code.proto names each code's HTTP status, which is the Connect protocol's.
-        if (speaks.protocol == .connect or speaks.protocol == .http) {
+        if (wire_format.protocol == .connect or wire_format.protocol == .http) {
             var result: Head = .{ .status = failure.code.http_status() };
             result.add("content-type", "application/json");
             return result;
         }
         var result: Head = .{ .status = constants.protocol.status.ok };
-        result.add("content-type", protocol.content_type(speaks));
+        result.add("content-type", protocol.content_type(wire_format));
         // The status trailers go in the head's own storage, after the content type.
         const written = try trailers.write(failure.*, storage, result.storage[result.count..], reply.accepted.cpu_features);
         result.count += written.len;
@@ -209,7 +209,7 @@ pub const Reply = struct {
     /// gRPC Trailers-Only error has no body.
     pub fn write_error_body(reply: *const Reply, failure: RpcError, body: *std.Io.Writer) Error!void {
         const scratch = reply.scratch;
-        const text = switch (reply.accepted.speaks.protocol) {
+        const text = switch (reply.accepted.wire_format.protocol) {
             .connect => error_json.encode(&failure, scratch.work, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
             // The reply holds no message when its error goes out, so the error takes its room.
             .http => transcoding_error.encode(&failure, &.{ .text = scratch.work, .binary = scratch.message, .type_url = scratch.tokens }, reply.accepted.cpu_features) catch return error.NoSpaceLeft,
@@ -229,9 +229,9 @@ pub const Reply = struct {
     /// ends with an end-stream envelope and gRPC-Web with a trailers frame, each in the body;
     /// gRPC ends with trailers, whose values are in `storage`.
     pub fn ending(reply: *const Reply, failure: ?RpcError, metadata: []const Header, storage: []u8, out: []Header) Error!Ending {
-        const speaks = reply.accepted.speaks;
-        assert(speaks.enveloped);
-        switch (speaks.protocol) {
+        const wire_format = reply.accepted.wire_format;
+        assert(wire_format.enveloped);
+        switch (wire_format.protocol) {
             .connect => {
                 const prefix_len = constants.protocol.envelope_prefix_len;
                 if (storage.len < prefix_len) return error.NoSpaceLeft;
@@ -269,9 +269,9 @@ pub const Reply = struct {
 /// reply writes the error with the refusal's CPU features, the program's.
 pub fn refusal_reply(refusal: *const server_head.Refused, scratch: *const message_codec.Scratch) ?Reply {
     _ = refusal.failure orelse return null;
-    const speaks = refusal.speaks.?;
+    const wire_format = refusal.wire_format.?;
     return .{
-        .accepted = .{ .speaks = speaks, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = refusal.cpu_features },
+        .accepted = .{ .wire_format = wire_format, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = refusal.cpu_features },
         .scratch = scratch.*,
     };
 }
@@ -295,9 +295,9 @@ const TestBuffers = struct {
     tokens: [test_buffer_len]u8 = undefined,
 };
 
-fn reply_for(speaks: protocol.Speaks, buffers: *TestBuffers) Reply {
+fn reply_for(wire_format: protocol.WireFormat, buffers: *TestBuffers) Reply {
     return .{
-        .accepted = .{ .speaks = speaks, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features },
+        .accepted = .{ .wire_format = wire_format, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features },
         .scratch = .{ .message = &buffers.message, .work = &buffers.work, .tokens = &buffers.tokens },
     };
 }
@@ -363,7 +363,7 @@ test "a refusal with a protocol becomes a reply, and one without has none" {
     const refused: server_head.Refused = .{
         .http_status = 200,
         .failure = .{ .code = .unimplemented },
-        .speaks = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true },
+        .wire_format = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true },
         .cpu_features = program_features,
     };
     const reply = refusal_reply(&refused, &scratch).?;
@@ -405,7 +405,7 @@ test "a long message is gzipped in its envelope, and a unary gzip reply is not w
     var buffers: [3][message_codec.compress_len_min * 2]u8 = undefined;
     var encoder: compression.GzipEncoder = undefined;
     var reply: Reply = .{
-        .accepted = .{ .speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true }, .request_coding = .identity, .response_coding = .gzip, .timeout_ns = null, .cpu_features = test_cpu_features },
+        .accepted = .{ .wire_format = .{ .protocol = .grpc, .codec = .proto, .enveloped = true }, .request_coding = .identity, .response_coding = .gzip, .timeout_ns = null, .cpu_features = test_cpu_features },
         .scratch = .{ .message = &buffers[0], .work = &buffers[1], .tokens = &buffers[2] },
         .encoders = .{ .gzip = &encoder },
     };
@@ -421,7 +421,7 @@ test "a long message is gzipped in its envelope, and a unary gzip reply is not w
     var inflated: [message_codec.compress_len_min * 2]u8 = undefined;
     const octets = try compression.decompress(.gzip, .{ .gzip = &decoder }, written[constants.protocol.envelope_prefix_len..], &inflated, test_cpu_features);
     try testing.expectEqualStrings(&text, (try @import("codec_test_support.zig").protobuf_decoder.decode(Greeting, octets, .{ .format = .binary, .storage = null, .storage_usage = null })).text);
-    reply.accepted.speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
+    reply.accepted.wire_format = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
     try testing.expect(!reply.writes_direct());
 }
 
@@ -466,7 +466,7 @@ test "an enveloped message leaves room for its prefix, and a unary one takes the
     var work: [16]u8 = undefined;
     var tokens: [16]u8 = undefined;
     var reply: Reply = .{
-        .accepted = .{ .speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features },
+        .accepted = .{ .wire_format = .{ .protocol = .grpc, .codec = .proto, .enveloped = true }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features },
         .scratch = .{ .message = &message, .work = &work, .tokens = &tokens },
     };
     // A tag, a length and nine octets fill the storage after the prefix.
@@ -474,7 +474,7 @@ test "an enveloped message leaves room for its prefix, and a unary one takes the
     try testing.expectEqual(message.len, reply.envelope_of(fits).len);
     try testing.expectEqual(@as([*]const u8, &message), reply.envelope_of(fits).ptr);
     try testing.expectError(error.NoSpaceLeft, reply.prepare(Greeting, &.{ .text = "1234567890" }));
-    reply.accepted.speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
+    reply.accepted.wire_format = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
     try testing.expectEqual(@as(usize, 12), (try reply.prepare(Greeting, &.{ .text = "1234567890" })).octets.len);
 }
 

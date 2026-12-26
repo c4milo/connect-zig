@@ -210,11 +210,11 @@ fn serve_data(comptime methods: anytype, comptime options: route.Options, compti
 
 /// A refusal of a transcoded request whose query no decode reads, as a `google.rpc.Status` in JSON.
 fn refusal(code: connect.Code, message: []const u8, options: *const connect.server.Options) connect.server.Decision {
-    return .{ .refused = .{ .http_status = code.http_status(), .failure = .{ .code = code, .message = message }, .speaks = http_speaks, .cpu_features = options.cpu_features } };
+    return .{ .refused = .{ .http_status = code.http_status(), .failure = .{ .code = code, .message = message }, .wire_format = http_wire_format, .cpu_features = options.cpu_features } };
 }
 
 /// What a transcoded request speaks: JSON with no envelope (decision 57).
-const http_speaks: connect.Speaks = .{ .protocol = .http, .codec = .json, .enveloped = false };
+const http_wire_format: connect.WireFormat = .{ .protocol = .http, .codec = .json, .enveloped = false };
 
 /// The index of the rule of `group` that `path` names, or null when it names none. The rules
 /// of a group differ by their verb alone (http.proto, "Path template syntax": Verb = ":"

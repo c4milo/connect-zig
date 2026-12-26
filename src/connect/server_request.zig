@@ -46,7 +46,7 @@ pub const Messages = struct {
     /// storage, which the next call overwrites.
     pub fn next(messages: *Messages, comptime T: type) Error!?T {
         const octets = try messages.next_octets() orelse return null;
-        return try message_codec.decode(T, messages.accepted.speaks.codec, octets, messages.scratch, messages.accepted.cpu_features);
+        return try message_codec.decode(T, messages.accepted.wire_format.codec, octets, messages.scratch, messages.accepted.cpu_features);
     }
 
     /// The one message of a transcoded request, or null after it: its body and the fields outside
@@ -55,13 +55,13 @@ pub const Messages = struct {
     /// branch in `next` cost a routed call of the medium message 229 instructions (design §8 step
     /// 49).
     pub fn next_http(messages: *Messages, comptime T: type, transcoded: *const server_head.HttpRequest) Error!?T {
-        assert(messages.accepted.speaks.protocol == .http);
+        assert(messages.accepted.wire_format.protocol == .http);
         const octets = try messages.next_octets() orelse return null;
         return try message_codec.decode_http(T, octets, transcoded.rule.body, transcoded.raw_content_type orelse "", transcoded.fields, messages.scratch, messages.accepted.cpu_features);
     }
 
     fn next_octets(messages: *Messages) Error!?[]const u8 {
-        if (messages.accepted.speaks.enveloped) return messages.next_envelope();
+        if (messages.accepted.wire_format.enveloped) return messages.next_envelope();
         if (messages.unary_read) return null;
         messages.unary_read = true;
         const coding = messages.accepted.request_coding;
@@ -113,7 +113,7 @@ const Note = struct {
 };
 
 fn accepted_for(protocol: @import("protocol.zig").Protocol, enveloped: bool) server_head.Accepted {
-    return .{ .speaks = .{ .protocol = protocol, .codec = .proto, .enveloped = enveloped }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features };
+    return .{ .wire_format = .{ .protocol = protocol, .codec = .proto, .enveloped = enveloped }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features };
 }
 
 test "a unary body is one message, and envelopes are read in order" {
@@ -133,7 +133,7 @@ test "a JSON token larger than the server's token buffer is resource_exhausted, 
     var buffers: [2][64]u8 = undefined;
     var tokens: [4]u8 = undefined;
     const scratch: message_codec.Scratch = .{ .message = &buffers[0], .work = &buffers[1], .tokens = &tokens };
-    const accepted: server_head.Accepted = .{ .speaks = .{ .protocol = .connect, .codec = .json, .enveloped = false }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features };
+    const accepted: server_head.Accepted = .{ .wire_format = .{ .protocol = .connect, .codec = .json, .enveloped = false }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = test_cpu_features };
     var messages = Messages.init(&accepted, "{\"text\":\"a long sentence\"}", &scratch, &.{});
     if (messages.next(Note)) |_| return error.TestExpectedError else |failure| {
         try testing.expectEqual(Code.resource_exhausted, failure_of(failure).code);
@@ -170,7 +170,7 @@ test "a GET's JSON message decodes in full, though its binary form is longer tha
     var buffers: [3][64]u8 = undefined;
     const scratch: message_codec.Scratch = .{ .message = &buffers[0], .work = &buffers[1], .tokens = &buffers[2] };
     var accepted = accepted_for(.connect, false);
-    accepted.speaks.codec = .json;
+    accepted.wire_format.codec = .json;
     // -1 takes ten octets as an int32 varint, more than the JSON text that holds it.
     accepted.query = .{ .codec = .json, .message = "%7B%22n%22%3A-1%2C%22text%22%3A%22hello%22%7D" };
     var messages = Messages.init(&accepted, "", &scratch, &.{});

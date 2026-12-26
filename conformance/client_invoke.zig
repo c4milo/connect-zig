@@ -350,10 +350,10 @@ test "a finished call reads its outcome against the client's deadline" {
         .details = &.{},
         .metadata = &.{},
     };
-    const speaks: connect.Speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
+    const wire_format: connect.WireFormat = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
     const lookup: connect.Lookup = .{ .context = &room, .find_fn = Finished.find };
     const shared: connect.Client = .{ .cpu_features = .target() };
-    var response = shared.response(speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = lookup, .body = "" }, &storage);
+    var response = shared.response(wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = lookup, .body = "" }, &storage);
     response.done = true;
     response.failure = .{ .code = .canceled, .message = "the server canceled the stream" };
     const lists = try testing.allocator.create(@import("client_result.zig").Lists);

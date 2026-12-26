@@ -457,7 +457,7 @@ fn refuse(state: anytype) void {
 /// Whether the request's one message is its body as it arrived: a Connect unary POST with no
 /// coding. `Messages` reads it in place, with no copy that `limit` bounds.
 pub fn read_in_place(accepted: connect.server.Accepted) bool {
-    return !accepted.speaks.enveloped and accepted.query == null and accepted.request_coding == .identity;
+    return !accepted.wire_format.enveloped and accepted.query == null and accepted.request_coding == .identity;
 }
 
 /// statuscodes.md, RESOURCE_EXHAUSTED: a message over the server's limit.

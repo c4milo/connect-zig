@@ -194,8 +194,8 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
             self.options = options.*;
             self.tunnel_options = tunnel_options.*;
             self.random = random;
-            const speaks: connect.Speaks = .{ .protocol = .connect, .codec = options.codec, .enveloped = true, .stream_type = method.stream_type };
-            self.call = .{ .speaks = speaks, .http_method = "GET", .target = try target_of(comptime method.path(), options.timeout_ns, buffers.request.values), .body = "" };
+            const wire_format: connect.WireFormat = .{ .protocol = .connect, .codec = options.codec, .enveloped = true, .stream_type = method.stream_type };
+            self.call = .{ .wire_format = wire_format, .http_method = "GET", .target = try target_of(comptime method.path(), options.timeout_ns, buffers.request.values), .body = "" };
             try add_headers(&self.call, options.headers);
             try client_call.run_on_request(interceptors, context, &self.call);
             // Connect protocol, "Request Metadata and Allow List": the handshake carries no
@@ -259,7 +259,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         pub fn on_headers(self: *Self, storage: connect.client.Storage) void {
             assert(!self.tunnel.headers_seen);
             self.tunnel.headers_seen = true;
-            self.reader = self.client.response(self.call.speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = "", .streamed = true }, &storage);
+            self.reader = self.client.response(self.call.wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = "", .streamed = true }, &storage);
             handshake_file.on_headers(self);
         }
 
@@ -401,7 +401,7 @@ fn read_outcome(self: anytype, storage: connect.client.Storage) connect.client.R
 fn read_unanswered(self: anytype, storage: connect.client.Storage) connect.client.Response {
     assert(self.response.result != .pending);
     assert(self.response.result != .response);
-    var response = self.client.response(self.call.speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = "" }, &storage);
+    var response = self.client.response(self.call.wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = "" }, &storage);
     response.done = true;
     response.failure = self.tunnel.failure orelse client_call.failure_of(&self.response);
     self.see(&response);
@@ -416,7 +416,7 @@ fn read_refused(self: anytype, storage: connect.client.Storage) connect.client.R
     const status: u16 = @intFromEnum(self.response.status);
     const body = self.inbox.body[0..self.inbox.envelopes_len];
     // The reader takes a status that is not 200 with an error's JSON body, for a stream too.
-    var response = self.client.response(self.call.speaks, &.{ .status = status, .headers = .{ .context = self, .find_fn = @TypeOf(self.*).find_http }, .body = body }, &storage);
+    var response = self.client.response(self.call.wire_format, &.{ .status = status, .headers = .{ .context = self, .find_fn = @TypeOf(self.*).find_http }, .body = body }, &storage);
     if (self.tunnel.failure) |failure| response.failure = failure;
     // The reader fails each status but 200, which here switched no protocol. Connect protocol,
     // "HTTP to Error Code": a status with no row of its own is `unknown`.
@@ -428,7 +428,7 @@ fn read_refused(self: anytype, storage: connect.client.Storage) connect.client.R
 
 /// Whether the B message in `envelope` decodes as a `Message`, with the reader's storage.
 fn message_decodes(comptime Message: type, self: anytype, envelope: []const u8) bool {
-    var probe = self.client.response(self.call.speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = envelope }, &self.reader.storage);
+    var probe = self.client.response(self.call.wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = .{ .context = self, .find_fn = find_none }, .body = envelope }, &self.reader.storage);
     const message = probe.next(Message) catch return false;
     // The envelope holds one message, which is no end of a stream.
     assert(message != null);

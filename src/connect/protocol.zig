@@ -18,7 +18,7 @@ pub const Protocol = enum {
 
 /// What a transcoded request speaks: one JSON message, with no envelope (http.proto, "Rules for
 /// HTTP mapping").
-pub const http: Speaks = .{ .protocol = .http, .codec = .json, .enveloped = false };
+pub const http: WireFormat = .{ .protocol = .http, .codec = .json, .enveloped = false };
 
 /// How a message is serialized.
 pub const Codec = enum {
@@ -38,8 +38,8 @@ pub const Codec = enum {
     }
 };
 
-/// What a request's head says about the protocol it speaks.
-pub const Speaks = struct {
+/// The protocol, codec, and framing of a call, as its Content-Type gives them.
+pub const WireFormat = struct {
     protocol: Protocol,
     codec: Codec,
     /// Whether the body holds envelopes: every protocol's streams, and every gRPC call.
@@ -58,7 +58,7 @@ pub const Error = error{
 
 /// Reads the protocol of a POST from its Content-Type. Parameters after ";" are ignored, as are
 /// case differences in the type (RFC 9110 §8.3.1).
-pub fn of_content_type(value: []const u8) Error!Speaks {
+pub fn of_content_type(value: []const u8) Error!WireFormat {
     const end = std.mem.indexOfScalar(u8, value, ';') orelse value.len;
     const media = std.mem.trim(u8, value[0..end], " \t");
     const application = "application/";
@@ -66,7 +66,7 @@ pub fn of_content_type(value: []const u8) Error!Speaks {
     return of_subtype(media[application.len..]);
 }
 
-fn of_subtype(subtype: []const u8) Error!Speaks {
+fn of_subtype(subtype: []const u8) Error!WireFormat {
     // gRPC: "application/grpc" alone means proto (PROTOCOL-HTTP2.md, "Content-Type").
     if (std.ascii.eqlIgnoreCase(subtype, "grpc")) return .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
     if (std.ascii.eqlIgnoreCase(subtype, "grpc-web")) return .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
@@ -128,10 +128,10 @@ fn take_parameter(rest: *[]const u8) []const u8 {
 
 /// The Content-Type a protocol writes for a codec. A switch, not a table: the scan of a table of
 /// nine entries cost a small routed gRPC call 34 instructions more (design §8 step 49).
-pub fn content_type(speaks: Speaks) []const u8 {
-    const json = speaks.codec == .json;
-    return switch (speaks.protocol) {
-        .connect => if (speaks.enveloped)
+pub fn content_type(wire_format: WireFormat) []const u8 {
+    const json = wire_format.codec == .json;
+    return switch (wire_format.protocol) {
+        .connect => if (wire_format.enveloped)
             (if (json) "application/connect+json" else "application/connect+proto")
         else if (json) "application/json" else "application/proto",
         // gRPC: "application/grpc" alone means proto (PROTOCOL-HTTP2.md, "Content-Type").
@@ -155,10 +155,10 @@ test "each protocol's content types are read, with parameters and case ignored" 
         .{ "application/grpc-web+proto", .grpc_web, .proto, true },
     };
     for (cases) |case| {
-        const speaks = try of_content_type(case[0]);
-        try testing.expectEqual(case[1], speaks.protocol);
-        try testing.expectEqual(case[2], speaks.codec);
-        try testing.expectEqual(case[3], speaks.enveloped);
+        const wire_format = try of_content_type(case[0]);
+        try testing.expectEqual(case[1], wire_format.protocol);
+        try testing.expectEqual(case[2], wire_format.codec);
+        try testing.expectEqual(case[3], wire_format.enveloped);
     }
     try testing.expectError(error.UnsupportedMediaType, of_content_type("application/grpc-web-text"));
     try testing.expectError(error.UnsupportedMediaType, of_content_type("text/plain"));
@@ -166,7 +166,7 @@ test "each protocol's content types are read, with parameters and case ignored" 
 }
 
 test "each protocol writes the content type it reads, for each codec" {
-    const cases = [_]struct { Speaks, []const u8 }{
+    const cases = [_]struct { WireFormat, []const u8 }{
         .{ .{ .protocol = .connect, .codec = .proto, .enveloped = false }, "application/proto" },
         .{ .{ .protocol = .connect, .codec = .json, .enveloped = false }, "application/json" },
         .{ .{ .protocol = .connect, .codec = .proto, .enveloped = true }, "application/connect+proto" },

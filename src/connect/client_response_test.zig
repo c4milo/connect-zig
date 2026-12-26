@@ -90,18 +90,18 @@ fn enveloped(flags: u8, payload: []const u8, out: []u8) []const u8 {
     return out[0 .. prefix_len + payload.len];
 }
 
-fn read(speaks: protocol.Speaks, status: u16, head: *const Lines, body: []const u8, room: *Room) Response {
+fn read(wire_format: protocol.WireFormat, status: u16, head: *const Lines, body: []const u8, room: *Room) Response {
     const incoming: Incoming = .{ .status = status, .headers = head.lookup(), .body = body };
-    return client().response(speaks, &incoming, &room.storage());
+    return client().response(wire_format, &incoming, &room.storage());
 }
 
-const connect_stream: protocol.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
-const connect_unary: protocol.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
-const grpc_web: protocol.Speaks = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
-const grpc: protocol.Speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
-const connect_unary_json: protocol.Speaks = .{ .protocol = .connect, .codec = .json, .enveloped = false };
-const connect_stream_json: protocol.Speaks = .{ .protocol = .connect, .codec = .json, .enveloped = true };
-const web_json: protocol.Speaks = .{ .protocol = .grpc_web, .codec = .json, .enveloped = true };
+const connect_stream: protocol.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
+const connect_unary: protocol.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
+const grpc_web: protocol.WireFormat = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
+const grpc: protocol.WireFormat = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
+const connect_unary_json: protocol.WireFormat = .{ .protocol = .connect, .codec = .json, .enveloped = false };
+const connect_stream_json: protocol.WireFormat = .{ .protocol = .connect, .codec = .json, .enveloped = true };
+const web_json: protocol.WireFormat = .{ .protocol = .grpc_web, .codec = .json, .enveloped = true };
 const ok = constants.protocol.status.ok;
 
 test "a compressed end-stream message and a compressed trailers frame are read inflated" {
@@ -294,21 +294,21 @@ test "a unary or client-stream response with two messages or none fails unimplem
     var room: Room = .{};
     var body_room: [buffer_len]u8 = undefined;
     for ([_]@import("method.zig").StreamType{ .unary, .client_stream }) |stream_type| {
-        var speaks = grpc_web;
-        speaks.stream_type = stream_type;
+        var wire_format = grpc_web;
+        wire_format.stream_type = stream_type;
         // statuscodes.md: a response cardinality violation is UNIMPLEMENTED, at the client.
-        var two = read(speaks, ok, &plain_web_head, web_body("ab", "0", &body_room), &room);
+        var two = read(wire_format, ok, &plain_web_head, web_body("ab", "0", &body_room), &room);
         try testing.expectEqualStrings("a", (try two.next(Note)).?.text);
         try testing.expectEqual(@as(?Note, null), try two.next(Note));
         try testing.expectEqual(Code.unimplemented, two.failure.?.code);
-        var none = read(speaks, ok, &plain_web_head, web_body("", "0", &body_room), &room);
+        var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_room), &room);
         try testing.expectEqual(@as(?Note, null), try none.next(Note));
         try testing.expectEqual(Code.unimplemented, none.failure.?.code);
         // An error with no message keeps its own code.
-        var failed = read(speaks, ok, &plain_web_head, web_body("", "9", &body_room), &room);
+        var failed = read(wire_format, ok, &plain_web_head, web_body("", "9", &body_room), &room);
         try testing.expectEqual(@as(?Note, null), try failed.next(Note));
         try testing.expectEqual(Code.failed_precondition, failed.failure.?.code);
-        var one = read(speaks, ok, &plain_web_head, web_body("a", "0", &body_room), &room);
+        var one = read(wire_format, ok, &plain_web_head, web_body("a", "0", &body_room), &room);
         try testing.expectEqualStrings("a", (try one.next(Note)).?.text);
         try testing.expectEqual(@as(?Note, null), try one.next(Note));
         try testing.expectEqual(@as(?rpc_error.RpcError, null), one.failure);
@@ -318,15 +318,15 @@ test "a unary or client-stream response with two messages or none fails unimplem
 test "a stream's response may hold any number of messages, and a Trailers-Only one none" {
     var room: Room = .{};
     var body_room: [buffer_len]u8 = undefined;
-    var speaks = grpc_web;
-    speaks.stream_type = .server_stream;
-    var none = read(speaks, ok, &plain_web_head, web_body("", "0", &body_room), &room);
+    var wire_format = grpc_web;
+    wire_format.stream_type = .server_stream;
+    var none = read(wire_format, ok, &plain_web_head, web_body("", "0", &body_room), &room);
     try testing.expectEqual(@as(?Note, null), try none.next(Note));
     try testing.expectEqual(@as(?rpc_error.RpcError, null), none.failure);
     // PROTOCOL-HTTP2.md, "Responses": a Trailers-Only success of a unary call holds no message.
-    speaks.stream_type = .unary;
+    wire_format.stream_type = .unary;
     const only: Lines = .{ .lines = &.{ .{ .name = "content-type", .value = "application/grpc-web" }, .{ .name = "grpc-status", .value = "0" } } };
-    var trailers_only = read(speaks, ok, &only, "", &room);
+    var trailers_only = read(wire_format, ok, &only, "", &room);
     try testing.expectEqual(@as(?Note, null), try trailers_only.next(Note));
     try testing.expectEqual(Code.unimplemented, trailers_only.failure.?.code);
 }

@@ -62,7 +62,7 @@ pub const Response = struct {
         response.failure = trailers.read(response.incoming.headers, find_lookup, status_storage(response.storage, response.cpu_features));
     }
 
-    speaks: protocol.Speaks,
+    wire_format: protocol.WireFormat,
     incoming: Incoming,
     storage: Storage,
     decoders: compression.Decoders,
@@ -145,12 +145,12 @@ pub const Response = struct {
             return null;
         }
         response.messages_read += 1;
-        return try message_codec.decode(T, response.speaks.codec, octets, response.storage.scratch, response.cpu_features);
+        return try message_codec.decode(T, response.wire_format.codec, octets, response.storage.scratch, response.cpu_features);
     }
 
     /// Whether the method answers with exactly one message: a unary call or a client stream.
     fn single(response: *const Response) bool {
-        const stream_type = response.speaks.stream_type orelse return false;
+        const stream_type = response.wire_format.stream_type orelse return false;
         return stream_type == .unary or stream_type == .client_stream;
     }
 
@@ -164,7 +164,7 @@ pub const Response = struct {
     }
 
     fn next_octets(response: *Response) Error!?[]const u8 {
-        if (!response.speaks.enveloped) {
+        if (!response.wire_format.enveloped) {
             response.done = true;
             // The bare message of a Connect unary response is bounded as an envelope's payload
             // is, whether it arrived compressed or not.
@@ -187,7 +187,7 @@ pub const Response = struct {
         response.done = true;
         if (!response.reader.at_end()) return error.InvalidEnvelope;
         const payload = try response.inflated(last);
-        switch (response.speaks.protocol) {
+        switch (response.wire_format.protocol) {
             .connect => {
                 if (!last.flags.end_stream) return error.InvalidEnvelope;
                 const end = end_stream.decode(payload, &.{
@@ -232,7 +232,7 @@ pub const Response = struct {
             return null;
         }
         response.done = true;
-        response.failure = response.end_failure orelse switch (response.speaks.protocol) {
+        response.failure = response.end_failure orelse switch (response.wire_format.protocol) {
             // Connect protocol, "Streaming-Response": the end-stream message is mandatory.
             .connect => .{ .code = .internal, .message = "missing end-stream message" },
             .grpc_web => .{ .code = .internal, .message = "missing trailers frame" },
@@ -253,18 +253,18 @@ pub const Response = struct {
 /// (gRPC's http-grpc-status-mapping.md; Connect protocol, "HTTP to Error Code"). The right
 /// protocol in another codec, or in JSON of another charset than UTF-8, is a response the client
 /// cannot read: `internal`.
-fn head_failure(speaks: protocol.Speaks, incoming: *const Incoming) ?RpcError {
+fn head_failure(wire_format: protocol.WireFormat, incoming: *const Incoming) ?RpcError {
     const content_type = incoming.headers.find("content-type") orelse return null;
     // The status is 200 here, which maps to no code of its own: `unknown`.
     assert(incoming.status == constants.protocol.status.ok);
     const unexpected: RpcError = .{ .code = .unknown, .message = "unexpected content type" };
     const answered = protocol.of_content_type(content_type) catch return unexpected;
-    if (answered.protocol != speaks.protocol or answered.enveloped != speaks.enveloped) return unexpected;
-    if (answered.codec != speaks.codec) return .{ .code = .internal, .message = "unexpected codec" };
+    if (answered.protocol != wire_format.protocol or answered.enveloped != wire_format.enveloped) return unexpected;
+    if (answered.codec != wire_format.codec) return .{ .code = .internal, .message = "unexpected codec" };
     // Connect protocol, "Unary-Request" and "Streaming-Request": with the JSON codec, a charset
     // parameter names utf-8. A response in another charset is one the client cannot read, as
     // one in another codec: `internal`. The parameter is ignored for each other codec.
-    if (speaks.protocol == .connect and speaks.codec == .json and !protocol.charsets_are_utf8(content_type)) {
+    if (wire_format.protocol == .connect and wire_format.codec == .json and !protocol.charsets_are_utf8(content_type)) {
         return .{ .code = .internal, .message = "unexpected charset" };
     }
     return null;
@@ -273,11 +273,11 @@ fn head_failure(speaks: protocol.Speaks, incoming: *const Incoming) ?RpcError {
 /// The octets of an envelope's prefix: its flags and its length.
 const flag_prefix_len = constants.protocol.envelope_prefix_len;
 
-/// Starts the read of the response of a call that spoke `speaks`, with the client's decoders and
+/// Starts the read of the response of a call that spoke `wire_format`, with the client's decoders and
 /// CPU features. `Client.response` is this function.
-pub fn start(client: *const Client, speaks: protocol.Speaks, incoming: *const Incoming, storage: *const Storage) Response {
+pub fn start(client: *const Client, wire_format: protocol.WireFormat, incoming: *const Incoming, storage: *const Storage) Response {
     var response: Response = .{
-        .speaks = speaks,
+        .wire_format = wire_format,
         .incoming = incoming.*,
         .storage = storage.*,
         .decoders = client.decoders,
@@ -287,21 +287,21 @@ pub fn start(client: *const Client, speaks: protocol.Speaks, incoming: *const In
         .streaming = incoming.streamed,
     };
     // Only an enveloped stream arrives in pieces: a bare message is the whole body.
-    assert(!incoming.streamed or (speaks.enveloped and incoming.body.len == 0));
+    assert(!incoming.streamed or (wire_format.enveloped and incoming.body.len == 0));
     // Decision 57: the package holds no client for HTTP transcoding, so no call was transcoded.
-    assert(speaks.protocol != .http);
+    assert(wire_format.protocol != .http);
     if (incoming.status != constants.protocol.status.ok) {
         response.done = true;
-        response.failure = http_failure(speaks, incoming.*, storage.*, client.decoders, client.cpu_features);
+        response.failure = http_failure(wire_format, incoming.*, storage.*, client.decoders, client.cpu_features);
         return response;
     }
     response.body_seen = incoming.body.len > 0;
-    if (head_failure(speaks, incoming)) |failure| {
+    if (head_failure(wire_format, incoming)) |failure| {
         response.done = true;
         response.failure = failure;
         return response;
     }
-    const coding_name = coding_header(speaks);
+    const coding_name = coding_header(wire_format);
     if (incoming.headers.find(coding_name)) |name| {
         response.coding = compression.Coding.from_name(name) orelse {
             response.done = true;
@@ -312,7 +312,7 @@ pub fn start(client: *const Client, speaks: protocol.Speaks, incoming: *const In
     // PROTOCOL-HTTP2.md, "Responses": Trailers-Only puts the status in the head, and holds
     // no body and no trailers. The head's status of a response with either is ignored. A
     // streamed body may still come, so its head's status waits for the body's end.
-    if (speaks.protocol != .connect and incoming.headers.find("grpc-status") != null) {
+    if (wire_format.protocol != .connect and incoming.headers.find("grpc-status") != null) {
         response.head_status = true;
         if (!incoming.streamed and response.trailers_only()) response.read_head_status();
     }
@@ -328,9 +328,9 @@ fn find_lookup(lookup: Lookup, name: []const u8) ?[]const u8 {
     return lookup.find(name);
 }
 
-fn coding_header(speaks: protocol.Speaks) []const u8 {
-    return switch (speaks.protocol) {
-        .connect => if (speaks.enveloped) "connect-content-encoding" else "content-encoding",
+fn coding_header(wire_format: protocol.WireFormat) []const u8 {
+    return switch (wire_format.protocol) {
+        .connect => if (wire_format.enveloped) "connect-content-encoding" else "content-encoding",
         .grpc, .grpc_web => "grpc-encoding",
         .http => unreachable,
     };
@@ -338,9 +338,9 @@ fn coding_header(speaks: protocol.Speaks) []const u8 {
 
 /// The error of a response whose HTTP status is not 200: a Connect error body when there is one,
 /// else the code the status maps to (Connect protocol, "HTTP to Error Code").
-fn http_failure(speaks: protocol.Speaks, incoming: Incoming, storage: Storage, decoders: compression.Decoders, cpu_features: platform.CpuFeatures) RpcError {
+fn http_failure(wire_format: protocol.WireFormat, incoming: Incoming, storage: Storage, decoders: compression.Decoders, cpu_features: platform.CpuFeatures) RpcError {
     const fallback: RpcError = .{ .code = Code.from_http_status(incoming.status) };
-    if (speaks.protocol != .connect) return fallback;
+    if (wire_format.protocol != .connect) return fallback;
     const content_type = incoming.headers.find("content-type") orelse return fallback;
     if (!std.mem.startsWith(u8, content_type, "application/json")) return fallback;
     // Connect protocol, "Unary-Response": Content-Encoding names the coding of the body, an
@@ -427,9 +427,9 @@ fn streamed_response(room: *TestRoom, details: []rpc_error.Detail, metadata: []H
         .metadata = metadata,
     };
     const lookup: Lookup = .{ .context = room, .find_fn = TestEmpty.find };
-    const speaks: protocol.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
+    const wire_format: protocol.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
     const client: Client = .{ .cpu_features = test_cpu_features };
-    return client.response(speaks, &.{ .status = constants.protocol.status.ok, .headers = lookup, .body = "", .streamed = true }, &storage);
+    return client.response(wire_format, &.{ .status = constants.protocol.status.ok, .headers = lookup, .body = "", .streamed = true }, &storage);
 }
 
 test "a streamed response reads each whole envelope as it arrives, and keeps a partial one" {

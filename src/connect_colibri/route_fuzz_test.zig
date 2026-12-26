@@ -265,7 +265,7 @@ const Fixture = struct {
 
 /// The protocol the request spoke, as the client reads its response, or null for none. A GET's
 /// codec is in its query, which the response's content type repeats.
-fn speaks_of(call: *const Call, engine: *const routes.Engine) ?connect.Speaks {
+fn wire_format_of(call: *const Call, engine: *const routes.Engine) ?connect.WireFormat {
     const stream_type = stream_type_of(call.target);
     if (call.is_get()) {
         const json = std.mem.eql(u8, engine.headers.lookup().find("content-type") orelse "", "application/json");
@@ -273,9 +273,9 @@ fn speaks_of(call: *const Call, engine: *const routes.Engine) ?connect.Speaks {
     }
     for (call.lines[0..call.lines_len]) |line| {
         if (!std.mem.eql(u8, line.name, "content-type")) continue;
-        var speaks = connect.protocol.of_content_type(line.value) catch return null;
-        speaks.stream_type = stream_type;
-        return speaks;
+        var wire_format = connect.protocol.of_content_type(line.value) catch return null;
+        wire_format.stream_type = stream_type;
+        return wire_format;
     }
     return null;
 }
@@ -309,15 +309,15 @@ threadlocal var read_room: ReadRoom align(@max(@alignOf(ReadRoom), @alignOf(Fixt
 /// interceptor saw.
 fn check_read(call: *const Call, fixture: *const Fixture) !void {
     const engine = &fixture.engine;
-    const speaks = speaks_of(call, engine) orelse return testing.expect(engine.status != status_ok);
+    const wire_format = wire_format_of(call, engine) orelse return testing.expect(engine.status != status_ok);
     const shared: connect.Client = .{ .cpu_features = support.cpu_features, .decoders = .{ .gzip = &gzip_decoder } };
     const incoming: connect.client.Incoming = .{
         .status = engine.status,
         .headers = engine.headers.lookup(),
         .body = engine.body[0..engine.body_len],
-        .trailers = if (speaks.protocol == .grpc) engine.trailers.lookup() else null,
+        .trailers = if (wire_format.protocol == .grpc) engine.trailers.lookup() else null,
     };
-    var response = shared.response(speaks, &incoming, &read_room.storage());
+    var response = shared.response(wire_format, &incoming, &read_room.storage());
     var read: u32 = 0;
     const outcome = for (0..routes.response_len_max) |_| {
         const note = try response.next(support.Note) orelse break if (response.failure) |failure| failure.code else null;
@@ -328,7 +328,7 @@ fn check_read(call: *const Call, fixture: *const Fixture) !void {
     if (fixture.app.finishes == 0) return testing.expect(outcome != null);
     try testing.expectEqual(fixture.app.outcome, outcome);
     // A method that answers one message writes it after `on_finish`, which may still fail the call.
-    const single = speaks.stream_type == .unary or speaks.stream_type == .client_stream;
+    const single = wire_format.stream_type == .unary or wire_format.stream_type == .client_stream;
     const sent: u64 = if (!single) fixture.app.sent else if (outcome == null) 1 else 0;
     try testing.expectEqual(sent, read);
 }
