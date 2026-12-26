@@ -33,7 +33,7 @@ const Router = server.Router(App, .{
     .routes = sink.routes,
 }, .{ .requests = if (sink_options.compression) constants.requests_compression else constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });
 
-const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections });
 
 /// All the program holds, which `main` allocates once before the first call (decision 42). The
 /// production model sends gzip, as the Collector's otlp exporter does by default, so the sink

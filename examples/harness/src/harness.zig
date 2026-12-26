@@ -16,6 +16,8 @@ pub const Rounds = @import("rounds.zig").Rounds;
 pub const Call = @import("call.zig").Call;
 /// An example's routes on a real socket, which `zig build serve` runs.
 pub const Served = @import("serve.zig").Served;
+/// The random source of a program's `stdx.crypto` context.
+pub const SecureRandom = @import("secure_random.zig").SecureRandom;
 pub const Link = @import("link.zig").Link;
 pub const DatagramLink = @import("link_datagram.zig").DatagramLink;
 
@@ -37,6 +39,7 @@ test {
     _ = Rounds;
     _ = Call;
     _ = Served;
+    _ = SecureRandom;
     _ = Link;
     _ = DatagramLink;
     _ = CallBuffers;

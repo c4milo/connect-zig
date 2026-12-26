@@ -310,7 +310,7 @@ To give methods options of their own, list each route by hand with
 `colibri.Server` serves the router on Rotor. A program declares what it holds:
 
 ```zig
-const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections });
 
 /// All the program holds, which `main` allocates once before the first call (decision 42).
 const State = struct {
@@ -337,6 +337,16 @@ state.router.init();
 state.app = .{ .cpu_features = .detect() };
 ```
 
+It makes one `stdx.crypto` context of those features and the system's entropy, which each TLS session
+draws its secrets from. `SecureRandom` wraps `io.randomSecure`, in
+[examples/quickstart](../examples/quickstart/src/secure_random.zig):
+
+```zig
+var secure: SecureRandom = .{ .io = init.io };
+_ = stdx.platform.set_data_independent_timing(state.app.cpu_features, true);
+const crypto = stdx.crypto.init(state.app.cpu_features, secure.random());
+```
+
 Then it reads its certificate chain and key into `chain_pem` and `key_pem`, and serves:
 
 ```zig
@@ -345,8 +355,7 @@ const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds
 try state.http_server.init(&.{
     .port = port,
     .identity = .{ .chain = chain, .key = key },
-    // No `crypto`: the server makes its `stdx.crypto` context of `engine.cpu_features` and the
-    // system's entropy (colibri decision 175).
+    .crypto = crypto,
     .unix_seconds = unix_seconds,
     .engine = .{ .tls_buffer = &state.tls_buffer, .cpu_features = state.app.cpu_features },
 }, &state.router, &state.app);
@@ -401,7 +410,7 @@ try self.call.init(shared, {}, options, &.{.{ .name = name }}, &buffers);
 ```
 
 The options' `.protocol` picks Connect (the default), gRPC, or gRPC-Web, and the rest of the call
-stays the same. On Rotor, `colibri.Client(.{}, .private)` holds the pool. The quickstart's
+stays the same. On Rotor, `colibri.Client(.{})` holds the pool. The quickstart's
 `running` is one, and it sends a call in Connect and a call in gRPC:
 
 ```zig
@@ -487,11 +496,13 @@ pub const App = struct {
 };
 ```
 
-The program starts the verifier before the server takes a call:
+The program starts the verifier before the server takes a call. The verifier checks each signature
+with `crypto`, the program's one `stdx.crypto` context, and reads each JSON text with its CPU
+features:
 
 ```zig
-pub fn start(verifier: *oidc.Verifier, keys_text: []const u8, unix_seconds: i64, cpu_features: CpuFeatures) !void {
-    try verifier.init(&.{ .issuer = issuer.name, .audience = audience, .leeway_s = constants.leeway_s, .cpu_features = cpu_features });
+pub fn start(verifier: *oidc.Verifier, keys_text: []const u8, unix_seconds: i64, crypto: stdx.crypto.Context) !void {
+    try verifier.init(&.{ .issuer = issuer.name, .audience = audience, .leeway_s = constants.leeway_s, .crypto = crypto });
     errdefer verifier.deinit();
     try verifier.set_keys(keys_text);
     verifier.set_time(unix_seconds);

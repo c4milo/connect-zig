@@ -18,12 +18,13 @@ const colibri = connect_zig.colibri;
 const oidc = connect_zig.oidc;
 const greet_v1 = @import("greet_v1");
 const constants = @import("constants.zig");
-const platform = @import("stdx").platform;
+const SecureRandom = @import("secure_random.zig").SecureRandom;
+const stdx = @import("stdx");
 
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
     // vector memset in its place (stdx's decision 41 as amended).
-    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
 }
 const Service = greet_v1.GreetService;
 
@@ -60,7 +61,7 @@ const Router = server.Router(App, .{
     .routes = Service.Routes(rpc, App, @This(), route_options).routes,
 }, .{ .requests = constants.requests, .request_body_bytes = constants.body_bytes, .response_buffer_bytes = constants.response_bytes, .request_header_bytes = 0 });
 
-const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections }, .private);
+const Server = colibri.Server(.{ .tcp_connections = constants.tcp_connections, .quic_connections = constants.quic_connections });
 
 /// All the program holds, which `main` allocates once before the first call (decision 42).
 const State = struct {
@@ -90,15 +91,18 @@ pub fn main(init: std.process.Init) !void {
     const cwd = std.Io.Dir.cwd();
     const chain = try cwd.readFile(init.io, chain_path, &state.chain_pem);
     const key = try cwd.readFile(init.io, key_path, &state.key_pem);
-    try state.app.oidc.init(&.{ .issuer = "https://issuer.example", .audience = "quickstart", .cpu_features = state.app.cpu_features });
+    // The program's one `stdx.crypto` context, which the verifier and the server share.
+    var secure: SecureRandom = .{ .io = init.io };
+    _ = stdx.platform.set_data_independent_timing(state.app.cpu_features, true);
+    const crypto = stdx.crypto.init(state.app.cpu_features, secure.random());
+    try state.app.oidc.init(&.{ .issuer = "https://issuer.example", .audience = "quickstart", .crypto = crypto });
     std.debug.assert(state.app.oidc.keys_stale());
     // The Unix time when the server starts, which its TLS session tickets carry.
     const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
     try state.http_server.init(&.{
         .port = port,
         .identity = .{ .chain = chain, .key = key },
-        // No `crypto`: the server makes its `stdx.crypto` context of `engine.cpu_features` and the
-        // system's entropy (colibri decision 175).
+        .crypto = crypto,
         .unix_seconds = unix_seconds,
         .engine = .{ .tls_buffer = &state.tls_buffer, .cpu_features = state.app.cpu_features },
     }, &state.router, &state.app);

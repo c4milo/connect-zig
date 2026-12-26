@@ -22,7 +22,7 @@
 //! long ones. This is a program, not the library: it reads the clock.
 const std = @import("std");
 const oidc = @import("oidc");
-const platform = @import("stdx").platform;
+const stdx = @import("stdx");
 const rsa = @import("oidc_rsa_vectors");
 const measure = @import("measure.zig");
 const constants = @import("constants.zig");
@@ -30,7 +30,7 @@ const constants = @import("constants.zig");
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
     // vector memset in its place (stdx's decision 41 as amended).
-    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
 }
 
 const full: measure.Settings = .{ .runs = constants.full_runs, .batch_ns = constants.full_batch_ns };
@@ -120,8 +120,8 @@ const Case = struct {
         return .{ token, jwks.written() };
     }
 
-    fn init(case: *Case, kind: Kind, cpu_features: platform.CpuFeatures) !void {
-        const options: oidc.VerifierOptions = .{ .issuer = rsa.issuer, .audience = rsa.audience, .cpu_features = cpu_features };
+    fn init(case: *Case, kind: Kind, crypto: stdx.crypto.Context) !void {
+        const options: oidc.VerifierOptions = .{ .issuer = rsa.issuer, .audience = rsa.audience, .crypto = crypto };
         var jwks_room: [text_bytes]u8 = @splat(0);
         for ([_]struct { *oidc.Verifier, []const u8 }{ .{ &case.known, key_id }, .{ &case.stranger, other_key_id } }) |each| {
             const token, const jwks = write(kind, &case.token, &jwks_room, each[1]);
@@ -230,10 +230,14 @@ pub fn main(init: std.process.Init) !void {
     const settings = try parse(init.minimal.args);
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &state.output);
     const writer = &stdout.interface;
-    const cpu_features = platform.CpuFeatures.detect();
+    // A check of a signature draws nothing, so the source needs no secure entropy.
+    var no_draws: std.Random.DefaultPrng = .init(0);
+    const cpu_features: stdx.platform.CpuFeatures = .detect();
+    _ = stdx.platform.set_data_independent_timing(cpu_features, true);
+    const crypto = stdx.crypto.init(cpu_features, no_draws.random());
     try writer.print("| token | operation | bytes | ns/op |\n| --- | --- | ---: | ---: |\n", .{});
     for (std.enums.values(Kind), &state.cases) |kind, *case| {
-        try case.init(kind, cpu_features);
+        try case.init(kind, crypto);
         try time_case(init.io, settings, writer, kind, case);
         try writer.flush();
     }

@@ -17,12 +17,12 @@ const harness = @import("harness");
 const service = @import("account_service");
 const app_file = @import("app.zig");
 const constants = @import("constants.zig");
-const platform = @import("stdx").platform;
+const stdx = @import("stdx");
 
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
     // vector memset in its place (stdx's decision 41 as amended).
-    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
 }
 const issuer = service.issuer;
 
@@ -48,7 +48,13 @@ pub fn main(init: std.process.Init) !void {
     // start. A program that runs for long calls `set_time` again in each turn of its loop, or
     // the verifier accepts a token after its "exp".
     const now = std.Io.Clock.real.now(init.io).toSeconds();
-    try service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{issuer.first_key()}), now, state.app.cpu_features);
+    // The verifier checks each signature through this context, with the CPU features detected above.
+    // On arm64 the thread sets PSTATE.DIT first, so stdx states the timing of the hash instructions.
+    // `harness.Served` makes a context of its own for TLS, with no CPU feature.
+    var secure: harness.SecureRandom = .{ .io = init.io };
+    _ = stdx.platform.set_data_independent_timing(state.app.cpu_features, true);
+    const crypto = stdx.crypto.init(state.app.cpu_features, secure.random());
+    try service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{issuer.first_key()}), now, crypto);
     defer state.app.oidc.deinit();
     // A token to call Whoami with, which the test issuer signs with the key the verifier holds.
     const key = issuer.first_key();

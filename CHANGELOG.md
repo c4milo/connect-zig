@@ -32,10 +32,20 @@ change the public API, and the entry marks each change that does.
 
 ### Changed
 
+- **Breaking.** `oidc.VerifierOptions` takes `crypto`, your program's one `stdx.crypto` context, in
+  place of `cpu_features`. Make it with `stdx.crypto.init(cpu_features, secure.random())`, and pass
+  the same value to your server or client. [docs/guide.md](docs/guide.md) shows where the secure
+  random source comes from.
 - connect-zig pins newer commits of colibri, stdx, and Rotor. A program links one of each. So if
   your `build.zig.zon` also names one of them, pin the commit that connect-zig's `build.zig.zon`
-  names. `connect_zig.colibri` now holds `s3`, which signs requests to an S3 store, and your calls
-  of connect-zig do not change.
+  names.
+- **Breaking, in colibri.** `colibri.Server` and `colibri.Client` take one argument. Write
+  `colibri.Server(.{ .tcp_connections = 4 })` in place of
+  `colibri.Server(.{ .tcp_connections = 4 }, .private)`. The new option `reactor` chooses who runs
+  the event loop: `.private`, the default, `.attached`, or `.hosted`.
+- A client of colibri now ends a TCP connection whose TLS handshake takes more than 10 s. The pool's
+  `timeouts.handshake_ns` changes the limit.
+- `connect_zig.colibri` now holds `s3`, which signs requests to an S3 store.
 
 ### Fixed
 

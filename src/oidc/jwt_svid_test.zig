@@ -7,7 +7,7 @@ const verifier_file = @import("verifier.zig");
 
 const Verifier = verifier_file.Verifier;
 
-const options: verifier_file.VerifierOptions = .{ .audience = support.audience, .tokens = .jwt_svid, .cpu_features = support.cpu_features };
+const options: verifier_file.VerifierOptions = .{ .audience = support.audience, .tokens = .jwt_svid, .crypto = support.crypto };
 const spiffe_id = "spiffe://example.org/ns/shop/sa/deploy";
 /// What SPIRE writes when its operator set no issuer: "sub", "aud", "exp", and "iat".
 const claims_without_issuer = "{\"sub\":\"" ++ spiffe_id ++ "\",\"aud\":[\"" ++ support.audience ++ "\"],\"exp\":1700003600,\"iat\":1699999999}";
@@ -75,7 +75,7 @@ test "SPIFFE Bundle §4.2.2: a bundle's key for certificates, or for no stated u
 }
 
 test "a verifier of an OpenID provider takes no key of a trust domain, and still needs the issuer" {
-    try shared.init(&.{ .issuer = support.issuer, .audience = support.audience, .cpu_features = support.cpu_features });
+    try shared.init(&.{ .issuer = support.issuer, .audience = support.audience, .crypto = support.crypto });
     try testing.expectError(error.NoKeys, shared.set_bundle(token_key));
     try shared.set_bundle(",\"use\":\"sig\"");
     try testing.expectError(error.WrongIssuer, shared.verify(claims_without_issuer));

@@ -755,9 +755,14 @@ first. Cite an entry by number in code and commits ("decision 6").
     - A program reads its own claims on demand, with `Claims.string`, `integer`, and `holds`
       over the payload's copy. A string a lookup returns stays valid until the next lookup on
       the same `Claims`. A claim nobody asks for costs nothing.
+    - The verifier takes the program's one `stdx.crypto` context (amended 2026-12-26). Since stdx
+      784fe8be a signature is checked through that value, which holds the CPU features too. So
+      `VerifierOptions.crypto` replaces `cpu_features`. Beaten: both fields, which could name two
+      sets of features; and a context that the verifier makes from the features, which needs a
+      random source that the library does not have.
     - The JSON readers take the program's CPU features (amended 2026-11-24,
-      https://github.com/c4milo/connect-zig/issues/14). `VerifierOptions.cpu_features` has no
-      default, and `init` copies it. `verify` writes it into the `Claims` it fills, so that a
+      https://github.com/c4milo/connect-zig/issues/14). `VerifierOptions.crypto` has no
+      default, and `init` copies it. `verify` writes its features into the `Claims` it fills, so that a
       lookup of the program's runs with it too. A `Claims` that no `verify` filled holds
       `.none()`, and its lookups read no payload. The lint's rule `target-features` refuses each
       call of `target()` in `src/oidc` but the tests' one constant. Beaten: a parameter of each

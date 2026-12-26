@@ -161,7 +161,7 @@ test "decision 34 as amended: a call ends at its token's exp, with unauthenticat
 test "decision 34 as amended: a call's end counts the verifier's leeway past exp" {
     const leeway_s = 60;
     var fixture: support.Fixture = undefined;
-    try fixture.init_with(.es256, &.{ .issuer = support.issuer, .audience = support.audience, .cpu_features = support.cpu_features, .leeway_s = leeway_s });
+    try fixture.init_with(.es256, &.{ .issuer = support.issuer, .audience = support.audience, .crypto = support.crypto, .leeway_s = leeway_s });
     var app: App = .{ .oidc = fixture.verifier };
     var header: [support.text_bytes]u8 = undefined;
     // RFC 7519 §4.1.4: the verifier takes a token whose exp passed less than the leeway ago.

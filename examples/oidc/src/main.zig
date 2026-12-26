@@ -26,12 +26,12 @@ const account = @import("account");
 const service = @import("account_service");
 const constants = @import("constants.zig");
 const app_file = @import("app.zig");
-const platform = @import("stdx").platform;
+const stdx = @import("stdx");
 
 comptime {
     // Zig 0.16's memset stores one octet at a time on Linux, so the program exports stdx's
     // vector memset in its place (stdx's decision 41 as amended).
-    if (platform.memset_applies) @export(&platform.memset, .{ .name = "memset" });
+    if (stdx.platform.memset_applies) @export(&stdx.platform.memset, .{ .name = "memset" });
 }
 const App = app_file.App;
 const Router = app_file.Router;
@@ -111,7 +111,12 @@ pub fn main(init: std.process.Init) !void {
     state.second_key = issuer.second_key();
     // The verifier starts with the issuer's first key alone. A real program fetches the JWK Set
     // and reads its clock.
-    try service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{state.first_key}), now, state.app.cpu_features);
+    // The verifier checks each signature through this context, with the CPU features detected above.
+    // On arm64 the thread sets PSTATE.DIT first, so stdx states the timing of the hash instructions.
+    var secure: harness.SecureRandom = .{ .io = init.io };
+    _ = stdx.platform.set_data_independent_timing(state.app.cpu_features, true);
+    const crypto = stdx.crypto.init(state.app.cpu_features, secure.random());
+    try service.start(&state.app.oidc, issuer.jwks(&state.jwks_text, &.{state.first_key}), now, crypto);
     defer state.app.oidc.deinit();
     try state.rounds.init(&state.app);
     defer state.rounds.deinit();
