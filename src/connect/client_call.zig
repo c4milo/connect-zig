@@ -55,7 +55,7 @@ pub const extra_headers_max = 16;
 
 pub const Request = struct {
     /// The protocol, codec and framing the request speaks, which its response is read with.
-    speaks: protocol.Speaks,
+    wire_format: protocol.WireFormat,
     http_method: []const u8,
     /// The path, and for a GET its query.
     target: []const u8,
@@ -82,7 +82,7 @@ pub const Request = struct {
 
 pub const Error = message_codec.EncodeError || error{ NoSpaceLeft, TooManyHeaders };
 
-fn speaks_of(comptime method: method_file.Method, options: Options) protocol.Speaks {
+fn wire_format_of(comptime method: method_file.Method, options: Options) protocol.WireFormat {
     const enveloped = options.protocol != .connect or method.stream_type.enveloped();
     return .{ .protocol = options.protocol, .codec = options.codec, .enveloped = enveloped, .stream_type = method.stream_type };
 }
@@ -96,20 +96,20 @@ pub fn request(client: *const Client, comptime method: method_file.Method, optio
     assert(client.encoders.writes(options.request_coding));
     // Decision 57: the package holds no client for HTTP transcoding.
     assert(options.protocol != .http);
-    const speaks = speaks_of(method, options.*);
+    const wire_format = wire_format_of(method, options.*);
     const get_allowed = method.stream_type == .unary and method.idempotency == .no_side_effects;
     if (options.use_get and options.protocol == .connect and get_allowed) return request_get(client, method, options.*, &messages[0], buffers.*);
-    var result: Request = .{ .speaks = speaks, .http_method = "POST", .target = comptime method.path(), .body = "" };
+    var result: Request = .{ .wire_format = wire_format, .http_method = "POST", .target = comptime method.path(), .body = "" };
     var compressed_any = false;
     var len: usize = 0;
     for (messages) |*message| {
-        const placed = try place(client, method.Request, speaks, options.*, message, buffers.body[len..], buffers.scratch.work);
+        const placed = try place(client, method.Request, wire_format, options.*, message, buffers.body[len..], buffers.scratch.work);
         compressed_any = compressed_any or placed.compressed;
         len += placed.len;
     }
     result.body = buffers.body[0..len];
-    result.add("content-type", protocol.content_type(speaks));
-    try add_protocol_headers(&result, speaks, client, options.*, compressed_any, buffers.values);
+    result.add("content-type", protocol.content_type(wire_format));
+    try add_protocol_headers(&result, wire_format, client, options.*, compressed_any, buffers.values);
     try add_extra_headers(&result, options.headers);
     return result;
 }
@@ -119,9 +119,9 @@ pub fn request(client: *const Client, comptime method: method_file.Method, optio
 /// request `request` built with no message holds the headers; each message then goes out as it
 /// is written. gzip compresses through `work`. `Client.write_message` is this function.
 pub fn write_message(client: *const Client, comptime T: type, built: *const Request, options: *const Options, message: *const T, room: []u8, work: []u8) Error!usize {
-    assert(built.speaks.enveloped);
+    assert(built.wire_format.enveloped);
     assert(built.body.len == 0);
-    const placed = try place(client, T, built.speaks, options.*, message, room, work);
+    const placed = try place(client, T, built.wire_format, options.*, message, room, work);
     return placed.len;
 }
 
@@ -133,48 +133,48 @@ fn add_extra_headers(result: *Request, headers: []const Header) error{TooManyHea
 /// Writes one message into the body: bare for Connect unary, else in an envelope. It is encoded
 /// in place, after room for its prefix, so it is not copied from scratch storage; a compressed
 /// message goes into `work` and is copied back.
-fn place(client: *const Client, comptime T: type, speaks: protocol.Speaks, options: Options, message: *const T, room: []u8, work: []u8) Error!struct { len: usize, compressed: bool } {
-    const prefix_len: usize = if (speaks.enveloped) flag_prefix_len else 0;
+fn place(client: *const Client, comptime T: type, wire_format: protocol.WireFormat, options: Options, message: *const T, room: []u8, work: []u8) Error!struct { len: usize, compressed: bool } {
+    const prefix_len: usize = if (wire_format.enveloped) flag_prefix_len else 0;
     if (room.len < prefix_len) return error.NoSpaceLeft;
     const encoded = try message_codec.encode(T, options.codec, message, room[prefix_len..], client.cpu_features);
     const result = try message_codec.compress_request(options.request_coding, &client.encoders, encoded, work, options.compress_len_min, client.cpu_features);
     // A coding that cannot shrink the message makes it longer than the room it was encoded in.
     if (result.octets.len > room.len - prefix_len) return error.NoSpaceLeft;
     if (result.compressed) @memcpy(room[prefix_len..][0..result.octets.len], result.octets);
-    if (speaks.enveloped) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, room[0..flag_prefix_len]);
+    if (wire_format.enveloped) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, room[0..flag_prefix_len]);
     return .{ .len = prefix_len + result.octets.len, .compressed = result.compressed };
 }
 
 /// The octets of an envelope's prefix: its flags and its length.
 const flag_prefix_len = constants.protocol.envelope_prefix_len;
 
-fn add_protocol_headers(result: *Request, speaks: protocol.Speaks, client: *const Client, options: Options, compressed: bool, values: []u8) error{NoSpaceLeft}!void {
+fn add_protocol_headers(result: *Request, wire_format: protocol.WireFormat, client: *const Client, options: Options, compressed: bool, values: []u8) error{NoSpaceLeft}!void {
     if (values.len < compression.accept_list_len_max + constants.protocol.connect_timeout_digits_max) return error.NoSpaceLeft;
     const accept = client.decoders.accept_list(values[0..compression.accept_list_len_max]);
     const timeout_room = values[compression.accept_list_len_max..][0..constants.protocol.connect_timeout_digits_max];
-    switch (speaks.protocol) {
-        .connect => add_connect_headers(result, speaks, options, compressed, accept, timeout_room),
-        .grpc, .grpc_web => add_grpc_headers(result, speaks, options, accept, timeout_room),
+    switch (wire_format.protocol) {
+        .connect => add_connect_headers(result, wire_format, options, compressed, accept, timeout_room),
+        .grpc, .grpc_web => add_grpc_headers(result, wire_format, options, accept, timeout_room),
         // `request` builds no transcoded call (decision 57).
         .http => unreachable,
     }
 }
 
-fn add_connect_headers(result: *Request, speaks: protocol.Speaks, options: Options, compressed: bool, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
+fn add_connect_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, compressed: bool, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
     // Connect protocol: Connect-Protocol-Version names the version on every POST.
     result.add("connect-protocol-version", constants.protocol.connect_protocol_version);
-    const encoding_name = if (speaks.enveloped) "connect-content-encoding" else "content-encoding";
-    const accept_name = if (speaks.enveloped) "connect-accept-encoding" else "accept-encoding";
-    const announced = compressed or (speaks.enveloped and options.request_coding != .identity);
+    const encoding_name = if (wire_format.enveloped) "connect-content-encoding" else "content-encoding";
+    const accept_name = if (wire_format.enveloped) "connect-accept-encoding" else "accept-encoding";
+    const announced = compressed or (wire_format.enveloped and options.request_coding != .identity);
     if (announced) result.add(encoding_name, options.request_coding.name());
     if (accept.len != 0) result.add(accept_name, accept);
     if (options.timeout_ns) |nanos| result.add("connect-timeout-ms", timeout.format_connect(nanos, timeout_room));
 }
 
-fn add_grpc_headers(result: *Request, speaks: protocol.Speaks, options: Options, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
+fn add_grpc_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
     // PROTOCOL-HTTP2.md: a gRPC client sends "te: trailers"; PROTOCOL-WEB.md names x-grpc-web
     // for a gRPC-Web client.
-    if (speaks.protocol == .grpc) result.add("te", "trailers") else result.add("x-grpc-web", "1");
+    if (wire_format.protocol == .grpc) result.add("te", "trailers") else result.add("x-grpc-web", "1");
     if (options.request_coding != .identity) result.add("grpc-encoding", options.request_coding.name());
     if (accept.len != 0) result.add("grpc-accept-encoding", accept);
     const grpc_room = timeout_room[0 .. constants.protocol.grpc_timeout_digits_max + 1];
@@ -190,7 +190,7 @@ fn request_get(client: *const Client, comptime method: method_file.Method, optio
     buffers.body[path.len] = '?';
     const coding: Coding = if (packed_message.compressed) options.request_coding else .identity;
     const query = try get.write_query(options.codec, coding, packed_message.octets, buffers.body[path.len + 1 ..], client.cpu_features);
-    var result: Request = .{ .speaks = speaks_of(method, options), .http_method = "GET", .target = buffers.body[0 .. path.len + 1 + query.len], .body = "" };
+    var result: Request = .{ .wire_format = wire_format_of(method, options), .http_method = "GET", .target = buffers.body[0 .. path.len + 1 + query.len], .body = "" };
     if (buffers.values.len < compression.accept_list_len_max) return error.NoSpaceLeft;
     const accept = client.decoders.accept_list(buffers.values[0..compression.accept_list_len_max]);
     if (accept.len != 0) result.add("accept-encoding", accept);
@@ -226,7 +226,7 @@ test "a Connect unary request is the bare message with the protocol's headers" {
     });
     try testing.expectEqualStrings("/test.Svc/Say", call.target);
     // The response is read knowing it answers with one message.
-    try testing.expectEqual(@as(?method_file.StreamType, .unary), call.speaks.stream_type);
+    try testing.expectEqual(@as(?method_file.StreamType, .unary), call.wire_format.stream_type);
     try testing.expectEqualSlices(u8, &.{ 0x0a, 2, 'h', 'i' }, call.body);
     try testing.expectEqualStrings("application/proto", find(call.headers(), "content-type").?);
     try testing.expectEqualStrings("2", find(call.headers(), "connect-timeout-ms").?);

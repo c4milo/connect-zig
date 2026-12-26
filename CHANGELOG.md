@@ -36,6 +36,9 @@ change the public API, and the entry marks each change that does.
   place of `cpu_features`. Make it with `stdx.crypto.init(cpu_features, secure.random())`, and pass
   the same value to your server or client. [docs/guide.md](docs/guide.md) shows where the secure
   random source comes from.
+- **Breaking: `connect.Speaks` is now `connect.WireFormat`**, and the field `speaks` of a request, a
+  response, and an accepted call is now `wire_format`. Replace the two names in your program. What
+  they hold is the same.
 - connect-zig pins newer commits of colibri, stdx, and Rotor. A program links one of each. So if
   your `build.zig.zon` also names one of them, pin the commit that connect-zig's `build.zig.zon`
   names.

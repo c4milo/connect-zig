@@ -216,7 +216,7 @@ fn begin(comptime spec: route.RouteSpec, app: anytype, ctx: *server.RequestConte
         // The handler sees a Connect stream in the handshake's codec, with no coding: each
         // WebSocket message holds one message as it is.
         .reply = .{ .accepted = .{
-            .speaks = .{ .protocol = .connect, .codec = accepted.codec, .enveloped = true },
+            .wire_format = .{ .protocol = .connect, .codec = accepted.codec, .enveloped = true },
             .request_coding = .identity,
             .response_coding = .identity,
             .timeout_ns = accepted.timeout_ns,

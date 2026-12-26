@@ -40,7 +40,7 @@ pub fn send(comptime T: type, call: anytype, message: *const T) client_call.Send
     tunnel.unsent = room[marker_at..len];
     // Connect protocol, "WebSocket-Message": B is a binary frame if and only if the codec is
     // binary.
-    tunnel.unsent_type = connect.websocket.frame_type(.body, call.call.speaks.codec);
+    tunnel.unsent_type = connect.websocket.frame_type(.body, call.call.wire_format.codec);
     tunnel.unsent_compressed = take_encoder(tunnel, len - marker_at);
     try pump(call);
 }

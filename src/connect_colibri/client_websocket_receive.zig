@@ -287,7 +287,7 @@ fn take_message(call: anytype) void {
     inbox.message_type = null;
     // `read_frames` reads no frame of a call that closed.
     assert(tunnel.phase == .open);
-    const message = connect.websocket.read(.server, call.call.speaks.codec, frame_type, whole) catch |failure|
+    const message = connect.websocket.read(.server, call.call.wire_format.codec, frame_type, whole) catch |failure|
         return protocol_error(call, connect.websocket.describe(failure));
     const before = tunnel.order;
     switch (tunnel.order.receive(std.meta.activeTag(message))) {

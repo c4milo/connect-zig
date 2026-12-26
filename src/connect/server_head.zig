@@ -14,7 +14,7 @@ const get = @import("get.zig");
 const rpc_error = @import("rpc_error.zig");
 const constants = @import("constants.zig");
 const status = constants.protocol.status;
-const Speaks = protocol.Speaks;
+const WireFormat = protocol.WireFormat;
 const Coding = compression.Coding;
 const RpcError = rpc_error.RpcError;
 
@@ -48,7 +48,7 @@ pub const HttpRequest = struct {
 };
 
 pub const Accepted = struct {
-    speaks: Speaks,
+    wire_format: WireFormat,
     request_coding: Coding,
     response_coding: Coding,
     /// The timeout the client asked for, in nanoseconds.
@@ -67,7 +67,7 @@ pub const Refused = struct {
     http_status: u16,
     /// The error, in the protocol the request speaks, when the protocol is known.
     failure: ?RpcError = null,
-    speaks: ?Speaks = null,
+    wire_format: ?WireFormat = null,
     /// The program's CPU features, from the `Options` that refused the request. The reply that
     /// carries the error writes it with them.
     cpu_features: platform.CpuFeatures,
@@ -97,17 +97,17 @@ pub fn accept(http_method: []const u8, query: ?[]const u8, headers: Lookup, opti
     // Connect protocol, "Unary-Request": a request is a POST, or a GET of a NO_SIDE_EFFECTS method.
     if (!std.mem.eql(u8, http_method, "POST")) return refuse_status(status.method_not_allowed, options);
     const content_type = headers.find("content-type") orelse return refuse_status(status.unsupported_media_type, options);
-    const speaks = protocol.of_content_type(content_type) catch return refuse_status(status.unsupported_media_type, options);
+    const wire_format = protocol.of_content_type(content_type) catch return refuse_status(status.unsupported_media_type, options);
     // Connect protocol: a unary method takes a unary content type, and a stream an enveloped one.
-    if (speaks.protocol == .connect and speaks.enveloped != options.stream_type.enveloped()) {
+    if (wire_format.protocol == .connect and wire_format.enveloped != options.stream_type.enveloped()) {
         return refuse_status(status.unsupported_media_type, options);
     }
     // Connect protocol, "Unary-Request" and "Streaming-Request": with the JSON codec, a charset
     // parameter other than utf-8 gets 415. The parameter is ignored for each other codec.
-    if (speaks.protocol == .connect and speaks.codec == .json and !protocol.charsets_are_utf8(content_type)) {
+    if (wire_format.protocol == .connect and wire_format.codec == .json and !protocol.charsets_are_utf8(content_type)) {
         return refuse_status(status.unsupported_media_type, options);
     }
-    return accept_post(speaks, headers, options);
+    return accept_post(wire_format, headers, options);
 }
 
 /// Reads the head of a transcoded request that a route matched to `transcoded.rule` (decision 57).
@@ -128,23 +128,23 @@ pub fn accept_http(headers: Lookup, transcoded: *const HttpRequest, options: *co
     const request_coding = coding_of(headers.find("content-encoding")) orelse return refuse(protocol.http, .unimplemented, "unknown request compression", options);
     if (!options.decoders.accepts(request_coding)) return refuse(protocol.http, .unimplemented, "unsupported request compression", options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
-    return .{ .accepted = .{ .speaks = protocol.http, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = null, .cpu_features = options.cpu_features } };
+    return .{ .accepted = .{ .wire_format = protocol.http, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = null, .cpu_features = options.cpu_features } };
 }
 
 /// Whether a Content-Type names JSON, with any parameters and in any case (RFC 9110 §8.3.1).
 fn names_json(content_type: ?[]const u8) bool {
-    const speaks = protocol.of_content_type(content_type orelse return false) catch return false;
+    const wire_format = protocol.of_content_type(content_type orelse return false) catch return false;
     // Only "application/json" names JSON with no envelope: Connect's unary type.
-    return speaks.codec == .json and !speaks.enveloped;
+    return wire_format.codec == .json and !wire_format.enveloped;
 }
 
 const Names = struct { encoding: []const u8, accept: []const u8, timeout: []const u8 };
 
-fn names_of(speaks: Speaks) Names {
-    return switch (speaks.protocol) {
+fn names_of(wire_format: WireFormat) Names {
+    return switch (wire_format.protocol) {
         // Connect protocol: a unary request names its coding in Content-Encoding, and a stream in
         // Connect-Content-Encoding.
-        .connect => if (speaks.enveloped)
+        .connect => if (wire_format.enveloped)
             .{ .encoding = "connect-content-encoding", .accept = "connect-accept-encoding", .timeout = "connect-timeout-ms" }
         else
             .{ .encoding = "content-encoding", .accept = "accept-encoding", .timeout = "connect-timeout-ms" },
@@ -154,43 +154,43 @@ fn names_of(speaks: Speaks) Names {
     };
 }
 
-fn accept_post(speaks: Speaks, headers: Lookup, options: *const Options) Decision {
-    const names = names_of(speaks);
-    if (speaks.protocol == .connect and !speaks.enveloped) {
+fn accept_post(wire_format: WireFormat, headers: Lookup, options: *const Options) Decision {
+    const names = names_of(wire_format);
+    if (wire_format.protocol == .connect and !wire_format.enveloped) {
         if (headers.find("connect-protocol-version")) |version| {
             // Connect protocol, "Unary-Request": the only version is 1.
             if (!std.mem.eql(u8, version, constants.protocol.connect_protocol_version)) {
-                return refuse(speaks, .invalid_argument, "connect-protocol-version must be 1", options);
+                return refuse(wire_format, .invalid_argument, "connect-protocol-version must be 1", options);
             }
         }
     }
-    const request_coding = coding_of(headers.find(names.encoding)) orelse return refuse(speaks, .unimplemented, "unknown request compression", options);
-    if (!options.decoders.accepts(request_coding)) return refuse(speaks, .unimplemented, "unsupported request compression", options);
-    const timeout_ns = read_timeout(speaks, headers.find(names.timeout)) catch return refuse(speaks, .invalid_argument, "malformed timeout", options);
-    if (speaks.protocol == .connect and timeout_ns == 0) return refuse_expired(speaks, options);
+    const request_coding = coding_of(headers.find(names.encoding)) orelse return refuse(wire_format, .unimplemented, "unknown request compression", options);
+    if (!options.decoders.accepts(request_coding)) return refuse(wire_format, .unimplemented, "unsupported request compression", options);
+    const timeout_ns = read_timeout(wire_format, headers.find(names.timeout)) catch return refuse(wire_format, .invalid_argument, "malformed timeout", options);
+    if (wire_format.protocol == .connect and timeout_ns == 0) return refuse_expired(wire_format, options);
     const response_coding = compression.choose(headers.find(names.accept) orelse "", &options.encoders);
-    return .{ .accepted = .{ .speaks = speaks, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .cpu_features = options.cpu_features } };
+    return .{ .accepted = .{ .wire_format = wire_format, .request_coding = request_coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .cpu_features = options.cpu_features } };
 }
 
 fn accept_get(query: []const u8, headers: Lookup, options: *const Options) Decision {
     // Connect protocol, "Unary-Get-Request": only methods with no side effects take a GET.
     if (options.stream_type != .unary or options.idempotency != .no_side_effects) return refuse_status(status.method_not_allowed, options);
     const read = get.read_query(query) catch return refuse_status(status.bad_request, options);
-    const speaks: Speaks = .{ .protocol = .connect, .codec = read.codec, .enveloped = false };
-    if (!options.decoders.accepts(read.coding)) return refuse(speaks, .unimplemented, "unsupported request compression", options);
-    const timeout_ns = read_timeout(speaks, headers.find("connect-timeout-ms")) catch return refuse(speaks, .invalid_argument, "malformed timeout", options);
-    if (timeout_ns == 0) return refuse_expired(speaks, options);
+    const wire_format: WireFormat = .{ .protocol = .connect, .codec = read.codec, .enveloped = false };
+    if (!options.decoders.accepts(read.coding)) return refuse(wire_format, .unimplemented, "unsupported request compression", options);
+    const timeout_ns = read_timeout(wire_format, headers.find("connect-timeout-ms")) catch return refuse(wire_format, .invalid_argument, "malformed timeout", options);
+    if (timeout_ns == 0) return refuse_expired(wire_format, options);
     const response_coding = compression.choose(headers.find("accept-encoding") orelse "", &options.encoders);
-    return .{ .accepted = .{ .speaks = speaks, .request_coding = read.coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .query = read, .cpu_features = options.cpu_features } };
+    return .{ .accepted = .{ .wire_format = wire_format, .request_coding = read.coding, .response_coding = response_coding, .timeout_ns = timeout_ns, .query = read, .cpu_features = options.cpu_features } };
 }
 
 fn coding_of(value: ?[]const u8) ?Coding {
     return Coding.from_name(value orelse return .identity);
 }
 
-fn read_timeout(speaks: Speaks, value: ?[]const u8) timeout.Error!?u64 {
+fn read_timeout(wire_format: WireFormat, value: ?[]const u8) timeout.Error!?u64 {
     const text = value orelse return null;
-    return switch (speaks.protocol) {
+    return switch (wire_format.protocol) {
         .connect => try timeout.parse_connect(text),
         .grpc, .grpc_web => try timeout.parse_grpc(text),
         // `accept_http` reads a transcoded head, which names no timeout (decision 57).
@@ -200,8 +200,8 @@ fn read_timeout(speaks: Speaks, value: ?[]const u8) timeout.Error!?u64 {
 
 /// Connect protocol, "Unary-Request", "Unary-Get-Request" and "Streaming-Request": with a
 /// timeout of zero the handler is not run, and the server returns `deadline_exceeded`.
-fn refuse_expired(speaks: Speaks, options: *const Options) Decision {
-    return refuse(speaks, .deadline_exceeded, "the timeout is zero", options);
+fn refuse_expired(wire_format: WireFormat, options: *const Options) Decision {
+    return refuse(wire_format, .deadline_exceeded, "the timeout is zero", options);
 }
 
 /// A refusal with no body, in no protocol.
@@ -209,14 +209,14 @@ fn refuse_status(http_status: u16, options: *const Options) Decision {
     return .{ .refused = .{ .http_status = http_status, .cpu_features = options.cpu_features } };
 }
 
-fn refuse(speaks: Speaks, code: @import("code.zig").Code, message: []const u8, options: *const Options) Decision {
+fn refuse(wire_format: WireFormat, code: @import("code.zig").Code, message: []const u8, options: *const Options) Decision {
     assert(code != .ok);
-    const http_status: u16 = switch (speaks.protocol) {
+    const http_status: u16 = switch (wire_format.protocol) {
         // google/rpc/code.proto names each code's HTTP status, which is the Connect protocol's.
         .connect, .http => code.http_status(),
         .grpc, .grpc_web => status.ok,
     };
-    return .{ .refused = .{ .http_status = http_status, .failure = .{ .code = code, .message = message }, .speaks = speaks, .cpu_features = options.cpu_features } };
+    return .{ .refused = .{ .http_status = http_status, .failure = .{ .code = code, .message = message }, .wire_format = wire_format, .cpu_features = options.cpu_features } };
 }
 
 const testing = std.testing;
@@ -244,7 +244,7 @@ test "a Connect unary POST is accepted with its codings and timeout" {
     var encoder: compression.GzipEncoder = undefined;
     const decision = accept("POST", null, headers.lookup(), &.{ .stream_type = .unary, .encoders = .{ .gzip = &encoder }, .cpu_features = program_features });
     const accepted = decision.accepted;
-    try testing.expectEqual(protocol.Codec.json, accepted.speaks.codec);
+    try testing.expectEqual(protocol.Codec.json, accepted.wire_format.codec);
     try testing.expectEqual(Coding.gzip, accepted.response_coding);
     try testing.expectEqual(@as(?u64, 250_000_000), accepted.timeout_ns);
     // The accepted request carries the server's CPU features, which its messages and reply read.
@@ -328,12 +328,12 @@ test "Connect protocol, \"Unary-Request\": a JSON request whose charset is not u
     try testing.expectEqual(@as(u16, 415), refused.http_status);
     try testing.expectEqual(@as(?RpcError, null), refused.failure);
     const utf8: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/json; charset=\"UTF-8\"" }} };
-    try testing.expectEqual(protocol.Codec.json, accept("POST", null, utf8.lookup(), &options).accepted.speaks.codec);
+    try testing.expectEqual(protocol.Codec.json, accept("POST", null, utf8.lookup(), &options).accepted.wire_format.codec);
     const binary: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/proto; charset=iso-8859-1" }} };
-    try testing.expectEqual(protocol.Codec.proto, accept("POST", null, binary.lookup(), &options).accepted.speaks.codec);
+    try testing.expectEqual(protocol.Codec.proto, accept("POST", null, binary.lookup(), &options).accepted.wire_format.codec);
     const stream: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/connect+json; charset=iso-8859-1" }} };
     try testing.expectEqual(@as(u16, 415), accept("POST", null, stream.lookup(), &.{ .stream_type = .server_stream, .cpu_features = test_cpu_features }).refused.http_status);
     // The rule is Connect's: gRPC's JSON content type keeps its parameters unread.
     const grpc: TestHeaders = .{ .entries = &.{.{ .name = "content-type", .value = "application/grpc+json; charset=iso-8859-1" }} };
-    try testing.expectEqual(protocol.Protocol.grpc, accept("POST", null, grpc.lookup(), &options).accepted.speaks.protocol);
+    try testing.expectEqual(protocol.Protocol.grpc, accept("POST", null, grpc.lookup(), &options).accepted.wire_format.protocol);
 }

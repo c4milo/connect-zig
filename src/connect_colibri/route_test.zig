@@ -88,7 +88,7 @@ test "a request's decode counts in the context's messages_past_storage, when it 
 }
 
 test "only an uncompressed Connect unary POST is read in place" {
-    const unary: connect.server.Accepted = .{ .speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = @import("pull_test_support.zig").cpu_features };
+    const unary: connect.server.Accepted = .{ .wire_format = .{ .protocol = .connect, .codec = .proto, .enveloped = false }, .request_coding = .identity, .response_coding = .identity, .timeout_ns = null, .cpu_features = @import("pull_test_support.zig").cpu_features };
     try testing.expect(route.read_in_place(unary));
     var gzipped = unary;
     gzipped.request_coding = .gzip;
@@ -97,6 +97,6 @@ test "only an uncompressed Connect unary POST is read in place" {
     get_request.query = .{ .codec = .proto, .message = "" };
     try testing.expect(!route.read_in_place(get_request));
     var stream = unary;
-    stream.speaks.enveloped = true;
+    stream.wire_format.enveloped = true;
     try testing.expect(!route.read_in_place(stream));
 }

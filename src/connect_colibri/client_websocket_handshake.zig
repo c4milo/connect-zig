@@ -116,7 +116,7 @@ fn refuse_upgrade(call: anytype, refusal: Refusal) void {
 /// permessage-deflate that a 101 the call takes accepted.
 fn handshake_refusal(call: anytype, agreed: *?websocket.deflate.Agreed) ?Refusal {
     const lines = &call.response.headers;
-    const codec = call.call.speaks.codec;
+    const codec = call.call.wire_format.codec;
     // RFC 6455 §4.1: a 101 whose Sec-WebSocket-Accept does not answer the key fails the
     // connection.
     websocket.handshake.check_accept(lines, &call.key) catch return .accept;

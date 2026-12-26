@@ -117,7 +117,7 @@ const Chat = struct {
     /// Checks a trailer of the call: gRPC's come in HTTP trailers (PROTOCOL-HTTP2.md,
     /// "Responses"), and Connect's and gRPC-Web's in the body, which `metadata` holds.
     fn expect_trailer(chat: *const Chat, response: *const connect.client.Response, name: []const u8, value: []const u8) !void {
-        if (response.speaks.protocol != .grpc) return harness.expect_trailer(response.metadata, name, value);
+        if (response.wire_format.protocol != .grpc) return harness.expect_trailer(response.metadata, name, value);
         const held = chat.call.call.response.trailers.get(name) orelse return error.CallWrong;
         if (!std.mem.eql(u8, held, value)) return error.CallWrong;
     }

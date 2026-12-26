@@ -106,8 +106,8 @@ test "a transcoded head is accepted with its codings and no timeout, and holds n
     const fields = [_]proto.FieldText{.{ .path = "parent", .text = "shelves/1" }};
     const options: server_head.Options = .{ .stream_type = .unary, .decoders = support.decoders(), .encoders = .{ .gzip = &support.gzip_encoder }, .cpu_features = program_features };
     const accepted = server_head.accept_http(headers.lookup(), &.{ .rule = &rule_create, .fields = &fields }, &options).accepted;
-    try testing.expectEqual(protocol.http, accepted.speaks);
-    try testing.expectEqual(protocol.Protocol.http, accepted.speaks.protocol);
+    try testing.expectEqual(protocol.http, accepted.wire_format);
+    try testing.expectEqual(protocol.Protocol.http, accepted.wire_format.protocol);
     // The route keeps the rule and the fields. A call of another protocol carries the same
     // `Accepted`, so it has no member for them (design §8 step 49).
     try testing.expect(!@hasField(server_head.Accepted, "http"));
@@ -134,9 +134,9 @@ test "a rule with a body requires JSON's content type, and a rule with none requ
     const none: Headers = .{};
     try testing.expectEqual(@as(u16, 415), server_head.accept_http(none.lookup(), &.{ .rule = &rule_create }, &unary).refused.http_status);
     // http.proto, HttpRule.body: a rule with no body takes a request with none.
-    try testing.expectEqual(protocol.http, server_head.accept_http(none.lookup(), &.{ .rule = &rule_get }, &unary).accepted.speaks);
+    try testing.expectEqual(protocol.http, server_head.accept_http(none.lookup(), &.{ .rule = &rule_get }, &unary).accepted.wire_format);
     const other: Headers = .{ .entries = &.{.{ .name = "content-type", .value = "text/plain" }} };
-    try testing.expectEqual(protocol.http, server_head.accept_http(other.lookup(), &.{ .rule = &rule_get }, &unary).accepted.speaks);
+    try testing.expectEqual(protocol.http, server_head.accept_http(other.lookup(), &.{ .rule = &rule_get }, &unary).accepted.wire_format);
 }
 
 test "a rule whose body is a raw HttpBody takes each content type, and none" {
@@ -145,10 +145,10 @@ test "a rule whose body is a raw HttpBody takes each content type, and none" {
     for ([_][]const u8{ "image/png", "text/plain", "application/proto" }) |content_type| {
         const headers: Headers = .{ .entries = &.{.{ .name = "content-type", .value = content_type }} };
         const accepted = server_head.accept_http(headers.lookup(), &.{ .rule = &rule_update, .raw_content_type = content_type }, &unary).accepted;
-        try testing.expectEqual(protocol.http, accepted.speaks);
+        try testing.expectEqual(protocol.http, accepted.wire_format);
     }
     const none: Headers = .{};
-    try testing.expectEqual(protocol.http, server_head.accept_http(none.lookup(), &.{ .rule = &rule_update, .raw_content_type = "" }, &unary).accepted.speaks);
+    try testing.expectEqual(protocol.http, server_head.accept_http(none.lookup(), &.{ .rule = &rule_update, .raw_content_type = "" }, &unary).accepted.wire_format);
 }
 
 test "a coding the server does not read is unimplemented, as a transcoded error with its status" {
@@ -158,7 +158,7 @@ test "a coding the server does not read is unimplemented, as a transcoded error 
     const refused = server_head.accept_http(unknown.lookup(), &.{ .rule = &rule_get }, &options).refused;
     try testing.expectEqual(@as(u16, 501), refused.http_status);
     try testing.expectEqual(Code.unimplemented, refused.failure.?.code);
-    try testing.expectEqual(protocol.http, refused.speaks.?);
+    try testing.expectEqual(protocol.http, refused.wire_format.?);
     try testing.expectEqual(program_features, refused.cpu_features);
     // gzip, with no decoder placed.
     const gzipped: Headers = .{ .entries = &.{.{ .name = "content-encoding", .value = "gzip" }} };

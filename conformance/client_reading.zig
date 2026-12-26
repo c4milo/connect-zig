@@ -80,7 +80,7 @@ pub fn record_metadata(self: anytype) void {
     self.result.add_metadata(.headers, headers) catch {};
     if (self.stopped) return;
     const http_trailers = lines_of(&self.call.response.trailers, &self.buffers.trailer_lines);
-    const trailers = trailers_of(&self.call.call.speaks, .{ .headers = headers, .http_trailers = http_trailers, .body = self.metadata }, &self.buffers.trailer_lines);
+    const trailers = trailers_of(&self.call.call.wire_format, .{ .headers = headers, .http_trailers = http_trailers, .body = self.metadata }, &self.buffers.trailer_lines);
     self.result.add_metadata(.trailers, trailers) catch {};
 }
 
@@ -94,13 +94,13 @@ const Sources = struct {
 
 /// The trailers of a response, from where its protocol puts them. `lines` holds a Connect unary
 /// response's trailers, which no other source holds apart.
-fn trailers_of(speaks: *const connect.Speaks, sources: Sources, lines: []connect.Header) []const connect.Header {
-    return switch (speaks.protocol) {
+fn trailers_of(wire_format: *const connect.WireFormat, sources: Sources, lines: []connect.Header) []const connect.Header {
+    return switch (wire_format.protocol) {
         // PROTOCOL-HTTP2.md, "Responses": gRPC's trailers are HTTP trailers.
         .grpc => sources.http_trailers,
         // Connect protocol, "Unary-Response": a unary call's trailers are headers whose names
         // start with "trailer-". A stream's are in its end-stream message.
-        .connect => if (speaks.enveloped) sources.body else unary_trailers(sources.headers, lines),
+        .connect => if (wire_format.enveloped) sources.body else unary_trailers(sources.headers, lines),
         // PROTOCOL-WEB.md: gRPC-Web's are in its trailers frame, or in the head of a Trailers-Only
         // response.
         .grpc_web => web_trailers(sources.headers, sources.body),
@@ -173,10 +173,10 @@ test "a response's trailers come from where its protocol puts them" {
         .body = &.{.{ .name = "x-custom", .value = "in the body" }},
     };
     var lines: [head.len]connect.Header = undefined;
-    const stream: connect.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
-    const unary: connect.Speaks = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
-    const grpc: connect.Speaks = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
-    const web: connect.Speaks = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
+    const stream: connect.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = true };
+    const unary: connect.WireFormat = .{ .protocol = .connect, .codec = .proto, .enveloped = false };
+    const grpc: connect.WireFormat = .{ .protocol = .grpc, .codec = .proto, .enveloped = true };
+    const web: connect.WireFormat = .{ .protocol = .grpc_web, .codec = .proto, .enveloped = true };
     try testing.expectEqualStrings("in the HTTP trailers", trailers_of(&grpc, sources, &lines)[0].value);
     try testing.expectEqualStrings("in the body", trailers_of(&stream, sources, &lines)[0].value);
     try testing.expectEqualStrings("in the body", trailers_of(&web, sources, &lines)[0].value);

@@ -150,7 +150,7 @@ fn accept(state: *State, method: connect.Method, request: *const connect.client.
         .accepted => |accepted| accepted,
         .refused => return error.ExampleWrong,
     };
-    std.debug.print("server: {s} over {s}\n", .{ method.name, @tagName(accepted.speaks.protocol) });
+    std.debug.print("server: {s} over {s}\n", .{ method.name, @tagName(accepted.wire_format.protocol) });
     const scratch: connect.Scratch = .{ .message = &state.server_message, .work = &state.server_work, .tokens = &state.server_tokens };
     return connect.server.Messages.init(&accepted, request.body, &scratch, &.{});
 }
@@ -190,7 +190,7 @@ fn serve_introduce(state: *State, request: *const connect.client.Request) !void 
 }
 
 /// The client reads what the server wrote, as an HTTP library would hand it over.
-fn read(state: *State, speaks: connect.Speaks) connect.client.Response {
+fn read(state: *State, wire_format: connect.WireFormat) connect.client.Response {
     state.response_headers = .{ .entries = state.wire.head.headers() };
     const storage: connect.client.Storage = .{
         .scratch = .{ .message = &state.client_message, .work = &state.client_work, .tokens = &state.client_tokens },
@@ -199,5 +199,5 @@ fn read(state: *State, speaks: connect.Speaks) connect.client.Response {
         .metadata = &state.metadata,
     };
     const incoming: connect.client.Incoming = .{ .status = state.wire.status, .headers = state.response_headers.lookup(), .body = state.wire.body[0..state.wire.body_len] };
-    return state.client.response(speaks, &incoming, &storage);
+    return state.client.response(wire_format, &incoming, &storage);
 }

@@ -53,7 +53,7 @@ const BearerToken = struct {
 /// fails, and puts the outcome in its trailers.
 const Log = struct {
     pub fn on_response(_: anytype, response: *connect.client.Response) void {
-        std.debug.print("interceptors: client read HTTP {d} over {s}\n", .{ response.incoming.status, @tagName(response.speaks.protocol) });
+        std.debug.print("interceptors: client read HTTP {d} over {s}\n", .{ response.incoming.status, @tagName(response.wire_format.protocol) });
     }
 };
 

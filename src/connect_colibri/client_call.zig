@@ -169,7 +169,7 @@ pub fn ClientCall(comptime method: connect.Method, comptime call_options: Option
         pub fn on_headers(self: *Self, storage: connect.client.Storage) void {
             assert(self.streamed and !self.incoming.headers_seen);
             self.incoming.headers_seen = true;
-            self.reader = self.client.response(self.call.speaks, &incoming_of(self, ""), &storage);
+            self.reader = self.client.response(self.call.wire_format, &incoming_of(self, ""), &storage);
             run_on_response(interceptors, self.context, &self.reader);
         }
 
@@ -244,18 +244,18 @@ pub fn run_on_response(comptime interceptors: []const type, context: anytype, re
 /// Reads the response of a client call once colibri reported it `finished`.
 fn read_response(self: anytype, storage: connect.client.Storage) connect.client.Response {
     const Self = @TypeOf(self.*);
-    const speaks = self.call.speaks;
+    const wire_format = self.call.wire_format;
     const lookup: connect.Lookup = .{ .context = self, .find_fn = Self.find };
     // A streamed call whose response arrived passed its head to `on_headers` first, as colibri
     // reports it (colibri decision 153 ruling 7).
     assert(!self.streamed or self.response.result != .response);
     if (self.response.result != .response) {
-        var response = self.client.response(speaks, &.{ .status = connect.constants.protocol.status.ok, .headers = lookup, .body = "" }, &storage);
+        var response = self.client.response(wire_format, &.{ .status = connect.constants.protocol.status.ok, .headers = lookup, .body = "" }, &storage);
         response.done = true;
         response.failure = failure_of(&self.response);
         return response;
     }
-    return self.client.response(speaks, &incoming_of(self, self.response.body[0..self.response.body_len]), &storage);
+    return self.client.response(wire_format, &incoming_of(self, self.response.body[0..self.response.body_len]), &storage);
 }
 
 /// What `connect.client.Response` reads of a call's response: its status, its headers, and its
@@ -268,7 +268,7 @@ fn incoming_of(self: anytype, body: []const u8) connect.client.Incoming {
         .body = body,
         // gRPC's status and its call's trailers come in HTTP trailers after the last message
         // (PROTOCOL-HTTP2.md, "Responses"). Connect and gRPC-Web carry theirs in the body.
-        .trailers = if (self.call.speaks.protocol == .grpc) .{ .context = self, .find_fn = Self.find_trailer } else null,
+        .trailers = if (self.call.wire_format.protocol == .grpc) .{ .context = self, .find_fn = Self.find_trailer } else null,
         .streamed = self.streamed,
     };
 }

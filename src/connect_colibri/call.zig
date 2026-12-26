@@ -156,12 +156,12 @@ pub const Call = struct {
 
     /// The protocol the request spoke.
     pub fn protocol(call: *const Call) connect.Protocol {
-        return call.reply.accepted.speaks.protocol;
+        return call.reply.accepted.wire_format.protocol;
     }
 
     /// The codec the request spoke.
     pub fn codec(call: *const Call) connect.Codec {
-        return call.reply.accepted.speaks.codec;
+        return call.reply.accepted.wire_format.codec;
     }
 
     /// The timeout the client asked for, in nanoseconds. The program turns it into a deadline
@@ -201,7 +201,7 @@ pub const Call = struct {
     /// header section, which a client reads as trailers alone (gRPC PROTOCOL-HTTP2.md,
     /// "Responses"), so a call that set response headers sends them in a head of their own.
     fn headers_kept(call: *const Call) bool {
-        return call.reply.accepted.speaks.protocol == .grpc and call.room.response_header_count != 0;
+        return call.reply.accepted.wire_format.protocol == .grpc and call.room.response_header_count != 0;
     }
 
     /// Adds a trailer the reply carries: in the end-stream message, gRPC's trailers or
@@ -291,7 +291,7 @@ pub fn write_head_once(call: *Call, body: connect.server.Body) !void {
 fn write_prefixed_trailers(call: *Call) !void {
     // A transcoded reply has no place for a trailer, so `send_one` skips this for one (decision
     // 57).
-    assert(call.reply.accepted.speaks.protocol == .connect);
+    assert(call.reply.accepted.wire_format.protocol == .connect);
     const prefix = "trailer-";
     var used: usize = 0;
     for (call.room.metadata[0..call.room.metadata_count]) |trailer| {
@@ -313,7 +313,7 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
             const head = try call.reply.error_head(&rpc_failure, &call.room.storage);
             try apply_head(call, &head);
             call.head_written = true;
-            switch (call.reply.accepted.speaks.protocol) {
+            switch (call.reply.accepted.wire_format.protocol) {
                 .connect => try write_prefixed_trailers(call),
                 // A Trailers-Only reply is one header section, which holds the trailers too
                 // (gRPC PROTOCOL-HTTP2.md, "Responses").
@@ -327,7 +327,7 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
         }
     }
     // A Connect unary reply wrote its head and its one message already.
-    if (!call.reply.accepted.speaks.enveloped) return call.response.end();
+    if (!call.reply.accepted.wire_format.enveloped) return call.response.end();
     try write_head_once(call, .plain);
     const metadata = call.room.metadata[0..call.room.metadata_count];
     const trailers = try call.reply.finish(failure, metadata, call.response.body(), &call.room.storage, &call.room.headers);
@@ -368,7 +368,7 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: an
     if (call.websocket) |tunnel| return websocket_tunnel.send_one(T, call, tunnel, message);
     if (call.reply.writes_direct()) {
         // The head does not depend on the message, so it goes first and the message after it.
-        if (!call.reply.accepted.speaks.enveloped) {
+        if (!call.reply.accepted.wire_format.enveloped) {
             const head = call.reply.head(.plain);
             try apply_reply_head(T, call, &head, message, transcoded);
             call.head_written = true;
@@ -379,7 +379,7 @@ pub fn send_one(comptime T: type, call: *Call, message: *const T, transcoded: an
         return;
     }
     const prepared = if (comptime @TypeOf(transcoded) == void) try call.reply.prepare(T, message) else try call.reply.prepare_http(T, message, transcoded.rule);
-    if (!call.reply.accepted.speaks.enveloped) {
+    if (!call.reply.accepted.wire_format.enveloped) {
         const head = call.reply.head(prepared.body());
         try apply_reply_head(T, call, &head, message, transcoded);
         call.head_written = true;
