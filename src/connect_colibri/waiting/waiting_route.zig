@@ -145,6 +145,7 @@ pub fn finish(comptime spec: route.RouteSpec, comptime handler: anytype, app: an
     const state = state_of(spec, handler, app, entry);
     entry.is_request_open = false;
     if (state.started) waiting_call.lose_request(spec, handler, app, state, request_end.unended_failure(result));
+    waiting_call.forget_span(spec, handler, state);
     entry.is_ended = true;
     close_if_done(spec, handler, app, entry);
 }
