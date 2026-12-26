@@ -110,7 +110,7 @@ pub const Chat = struct {
     }
 
     /// Reads each answer that arrived whole. Each one lets the next line go. Once it read them,
-    /// the call takes a piece that it held while its response buffer had no room (decision 61).
+    /// the call takes a piece that it held while its response buffer had no space (decision 61).
     fn read_answers(chat: *Chat) !void {
         // Bounded: each pass reads an answer, or the call takes a piece it held, once for each
         // answer at most.

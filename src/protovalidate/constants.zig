@@ -9,7 +9,7 @@ pub const path_depth_max = 100;
 pub const report_bytes_default = 4096;
 /// The octets of the `buf.validate.Violations` an interceptor's error carries by default. gRPC
 /// writes an error's details in base64 in its trailers, and gRPC-Web writes those twice, so a
-/// transport that keeps 16 KiB for a call's trailers holds this detail with room for the rest.
+/// transport that keeps 16 KiB for a call's trailers holds this detail with space for the rest.
 pub const detail_bytes_default = 2048;
 /// The octets of the message of an interceptor's error, at most: the first violation's field
 /// and what it broke. A longer text gives way to the violation's own message.
@@ -17,7 +17,7 @@ pub const refusal_message_len_max = 256;
 /// The backward branches the compiler may take for each rule of a field while it reads a
 /// message's table: it compares the octets of names to find the rule's descriptor, and writes
 /// the rule's value into its message. The compiler counts the branches of one function's
-/// analysis together, so a function that reads many rules needs room for all of them.
+/// analysis together, so a function that reads many rules needs space for all of them.
 pub const eval_branches_per_rule = 200_000;
 /// The most elements of a repeated field with `unique`, and the most entries of a map, that the
 /// module compares pair by pair: it holds no set, so 1024 elements take about half a million

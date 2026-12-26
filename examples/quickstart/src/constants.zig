@@ -3,7 +3,7 @@
 /// The longest message a method reads or writes, and the longest greeting.
 pub const message_bytes = 4096;
 pub const greeting_len_max = 256;
-/// Calls the router answers at once, and room for one call's request body and for one reply with
+/// Calls the router answers at once, and space for one call's request body and for one reply with
 /// its headers: each above `message_bytes` (README, "Route it").
 pub const requests = 8;
 pub const body_bytes = 8192;

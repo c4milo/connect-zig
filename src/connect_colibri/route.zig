@@ -1,6 +1,6 @@
 //! A `connect.Method` served as a struct route of colibri's `server.Router` (design §7). colibri
 //! runs a struct route as a stream: `on_request` at the head, `on_data` at each event of the body,
-//! and `next` while the response has room (colibri decision 163).
+//! and `next` while the response has space (colibri decision 163).
 //!
 //! A route that reads the request body whole keeps each piece, so colibri holds the body in the
 //! router's `request_body_bytes`. At the body's end colibri gives the kept octets once more as the
@@ -36,7 +36,7 @@ pub const Options = struct {
     token_bytes: usize = constants.token_bytes_default,
     /// The storage a request's repeated fields are read into, binary or JSON, so a handler that
     /// reads them parses them once (decision 37 as amended). Null takes `constants.storage_per_message` times
-    /// `message_bytes`; 0 keeps them in the message. A decoded list takes more room than its
+    /// `message_bytes`; 0 keeps them in the message. A decoded list takes more space than its
     /// octets, and a list past the storage's end stays in the message, where each reader parses
     /// it again. A context field `messages_past_storage: u64` counts the messages that did not
     /// fit (`short_count_of`).
@@ -56,9 +56,9 @@ pub const Options = struct {
     /// `constants.wait_unary_ns_max_default` or `constants.wait_stream_ns_max_default` (decision
     /// 63). A client's shorter timeout stands.
     wait_ns_max: ?u64 = null,
-    /// The octets that `Context.room` and `Context.copy` give a call that waits, or null for
+    /// The octets that `Context.reserve` and `Context.copy` give a call that waits, or null for
     /// `message_bytes`.
-    wait_room_bytes: ?usize = null,
+    wait_storage_bytes: ?usize = null,
     /// The type of the program's values, for a call that waits: the route table's `.Values`. The
     /// call copies them at the head, since it may outlast its request. With `void`, a read of
     /// `Context.values` in a call that waits halts.
@@ -68,7 +68,7 @@ pub const Options = struct {
 /// What a route keeps in its request's entry of the router pool. The request and the reply each
 /// have their own areas, so a response may point into its request.
 pub fn CallState(comptime spec: RouteSpec, comptime handler: anytype) type {
-    return StateOf(spec.options, dispatch.HandlerState(handler), dispatch.pulls(handler), if (spec.transcoded) transcoding_fields.Room else void);
+    return StateOf(spec.options, dispatch.HandlerState(handler), dispatch.pulls(handler), if (spec.transcoded) transcoding_fields.Storage else void);
 }
 
 /// A call's state. It names no method, so the rules that one transcoded route serves share one type
@@ -91,13 +91,13 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
         storage: [options.storage_bytes orelse options.message_bytes * constants.storage_per_message]u8 align(@alignOf(u64)) = undefined,
         /// A reply message of `reply_bytes`, after the octets of its envelope's prefix
         /// (`connect.server.Reply.prepare`).
-        reply_message: [reply_room_bytes]u8 = undefined,
-        reply_work: [reply_room_bytes]u8 = undefined,
+        reply_message: [reply_space_bytes]u8 = undefined,
+        reply_work: [reply_space_bytes]u8 = undefined,
         // colibri resets the state one top-level field at a time at each request, and a field
         // whose default is `undefined` costs no store (colibri decision 163). A default of `.{}`
         // writes each buffer the struct holds, so these default to `undefined`: `begin` writes
         // what each one reads first.
-        room: call_file.Room = undefined,
+        memory: call_file.ReplyMemory = undefined,
         headers: call_file.RequestHeaders = undefined,
         query: call_file.RequestQuery = undefined,
         handler_state: Handler = .{},
@@ -107,7 +107,7 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
         /// (`transcoding/transcoding_fields.zig`).
         transcoded: Http = undefined,
 
-        const reply_room_bytes = (options.reply_bytes orelse options.message_bytes) + connect.constants.protocol.envelope_prefix_len;
+        const reply_space_bytes = (options.reply_bytes orelse options.message_bytes) + connect.constants.protocol.envelope_prefix_len;
         /// Whether the route asks the handler for each message of the response.
         pub const pulls = pulls_messages;
     };
@@ -139,7 +139,7 @@ fn StateOf(comptime options: Options, comptime Handler: type, comptime pulls_mes
 ///
 /// A type handler of a server or bidirectional stream may also declare
 /// `next(*App, *Context, *State, *Response(Res)) Next`. The route calls it for one message at a
-/// time while the response memory has room, so the stream may be longer than the router's
+/// time while the response memory has space, so the stream may be longer than the router's
 /// `response_buffer_bytes` (decision 33). A server stream's type handler declares `next` and
 /// `on_request(*App, *Context, *State, *const Request(Req))`, which takes the stream's one
 /// request. The request's strings point into the request body, which lasts only until
@@ -240,8 +240,8 @@ pub fn begin(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, 
 /// copy, which lasts until the call ends. An accepted GET's query points into it.
 pub inline fn copy_head(app: anytype, state: anytype, comptime message_bytes: usize, request: *const server.Request) call_file.HeadError!?[]const u8 {
     state.limit = route_app.receive_limit_of(app, message_bytes);
-    state.room.response_header_count = 0;
-    state.room.metadata_count = 0;
+    state.memory.response_header_count = 0;
+    state.memory.metadata_count = 0;
     try state.headers.copy(request.headers);
     return state.query.copy(request.query);
 }
@@ -279,13 +279,13 @@ pub inline fn start(comptime spec: RouteSpec, comptime handler: anytype, app: an
         .accepted => |accepted| accepted,
         .refused => |refused| {
             refuse(state);
-            return call_file.answer_refusal(refused, scratch_of(spec, handler, app, state, .reply), &state.room, &state.headers, ctx, response);
+            return call_file.answer_refusal(refused, scratch_of(spec, handler, app, state, .reply), &state.memory, &state.headers, ctx, response);
         },
     };
     state.call = .{
         .reply = .{ .accepted = accepted, .scratch = scratch_of(spec, handler, app, state, .reply), .encoders = route_app.codings_of(app).encoders },
         .response = response,
-        .room = &state.room,
+        .memory = &state.memory,
         .headers = &state.headers,
         .context = ctx,
         .path = comptime spec.method.path(),
@@ -401,7 +401,7 @@ fn start_once(comptime I: type, app: anytype, state: anytype) ?connect.RpcError 
 }
 
 /// Ends the call at the time that an interceptor's `on_call` left it, with the interceptor's
-/// error, unless the call ended first: its end then waits for room, and the timer changes
+/// error, unless the call ended first: its end then waits for space, and the timer changes
 /// nothing (decision 35 as amended on 2026-12-20).
 fn end_at_time_limit(comptime I: type, app: anytype, ctx: *server.RequestContext, state: anytype, response: *server.Response) !void {
     // The route sets a timer only once `on_call` let the call in with a time limit.
@@ -413,7 +413,7 @@ fn end_at_time_limit(comptime I: type, app: anytype, ctx: *server.RequestContext
     return stop(I, app, state, limit.failure);
 }
 
-/// Ends the call with `failure`. A route with `next` may hold a message, and may have no room
+/// Ends the call with `failure`. A route with `next` may hold a message, and may have no space
 /// for the end, so its stream writes the end (`pull.end`).
 fn stop(comptime I: type, app: anytype, state: anytype, failure: connect.RpcError) !void {
     state.done = true;

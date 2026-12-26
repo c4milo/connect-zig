@@ -11,7 +11,7 @@
 //! pool with `start`, and passes each event of the exchange on: `headers` to `on_headers`,
 //! `body` to `on_body`, and `body_taken` to `on_body_taken`. From the `headers` event on it
 //! writes each message with the call's `Sender`, and reads each answer with `reader.next`. Once
-//! it read, it calls `on_read`: a message that the response buffer had no room for then arrives.
+//! it read, it calls `on_read`: a message that the response buffer had no space for then arrives.
 //! With a Ping interval or an idle timeout, it arms a timer with `timer_ns` and calls `on_timer`
 //! when the timer fires. The response's headers are in `metadata` once the server's M message
 //! arrived. After the `finished` event, `read` gives the outcome.
@@ -26,7 +26,7 @@ const client_stream = @import("client_stream.zig");
 const send_file = @import("client_websocket_send.zig");
 const receive_file = @import("client_websocket_receive.zig");
 const handshake_file = @import("client_websocket_handshake.zig");
-const room_file = @import("client_websocket_room.zig");
+const space_file = @import("client_websocket_space.zig");
 const timer_file = @import("client_websocket_timer.zig");
 const options_file = @import("client_websocket_options.zig");
 const route_app = @import("route_app.zig");
@@ -47,7 +47,7 @@ pub const Phase = enum {
     handshake,
     /// The 101 arrived, and the call runs.
     open,
-    /// A Close frame is owed or left, or the call hung up. The piece that holds the Close
+    /// A Close frame is pending or left, or the call hung up. The piece that holds the Close
     /// frame ends the request body, and colibri then closes the connection. The call reads no
     /// frame more.
     closing,
@@ -61,7 +61,7 @@ pub const Tunnel = struct {
     /// Where the server's messages stand (Connect protocol, "Message Ordering and
     /// Cardinality").
     order: connect.websocket.ClientState = .awaiting_metadata,
-    /// The message that waits for room in the request buffer: the octets of it that no frame
+    /// The message that waits for space in the request buffer: the octets of it that no frame
     /// took yet, a slice of the call's scratch. Null once its last frame is written.
     unsent: ?[]const u8 = null,
     unsent_type: connect.websocket.FrameType = .text,
@@ -71,7 +71,7 @@ pub const Tunnel = struct {
     /// The program's encoder, from a 101 that accepted permessage-deflate on.
     encoder: ?*route_app.WebSocket.Encoder = null,
     /// `close_send` ran, and the C message waits behind the message before it.
-    end_owed: bool = false,
+    end_pending: bool = false,
     end_sent: bool = false,
     /// The status code and the reason of this side's own Close frame, from the tunnel's close
     /// on.
@@ -90,11 +90,11 @@ pub const Tunnel = struct {
     /// The interceptors' `on_response` ran.
     response_seen: bool = false,
     /// The octets of the tunnel that wait for the rest of a frame's header or of a control
-    /// frame, or for room in the response buffer.
+    /// frame, or for space in the response buffer.
     input: [constants.websocket_input_bytes]u8 = undefined,
     input_len: usize = 0,
-    /// The piece that the call holds while it waits for room in the response buffer.
-    hold: room_file.Hold = .{},
+    /// The piece that the call holds while it waits for space in the response buffer.
+    hold: space_file.Hold = .{},
     /// The Ping interval and the idle timeout, which the call's timer counts.
     timing: timer_file.Timing = .{},
 };
@@ -158,7 +158,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
             call: *Self,
 
             /// `TunnelNotOpen` says the `headers` event has not arrived. `PieceHeld` says the
-            /// message before this one still waits for room, which the next `body_taken` event
+            /// message before this one still waits for space, which the next `body_taken` event
             /// gives. `BodyStopped` says the call ended, and `BodyEnded` that `close_send` ran.
             pub fn send(stream: *Sender, message: *const method.Request) client_call.SendError!void {
                 return send_file.send(method.Request, stream.call, message);
@@ -224,7 +224,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
                 .websocket = true,
             };
             self.response = .{ .headers = .{ .buffer = buffers.headers }, .body = buffers.piece };
-            self.outgoing = .{ .room = buffers.request.body };
+            self.outgoing = .{ .buffer = buffers.request.body };
             self.inbox = .{ .body = buffers.body };
             self.scratch = buffers.request.scratch;
             self.metadata = &.{};
@@ -265,7 +265,7 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
 
         /// The pool's `body` event for the call: a piece of `len` octets of the tunnel. The
         /// call reads its frames, and gives the piece back to the pool. A message that its
-        /// response buffer has no room for waits: the call holds the piece, so the pool reads no
+        /// response buffer has no space for waits: the call holds the piece, so the pool reads no
         /// more, until the program read and called `on_read`. A message `reader.next` returned
         /// before it stays valid until the next `on_body` or `on_read`.
         pub fn on_body(self: *Self, len: usize) void {
@@ -274,14 +274,14 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
         }
 
         /// Tells the call that the program read messages with `reader.next`. A call that waits
-        /// for room takes the octets it holds once they fit, gives the piece back to the pool,
+        /// for space takes the octets it holds once they fit, gives the piece back to the pool,
         /// and returns true: `reader.next` may then give more messages, and the program calls
         /// `on_read` again after it read them. A call that holds no piece returns false. A
         /// program that calls it outside an event of the pool turns the pool after it, as after
         /// any `release_body`.
         pub fn on_read(self: *Self) bool {
             assert(self.tunnel.headers_seen);
-            return room_file.on_read(self);
+            return space_file.on_read(self);
         }
 
         /// The span in nanoseconds after which the call wants `on_timer`, or null when it wants
@@ -354,15 +354,15 @@ pub fn ClientWebSocketCall(comptime method: connect.Method, comptime call_option
 
 /// The handshake's target: the method's path, and the timeout in the query (Connect protocol,
 /// "Deadlines and Keepalive": `connect-timeout-ms`).
-fn target_of(comptime path: []const u8, timeout_ns: ?u64, room: []u8) error{NoSpaceLeft}![]const u8 {
+fn target_of(comptime path: []const u8, timeout_ns: ?u64, space: []u8) error{NoSpaceLeft}![]const u8 {
     const nanos = timeout_ns orelse return path;
     const name = connect.constants.protocol.websocket.timeout_query;
     const digits_max = connect.constants.protocol.connect_timeout_digits_max;
     const prefix = path ++ "?" ++ name ++ "=";
-    if (room.len < prefix.len + digits_max) return error.NoSpaceLeft;
-    @memcpy(room[0..prefix.len], prefix);
-    const digits = connect.timeout.format_connect(nanos, room[prefix.len..][0..digits_max]);
-    return room[0 .. prefix.len + digits.len];
+    if (space.len < prefix.len + digits_max) return error.NoSpaceLeft;
+    @memcpy(space[0..prefix.len], prefix);
+    const digits = connect.timeout.format_connect(nanos, space[prefix.len..][0..digits_max]);
+    return space[0 .. prefix.len + digits.len];
 }
 
 /// Adds the program's headers to the handshake as an interceptor sees it.
@@ -375,7 +375,7 @@ fn cancel_call(self: anytype, failure: connect.RpcError) void {
     switch (self.tunnel.phase) {
         .handshake => self.tunnel.canceled = true,
         .open => {
-            room_file.release_held(self);
+            space_file.release_held(self);
             send_file.close(self, .normal, "");
         },
         .closing, .refused => {},

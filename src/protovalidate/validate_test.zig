@@ -309,7 +309,7 @@ test "the last entry of a key is the map's, so an earlier one is neither counted
     try expect_one(try checked.of(Outer, &message), "pairs[1]", "map.values.int32.gt", "int32.gt");
 }
 
-test "a report with no room ends the walk as Invalid and says it is truncated" {
+test "a report with no space ends the walk as Invalid and says it is truncated" {
     var storage: [@sizeOf(pb.Violation) + @sizeOf(pb.FieldPathElement)]u8 align(report_file.storage_alignment) = undefined;
     var report: Report = .init(&storage);
     var message = valid();
@@ -317,13 +317,13 @@ test "a report with no room ends the walk as Invalid and says it is truncated" {
     try testing.expectError(error.Invalid, validate(Outer, &message, .{ .cpu_features = .target() }, &report));
     try testing.expectEqual(@as(usize, 1), report.violations().len);
     try testing.expect(report.truncated);
-    // A report with no room at all still refuses the message.
+    // A report with no space at all still refuses the message.
     var none: Report = .init(storage[0..0]);
     try testing.expectError(error.Invalid, validate(Outer, &message, .{ .cpu_features = .target() }, &none));
     try testing.expect(none.truncated);
     // A second message's violations follow the first's, and a valid one adds none.
-    var roomy: [constants.report_bytes_default]u8 align(report_file.storage_alignment) = undefined;
-    var both: Report = .init(&roomy);
+    var ample: [constants.report_bytes_default]u8 align(report_file.storage_alignment) = undefined;
+    var both: Report = .init(&ample);
     try testing.expectError(error.Invalid, validate(Outer, &message, .{ .cpu_features = .target() }, &both));
     const first = both.violations().len;
     const fine = valid();

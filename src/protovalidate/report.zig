@@ -100,20 +100,20 @@ pub const Entry = struct {
 };
 
 /// Writes one violation of the field at `path`, or of the message itself when `path` is null.
-/// Returns false, and marks the report truncated, when the storage has no room for it.
+/// Returns false, and marks the report truncated, when the storage has no space for it.
 pub fn add(report: *Report, path: ?*const Path, entry: Entry) bool {
     return place(report, path, entry, false);
 }
 
-/// `add`, for a message whose text may lie in `room`: the text moves to the storage's end,
-/// where the next violation's room does not reach it.
+/// `add`, for a message whose text may lie in `space`: the text moves to the storage's end,
+/// where the next violation's space does not reach it.
 pub fn add_text(report: *Report, path: ?*const Path, entry: Entry) bool {
     return place(report, path, entry, true);
 }
 
 /// The free storage: where a CEL rule's `format` writes its text before `add_text` keeps it.
-/// `place` moves the text before it writes the violation over the room's start.
-pub fn room(report: *Report) []u8 {
+/// `place` moves the text before it writes the violation over the space's start.
+pub fn space(report: *Report) []u8 {
     const front_len = report.count * @sizeOf(Violation);
     const end = report.storage.len - report.tail_len;
     if (front_len >= end) return &.{};
@@ -154,7 +154,7 @@ fn place(report: *Report, path: ?*const Path, entry: Entry, comptime keeps_text:
     return true;
 }
 
-/// Moves `message` to just below the storage's tail, which `place` has room for, and gives it
+/// Moves `message` to just below the storage's tail, which `place` has space for, and gives it
 /// where it lies now.
 fn keep_text(report: *Report, message: []const u8) []const u8 {
     const end = report.storage.len - report.tail_len;
@@ -194,12 +194,12 @@ test "a report keeps each violation with its field's path, root first" {
 }
 
 test "a full report refuses a violation, keeps the ones it holds and says it is truncated" {
-    // Room for two violations and the one path element of the first.
+    // Storage for two violations and the one path element of the first.
     var storage: [2 * @sizeOf(Violation) + @sizeOf(Element)]u8 align(storage_alignment) = undefined;
     var report: Report = .init(&storage);
     const field = step_named("name", null);
     try testing.expect(add(&report, &field, .{ .rule_id = "a", .message = "" }));
-    // A second path element has no room, and a violation with no path still has.
+    // A second path element has no space, and a violation with no path still has.
     try testing.expect(!add(&report, &field, .{ .rule_id = "b", .message = "" }));
     try testing.expect(report.truncated);
     try testing.expectEqual(@as(usize, 1), report.violations().len);
@@ -212,15 +212,15 @@ test "a full report refuses a violation, keeps the ones it holds and says it is 
     try testing.expect(!report.truncated);
 }
 
-test "a text written in the room moves to the tail, where the next room does not reach it" {
+test "a text written in the space moves to the tail, where the next space does not reach it" {
     var storage: [constants.report_bytes_default]u8 align(storage_alignment) = undefined;
     var report: Report = .init(&storage);
     const field = step_named("name", null);
-    const first = room(&report);
+    const first = space(&report);
     @memcpy(first[0.."first".len], "first");
     try testing.expect(add_text(&report, &field, .{ .rule_id = "a", .message = first[0.."first".len] }));
-    // The next room starts at the next violation, over where the first text lay.
-    const second = room(&report);
+    // The next space starts at the next violation, over where the first text lay.
+    const second = space(&report);
     @memset(second, 0);
     @memcpy(second[0.."second".len], "second");
     try testing.expect(add_text(&report, null, .{ .rule_id = "b", .message = second[0.."second".len] }));
@@ -233,15 +233,15 @@ test "a text written in the room moves to the tail, where the next room does not
     try testing.expectEqualStrings("third", report.violations()[2].message.?);
 }
 
-test "a text with no room left marks the report truncated" {
-    // Room for one violation and no octet more.
+test "a text with no space left marks the report truncated" {
+    // Storage for one violation and no octet more.
     var storage: [@sizeOf(Violation)]u8 align(storage_alignment) = undefined;
     var report: Report = .init(&storage);
-    try testing.expectEqual(@as(usize, @sizeOf(Violation)), room(&report).len);
+    try testing.expectEqual(@as(usize, @sizeOf(Violation)), space(&report).len);
     try testing.expect(!add_text(&report, null, .{ .rule_id = "a", .message = "x" }));
     try testing.expect(report.truncated);
     try testing.expect(add(&report, null, .{ .rule_id = "a", .message = "x" }));
-    try testing.expectEqual(@as(usize, 0), room(&report).len);
+    try testing.expectEqual(@as(usize, 0), space(&report).len);
 }
 
 test "a report encodes as buf.validate.Violations" {

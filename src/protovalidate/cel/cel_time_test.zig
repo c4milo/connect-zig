@@ -29,12 +29,12 @@ const Message = struct {
 
 const scope: Scope = .{ .types = &.{*const Message} };
 
-/// The room of the tests that write a timestamp's or a duration's text.
-const room_len = 64;
+/// The space of the tests that write a timestamp's or a duration's text.
+const space_len = 64;
 
 fn run(comptime text: []const u8, message: *const Message) !program.Type(text, scope) {
-    var room: [room_len]u8 = undefined;
-    var held: Text = .{ .room = &room };
+    var space: [space_len]u8 = undefined;
+    var held: Text = .{ .space = &space };
     // 2023-12-25T00:00:00Z.
     var env: Env = .{ .cpu_features = &testing_cpu_features, .now = .{ .seconds = christmas }, .text = &held };
     return program.run(text, scope, .{message}, &env);

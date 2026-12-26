@@ -56,7 +56,7 @@ pub fn run(comptime text: []const u8, comptime scope: Scope, values: anytype, en
     return evaluation.eval(comptime parser.tree_of(text), scope, values, env);
 }
 
-/// Whether `text` may write text as it runs, which needs the room of `Env.text`: a `+`, a
+/// Whether `text` may write text as it runs, which needs the space of `Env.text`: a `+`, a
 /// `string` or a `format` in it.
 pub fn writes_text(comptime text: []const u8) bool {
     return text_file.writes(parser.tree_of(text));

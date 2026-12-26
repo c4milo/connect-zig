@@ -49,7 +49,7 @@ const challenge_invalid = "Bearer error=\"invalid_token\"";
 
 const Rounds = harness.Rounds(App, Router);
 
-/// The room of one call's `Authorization` header, which lasts until its round ends.
+/// The storage of one call's `Authorization` header, which lasts until its round ends.
 const Bearer = struct {
     const prefix = "Bearer ";
 
@@ -65,7 +65,7 @@ const Bearer = struct {
     }
 };
 
-/// A call of a round, with the room of its `Authorization` header.
+/// A call of a round, with the storage of its `Authorization` header.
 fn Asked(comptime method: connect.Method) type {
     return struct {
         client: harness.Call(method, .{}),
@@ -83,9 +83,9 @@ const State = struct {
     /// The issuer's first key, and the key it moves to between the rounds.
     first_key: issuer.Key,
     second_key: issuer.Key,
-    /// The issuer's JWK Set, which the verifier reads, and the room of the token in progress.
+    /// The issuer's JWK Set, which the verifier reads, and the storage of the token in progress.
     jwks_text: [issuer.jwks_len_max]u8,
-    tokens: issuer.TokenRoom,
+    tokens: issuer.TokenStorage,
     status: Asked(AccountService.status),
     /// Whoami with no token, with a valid token of the first key, and with an expired one.
     missing: Asked(AccountService.whoami),

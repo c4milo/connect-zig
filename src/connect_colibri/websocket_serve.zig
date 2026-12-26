@@ -25,7 +25,7 @@ const marker_len = connect.constants.protocol.websocket.marker_len;
 /// Where the marker of the message being read sits, after the start of its envelope.
 const marker_at = prefix_len - marker_len;
 
-/// Reads each piece of the tunnel that arrived, and writes what the tunnel then owes.
+/// Reads each piece of the tunnel that arrived, and writes what the tunnel then has to send.
 pub fn serve(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, state: anytype, body: *server.RequestBodyStream, response: *server.Response) !void {
     // A handshake the route refused ended its response in `on_request`, and colibri calls
     // `on_data` no more once the response ended (colibri decision 163).
@@ -36,18 +36,18 @@ pub fn serve(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
         const piece = body.next() orelse break;
         // Connect protocol, "Deadlines and Keepalive": a frame of any kind keeps the call from
         // its idle timeout. The route sees no frame's instant, so each octet counts.
-        state.tunnel.timing.heard = true;
+        state.tunnel.timing.received = true;
         try take_piece(spec, handler, app, state, piece);
     }
     // The handler's end runs once, after each octet that arrived with the client's C message,
     // unless one of them ended the call first. The build compiles no handler's call for a
     // method that WebSocket does not carry.
     if (comptime connect.websocket.carries(spec.method.stream_type)) {
-        if (state.end_owed and state.tunnel.phase == .open) {
+        if (state.end_pending and state.tunnel.phase == .open) {
             // Connect protocol, "End of Stream and Cancellation": until its S message the
             // server still answers a Ping. The Pong leaves before the handler's end makes the
             // server's Close frame, after which the connection writes none.
-            websocket_tunnel.write_owed(&state.call, &state.tunnel);
+            websocket_tunnel.write_pending(&state.call, &state.tunnel);
             try end_input(spec, handler, app, state);
         }
     }
@@ -66,16 +66,16 @@ pub fn enter(state: anytype, ctx: *server.RequestContext, response: *server.Resp
     state.entered = true;
 }
 
-/// Writes each frame the tunnel owes, and ends the response once the tunnel closed: both Close
+/// Writes each frame the tunnel has to send, and ends the response once the tunnel closed: both Close
 /// frames passed, or the route read `websocket_drain_bytes_max` octets after its own.
 pub fn settle(state: anytype) !void {
     const tunnel = &state.tunnel;
     // colibri calls a route no more once its response ended (colibri decisions 163 and 192).
     assert(tunnel.phase != .ended);
-    websocket_tunnel.write_owed(&state.call, tunnel);
+    websocket_tunnel.write_pending(&state.call, tunnel);
     if (tunnel.phase != .closing) return;
     time_close(state);
-    // A frame that found no room leaves first, at colibri's next call. `write_owed` leaves a
+    // A frame that found no space leaves first, at colibri's next call. `write_pending` leaves a
     // frame there whenever a message or a frame waits behind it.
     if (tunnel.frame_len != 0) return;
     if (waits_for_close(tunnel)) return;
@@ -178,7 +178,7 @@ fn finish_unended(comptime spec: route.RouteSpec, app: anytype, state: anytype, 
 }
 
 /// Ends a call whose connection closes with no S message: `on_finish` sees `failure`, and the
-/// tunnel then owes the Close frame that colibri's connection writes.
+/// tunnel then must send the Close frame that colibri's connection writes.
 fn close_unended(comptime spec: route.RouteSpec, app: anytype, state: anytype, failure: connect.RpcError) void {
     finish_unended(spec, app, state, failure);
     state.tunnel.phase = .closing;
@@ -223,11 +223,11 @@ fn take_piece(comptime spec: route.RouteSpec, comptime handler: anytype, app: an
     // Bounded: each pass copies one octet at least.
     for (0..piece.len) |_| {
         if (rest.len == 0) return;
-        const room = tunnel.input[tunnel.input_len..];
+        const space = tunnel.input[tunnel.input_len..];
         // The frames read before left less than a frame's header, or than a control frame.
-        assert(room.len > 0);
-        const len = @min(room.len, rest.len);
-        @memcpy(room[0..len], rest[0..len]);
+        assert(space.len > 0);
+        const len = @min(space.len, rest.len);
+        @memcpy(space[0..len], rest[0..len]);
         tunnel.input_len += len;
         rest = rest[len..];
         try read_frames(spec, handler, app, state);
@@ -246,9 +246,9 @@ fn read_frames(comptime spec: route.RouteSpec, comptime handler: anytype, app: a
     var offset: usize = 0;
     // Bounded: each pass reads an octet, or one of the two events of a message's ends.
     for (0..constants.websocket_events_per_piece_max) |_| {
-        // A message that fills the storage leaves an inflater no room, and it would wait.
-        if (tunnel.message_type != null and message_room(state).len == 0) try stop_too_large(spec, handler, app, state);
-        const received = tunnel.connection.receive(tunnel.input[offset..tunnel.input_len], message_room(state)) catch {
+        // A message that fills the storage leaves an inflater no space, and it would wait.
+        if (tunnel.message_type != null and message_space(state).len == 0) try stop_too_large(spec, handler, app, state);
+        const received = tunnel.connection.receive(tunnel.input[offset..tunnel.input_len], message_space(state)) catch {
             fail_connection(spec, app, state);
             offset = tunnel.input_len;
             break;
@@ -267,16 +267,16 @@ fn read_frames(comptime spec: route.RouteSpec, comptime handler: anytype, app: a
 
 /// Where the next octets of the message being read go. A tunnel that closes reads on to find
 /// the client's Close frame, and drops each message: its octets go over the storage's start.
-fn message_room(state: anytype) []u8 {
+fn message_space(state: anytype) []u8 {
     if (state.tunnel.phase != .open) return &state.gathered;
     const start = state.gathered_len + marker_at + state.tunnel.message_len;
-    // `keep` takes no octet past the storage, so a message that fills it leaves no room.
+    // `keep` takes no octet past the storage, so a message that fills it leaves no space.
     assert(start <= state.gathered.len);
     return state.gathered[start..];
 }
 
 /// The peer's octets broke a rule of RFC 6455 or RFC 7692, so the connection failed (§7.1.7):
-/// it owes a Close frame with the rule's status code. Connect protocol, "Protocol Errors": text
+/// it must send a Close frame with the rule's status code. Connect protocol, "Protocol Errors": text
 /// that is not UTF-8 ends the stream with 1007 and a message past the limit with 1009, each
 /// with no S message.
 fn fail_connection(comptime spec: route.RouteSpec, app: anytype, state: anytype) void {
@@ -300,16 +300,16 @@ fn take_event(comptime spec: route.RouteSpec, comptime handler: anytype, app: an
             if (tunnel.order == .closed) return stop_protocol_error(spec, handler, app, state, "a message after the client's end of stream");
             // `take_body` keeps `request_bytes` of whole messages at most, and the storage holds
             // a marker and one octet past them.
-            assert(message_room(state).len != 0);
+            assert(message_space(state).len != 0);
         },
         .data => |bytes| try keep(spec, handler, app, state, bytes),
         .end => try take_message(spec, handler, app, state),
-        // RFC 6455 §5.5.2, §5.5.3: the connection owes the Pong of a Ping, and a Pong asks none.
+        // RFC 6455 §5.5.2, §5.5.3: the connection must send the Pong of a Ping, and a Pong asks none.
         .ping, .pong => {},
         .close => {
             // Connect protocol, "End of Stream and Cancellation": a connection that closes before
             // the server's S cancels the call, and the server does not attempt to send S. The
-            // connection owes the Close frame that answers the client's (RFC 6455 §5.5.1).
+            // connection must send the Close frame that answers the client's (RFC 6455 §5.5.1).
             if (tunnel.phase == .open) close_unended(spec, app, state, connection_closed);
         },
     }
@@ -322,9 +322,9 @@ fn keep(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype,
         tunnel.drained += bytes.len;
         return;
     }
-    const room = message_room(state);
-    if (bytes.len > room.len) return stop_too_large(spec, handler, app, state);
-    if (bytes.ptr != room.ptr) @memcpy(room[0..bytes.len], bytes);
+    const space = message_space(state);
+    if (bytes.len > space.len) return stop_too_large(spec, handler, app, state);
+    if (bytes.ptr != space.ptr) @memcpy(space[0..bytes.len], bytes);
     tunnel.message_len += bytes.len;
 }
 
@@ -333,7 +333,7 @@ fn take_message(comptime spec: route.RouteSpec, comptime handler: anytype, app: 
     const tunnel = &state.tunnel;
     const frame_type = tunnel.message_type.?;
     const message_len = tunnel.message_len;
-    // The room of the next message starts after the marker's place again.
+    // The space of the next message starts after the marker's place again.
     tunnel.message_type = null;
     tunnel.message_len = 0;
     // Connect protocol, "Connection Closure": a server that sent its Close frame stops
@@ -361,7 +361,7 @@ fn take_message(comptime spec: route.RouteSpec, comptime handler: anytype, app: 
         // Connect protocol, "End of Stream and Cancellation": until its S message the server
         // reads on, and a data message is a protocol error. The handler's end makes the S
         // message, so `serve` runs it after the octets that arrived with this message.
-        .client_end => state.end_owed = true,
+        .client_end => state.end_pending = true,
         // `read` refuses an S message from a client.
         .server_end => unreachable,
     }

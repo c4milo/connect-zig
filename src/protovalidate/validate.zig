@@ -12,8 +12,8 @@ pub const Error = walk_file.Error;
 
 /// Checks `message` against the rules of `T` and of each message it holds, and writes each
 /// violation into `report`. It returns `Invalid` when the message breaks a rule: the report
-/// then holds each violation it had room for, after those it held before, and is marked
-/// truncated when it had no room for one. A type with no rule passes.
+/// then holds each violation it had space for, after those it held before, and is marked
+/// truncated when it had no space for one. A type with no rule passes.
 ///
 /// A rule the module has no check for stops the build, with the message `rules_error` gives.
 pub fn validate(comptime T: type, message: *const T, options: Options, report: *report_file.Report) Error!void {

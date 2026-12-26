@@ -8,7 +8,7 @@
 //!
 //! ```zig
 //! const validation: protovalidate.InterceptorOptions = .{};
-//! const Values = struct { protovalidate: protovalidate.InterceptorRoom(connect, validation) = .{} };
+//! const Values = struct { protovalidate: protovalidate.InterceptorStorage(connect, validation) = .{} };
 //! const Validate = protovalidate.Interceptor(connect, Values, validation);
 //! // In the route options: .interceptors = &.{Validate}; in the route table: .Values = Values.
 //! ```
@@ -36,7 +36,7 @@ pub const InterceptorOptions = struct {
 /// What the error of a refused message points to, which must last until the reply is written:
 /// the route table's `.Values` holds one for each call, in a field `protovalidate` (decision
 /// 35). Each field starts undefined, so a call that refuses no message writes none of them.
-pub fn InterceptorRoom(comptime connect: type, comptime options: InterceptorOptions) type {
+pub fn InterceptorStorage(comptime connect: type, comptime options: InterceptorOptions) type {
     return struct {
         report: [options.report_bytes]u8 align(report_file.storage_alignment) = undefined,
         detail: [options.detail_bytes]u8 = undefined,
@@ -50,7 +50,7 @@ pub fn InterceptorRoom(comptime connect: type, comptime options: InterceptorOpti
 ///
 /// - A message that breaks a rule ends its call with `invalid_argument`. The error's message
 ///   names the first violation's field and what it broke, and its one detail is a
-///   `buf.validate.Violations` with each violation the report and the detail had room for.
+///   `buf.validate.Violations` with each violation the report and the detail had space for.
 /// - A rule that reads the time takes it from the program's `App`, in a field
 ///   `protovalidate_now: proto.wkt.Timestamp` that the program writes from its clock (decision
 ///   3). With no such field the call ends with `internal`.
@@ -64,15 +64,15 @@ pub fn InterceptorRoom(comptime connect: type, comptime options: InterceptorOpti
 ///
 /// `on_message` takes any context with `values`, as `connect_colibri`'s has it.
 pub fn Interceptor(comptime connect: type, comptime Values: type, comptime options: InterceptorOptions) type {
-    const Room = InterceptorRoom(connect, options);
-    comptime if (values_error(Values, Room)) |problem| @compileError(problem);
+    const Storage = InterceptorStorage(connect, options);
+    comptime if (values_error(Values, Storage)) |problem| @compileError(problem);
     return struct {
         pub fn on_message(app: anytype, ctx: anytype, comptime T: type, message: *const T) ?connect.RpcError {
             if (comptime !table.has_rules(T)) return null;
-            const room: *Room = &ctx.values(Values).protovalidate;
-            var report: Report = .init(&room.report);
+            const storage: *Storage = &ctx.values(Values).protovalidate;
+            var report: Report = .init(&storage.report);
             validate_file.validate(T, message, .{ .cpu_features = cpu_features_of(app), .now = now_of(app) }, &report) catch |failure| return switch (failure) {
-                error.Invalid => invalid(connect, room, report.violations()),
+                error.Invalid => invalid(connect, storage, report.violations()),
                 // A rule that cannot be checked fails closed: the handler does not take the
                 // message (decision 47).
                 error.TimeMissing => .{ .code = .internal, .message = "the server gives its validation no time" },
@@ -86,11 +86,11 @@ pub fn Interceptor(comptime connect: type, comptime Values: type, comptime optio
     };
 }
 
-/// What is wrong with the route table's `.Values` for an interceptor whose room is `Room`, or
+/// What is wrong with the route table's `.Values` for an interceptor whose space is `Storage`, or
 /// null.
-pub fn values_error(comptime Values: type, comptime Room: type) ?[]const u8 {
-    if (@hasField(Values, "protovalidate") and @FieldType(Values, "protovalidate") == Room) return null;
-    return "protovalidate.Interceptor: the route table's .Values needs a field `protovalidate: protovalidate.InterceptorRoom(connect, options) = .{}`, with the interceptor's own options";
+pub fn values_error(comptime Values: type, comptime Storage: type) ?[]const u8 {
+    if (@hasField(Values, "protovalidate") and @FieldType(Values, "protovalidate") == Storage) return null;
+    return "protovalidate.Interceptor: the route table's .Values needs a field `protovalidate: protovalidate.InterceptorStorage(connect, options) = .{}`, with the interceptor's own options";
 }
 
 /// The CPU features the program's `App` holds for a rule's regular expression. The module
@@ -112,14 +112,14 @@ fn now_of(app: anytype) ?proto.wkt.Timestamp {
     return app.protovalidate_now;
 }
 
-/// The error of a message that broke a rule, whose message and detail lie in `room`.
-fn invalid(comptime connect: type, room: anytype, violations: []const Violation) connect.RpcError {
-    const message = refusal_text.describe(violations, &room.message);
-    const encoded = encode_fitting(violations, &room.detail);
+/// The error of a message that broke a rule, whose message and detail lie in `storage`.
+fn invalid(comptime connect: type, storage: anytype, violations: []const Violation) connect.RpcError {
+    const message = refusal_text.describe(violations, &storage.message);
+    const encoded = encode_fitting(violations, &storage.detail);
     // An empty detail states no violation, so the error carries none.
     if (encoded.len == 0) return .{ .code = .invalid_argument, .message = message };
-    room.details[0] = .{ .type_name = pb.Violations.protobuf.full_name, .value = encoded };
-    return .{ .code = .invalid_argument, .message = message, .details = &room.details };
+    storage.details[0] = .{ .type_name = pb.Violations.protobuf.full_name, .value = encoded };
+    return .{ .code = .invalid_argument, .message = message, .details = &storage.details };
 }
 
 /// The binary encoding uses no CPU feature, so an encoder of none writes it (decision 53).

@@ -28,7 +28,7 @@ const SegmentKind = enum { literal, one, rest };
 const items_max = 4;
 /// The segments a drawn variable writes after its "=", at most. None writes `{var}`.
 const inner_max = 3;
-/// Room for a drawn template's text, and for a text of any octets.
+/// Storage for a drawn template's text, and for a text of any octets.
 const text_len_max = 256;
 
 /// A template as the grammar's structure, with the text that writes it.
@@ -213,7 +213,7 @@ const parts_of_field = 2;
 /// The marks a field adds to a query: "=" and "&".
 const marks_len = "=&".len;
 const escape_len = "%00".len;
-/// Room for a query: each octet of each part as an escape, with the marks of each field.
+/// Storage for a query: each octet of each part as an escape, with the marks of each field.
 const query_len_max = fields_max * (parts_of_field * part_len_max * escape_len + marks_len);
 
 /// The marks that a query holds as they are (RFC 3986 §3.4), and that the reader takes as
@@ -281,7 +281,7 @@ fn fuzz_query(_: void, smith: *testing.Smith) anyerror!void {
         try testing.expectEqualStrings(field.path, read.path);
         try testing.expectEqualStrings(field.text, read.text);
     }
-    // A query of any octets reads into the caller's room, or is refused.
+    // A query of any octets reads into the caller's space, or is refused.
     var input: [query_len_max]u8 = @splat(0);
     const any = transcoding_query.read_query(input[0..smith.slice(&input)], &octets, &out) catch return;
     try testing.expect(any.len <= out.len);
@@ -326,7 +326,7 @@ test "fuzz: fields written as a query read back as the fields, and any query rea
             .query = "tags=x&tags=y%20z%2B%25",
             .text = "&&a&=b&c=d=e",
         },
-        // No field, and a text of more fields than the room holds.
+        // No field, and a text of more fields than the space holds.
         .{ .fields = &.{}, .query = "", .text = "a=1&b=2&c=3&d=4&e=5" },
         // The most fields, empty names and values, octets that are not UTF-8, and the marks of a URI.
         .{

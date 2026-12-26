@@ -1,6 +1,6 @@
 //! The GitHub-style service of `proto/github/v1/github.proto`: RepositoryService in
 //! `repositories.zig` and IssueService in `issues.zig`, over the store of `store.zig`. A
-//! program's `App` holds the service's `Room` in its field `github`, so one route table may
+//! program's `App` holds the service's `Storage` in its field `github`, so one route table may
 //! serve these services beside other services (decision 41).
 //!
 //! Every route runs behind two interceptors:
@@ -18,14 +18,14 @@ const connect = @import("connect_zig").connect;
 const rpc = @import("connect_zig").connect_colibri;
 const github = @import("github");
 const store_file = @import("store.zig");
-const room_file = @import("room.zig");
+const storage_file = @import("storage.zig");
 const repositories = @import("repositories.zig");
 const issues = @import("issues.zig");
 const constants = @import("constants.zig");
 const Repositories = github.RepositoryService;
 const Issues = github.IssueService;
 
-pub const Room = room_file.Room;
+pub const Storage = storage_file.Storage;
 
 /// What a client of the fixed store knows: each user's token, the instant before the store's
 /// first change, the rate limit's index of anonymous callers, and their limit.
@@ -70,22 +70,22 @@ fn authenticate(required: bool, request: *const rpc.AnyRequest) ?connect.RpcErro
     return null;
 }
 
-fn count_call(room: *Room, request: *const rpc.AnyRequest, response: *rpc.AnyResponse) ?connect.RpcError {
-    const who: usize = if (room_file.caller(request)) |user| user + 1 else store_file.anonymous;
+fn count_call(storage: *Storage, request: *const rpc.AnyRequest, response: *rpc.AnyResponse) ?connect.RpcError {
+    const who: usize = if (storage_file.caller(request)) |user| user + 1 else store_file.anonymous;
     const limit: u32 = if (who == store_file.anonymous) constants.limit_anonymous else constants.limit_user;
-    const used = room.store.calls[who];
+    const used = storage.store.calls[who];
     response.add_header("x-ratelimit-limit", decimals[limit]) catch {};
     if (used >= limit) {
         response.add_header("x-ratelimit-remaining", decimals[0]) catch {};
         const detail: github.RateLimited = .{ .limit = @intCast(limit), .used = @intCast(used) };
-        return room_file.detailed(room, .resource_exhausted, "API rate limit exceeded", github.RateLimited, &detail);
+        return storage_file.detailed(storage, .resource_exhausted, "API rate limit exceeded", github.RateLimited, &detail);
     }
-    room.store.calls[who] = used + 1;
+    storage.store.calls[who] = used + 1;
     response.add_header("x-ratelimit-remaining", decimals[limit - used - 1]) catch {};
     return null;
 }
 
-/// The route options of a read or of a change: room for the longest message and JSON token, and
+/// The route options of a read or of a change: space for the longest message and JSON token, and
 /// the interceptors of the route.
 fn options_with(comptime interceptors: []const type) rpc.RouteOptions {
     return .{ .message_bytes = constants.message_bytes, .token_bytes = constants.token_bytes, .interceptors = interceptors };
@@ -93,7 +93,7 @@ fn options_with(comptime interceptors: []const type) rpc.RouteOptions {
 
 /// The handlers of both services over `App`, and their entries in a route table:
 /// `Service(App).routes`. Each handler passes the call to the function of the same name in
-/// `repositories.zig` or `issues.zig`, with the service's room.
+/// `repositories.zig` or `issues.zig`, with the service's storage.
 pub fn Service(comptime App: type) type {
     return struct {
         const Self = @This();

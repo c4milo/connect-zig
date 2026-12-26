@@ -176,7 +176,7 @@ test "a duration's parts, as Go's Hours, Minutes and Seconds truncate them" {
 }
 
 test "string of a duration is its seconds, with the fewest digits, and an s" {
-    var room: [constants.decimal_base * 4]u8 = undefined;
+    var space: [constants.decimal_base * 4]u8 = undefined;
     inline for (.{
         .{ Duration{ .seconds = 60, .nanos = 1_000_000 }, "60.001s" },
         .{ Duration{ .seconds = 90 }, "90s" },
@@ -184,8 +184,8 @@ test "string of a duration is its seconds, with the fewest digits, and an s" {
         .{ Duration{ .nanos = 1 }, "0.000000001s" },
         .{ Duration{}, "0s" },
     }) |case| {
-        var text: Text = .{ .room = &room };
+        var text: Text = .{ .space = &space };
         try write(case[0], &text);
-        try testing.expectEqualStrings(case[1], room[0..text.len]);
+        try testing.expectEqualStrings(case[1], space[0..text.len]);
     }
 }

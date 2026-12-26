@@ -84,7 +84,7 @@ const Greet = struct {
     }
 };
 
-/// Room for one response's strings, details and metadata.
+/// Storage for one response's strings, details and metadata.
 const Reading = struct {
     message: [constants.call_buffer_len]u8,
     work: [constants.call_buffer_len]u8,
@@ -118,7 +118,7 @@ const State = struct {
     reading: Reading,
     ca_pem: [constants.pem_len_max]u8,
     anchor_der: [constants.der_len_max]u8,
-    anchor_room: [constants.anchors_max]tls.Anchor,
+    anchor_storage: [constants.anchors_max]tls.Anchor,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -142,7 +142,7 @@ pub fn main(init: std.process.Init) !void {
     const ca = try std.Io.Dir.cwd().readFile(init.io, ca_path, &state.ca_pem);
     // The client judges the server's chain at this instant (RFC 5280 §4.1.2.5).
     const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
-    const anchors = try tls.pem.anchors(ca, &state.anchor_der, &state.anchor_room);
+    const anchors = try tls.pem.anchors(ca, &state.anchor_der, &state.anchor_storage);
     const trust: tls.Trust = .{ .web_pki = .{ .anchors = anchors, .server_name = server_name } };
     for (&state.http_clients, rounds) |*running, round| {
         try run_round(state, running, round, .{ .trust = trust, .crypto = crypto }, port, unix_seconds);

@@ -43,7 +43,7 @@ pub fn write(failure: ?RpcError, buffer: []u8, out: []Header, cpu_features: plat
     used += message.len;
     count = add(out, count, "grpc-message", message);
     if (status.details.len == 0) return out[0..count];
-    // The Status's octets go in the second half of the room, and their base64 in the first.
+    // The Status's octets go in the second half of the space, and their base64 in the first.
     const half = (buffer.len - used) / constants.storage_halves;
     const status_bytes = try rpc_error.encode_status(status, buffer[used + half ..], buffer[used..][0..half]);
     // gRPC PROTOCOL-HTTP2.md: a "-bin" value is base64, written without padding.
@@ -278,11 +278,11 @@ fn status_only(text: []const u8, name: []const u8) ?[]const u8 {
 }
 
 /// Storage for a read of a status alone.
-const status_room_len = 16;
+const status_space_len = 16;
 
 fn read_status(text: []const u8) ?RpcError {
-    var message: [status_room_len]u8 = @splat(0);
-    var status: [status_room_len]u8 = @splat(0);
+    var message: [status_space_len]u8 = @splat(0);
+    var status: [status_space_len]u8 = @splat(0);
     var details: [1]rpc_error.Detail = .{.{ .type_name = "", .value = "" }};
     return read(text, status_only, .{ .message = &message, .status = &status, .details = &details, .cpu_features = test_cpu_features });
 }
@@ -351,10 +351,10 @@ fn reference_code(text: []const u8) ?Code {
     return Code.from_number(@intCast(number));
 }
 
-fn check_percent(value: []const u8, room: usize) !void {
+fn check_percent(value: []const u8, space: usize) !void {
     var want: [fuzz_input_len_max]u8 = @splat(0);
     var got: [fuzz_input_len_max]u8 = @splat(0);
-    try testing.expectEqualSlices(u8, reference_decode(value, want[0..room]), percent_decode(value, got[0..room]));
+    try testing.expectEqualSlices(u8, reference_decode(value, want[0..space]), percent_decode(value, got[0..space]));
     var encoded: [fuzz_input_len_max * protocol.percent_escape_len]u8 = @splat(0);
     try testing.expectEqualSlices(u8, value, percent_decode(try percent_encode(value, &encoded), &got));
 }

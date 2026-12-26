@@ -84,7 +84,7 @@ test "the idle timeout ends a silent call with unavailable and 3102 when it pass
     const idle = 8 * second;
     var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
-    // The call counts the silence in spans of a quarter of the timeout.
+    // The call counts the idle time in spans of a quarter of the timeout.
     for (0..3) |_| try pass(&fixture, idle / 4);
     try testing.expectEqual(@as(usize, 0), (try fixture.read_sent()).len);
     try pass(&fixture, idle / 4);
@@ -93,7 +93,7 @@ test "the idle timeout ends a silent call with unavailable and 3102 when it pass
     try testing.expectEqual(@as(usize, 0), (try fixture.read_sent()).len);
 }
 
-test "an octet of the server's in a span starts the silence again" {
+test "an octet of the server's in a span starts the idle time again" {
     const idle = 8 * second;
     var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
@@ -122,7 +122,7 @@ test "an idle timeout that its spans do not divide ends when it passed" {
 test "a Ping interval and an idle timeout share one timer" {
     var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = 3 * second, .idle_ns = 8 * second } };
     try opened(&fixture);
-    // Each span ends at the next Ping or the next count of the silence, whichever comes first:
+    // Each span ends at the next Ping or the next count of the idle time, whichever comes first:
     // Pings at 3 s and 6 s, and the timeout at 8 s. The client's own Pings count no octet of
     // the server's.
     const spans = [_]u64{ 2 * second, second, 2 * second, second };
@@ -136,7 +136,7 @@ test "a Ping interval and an idle timeout share one timer" {
     try expect_timed_out(&fixture);
 }
 
-test "a call that waits for room in its response buffer counts no silence" {
+test "a call that waits for space in its response buffer counts no idle time" {
     const idle = 8 * second;
     var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = null, .idle_ns = idle } };
     try opened(&fixture);
@@ -153,7 +153,7 @@ test "a call that waits for room in its response buffer counts no silence" {
     try testing.expectEqualStrings("n" ** 20, try fixture.read_notes(&texts));
 }
 
-test "a Ping that the request buffer has no room for leaves between a message's fragments" {
+test "a Ping that the request buffer has no space for leaves between a message's fragments" {
     const interval = 10 * second;
     var fixture: Chat = .{ .tunnel_options = .{ .ping_interval_ns = interval, .idle_ns = null } };
     try opened(&fixture);

@@ -265,13 +265,13 @@ test "two CEL rules that format each keep their own message" {
     try expect(Text, .string, rules, "ab", "first");
 }
 
-test "a formatted message with no room in the report ends validate as a full report does" {
+test "a formatted message with no space in the report ends validate as a full report does" {
     const rules: pb.FieldRules = comptime .{ .cel = .of(&.{.{ .id = "long", .expression = "'too long: %s'.format([this])" }}) };
     const T = support.One(Text, .string, rules);
-    // Room for one violation and its path, and no octet of a text.
+    // Storage for one violation and its path, and no octet of a text.
     var storage: [@sizeOf(report_file.Violation) + @sizeOf(report_file.Element)]u8 align(report_file.storage_alignment) = undefined;
     var report: report_file.Report = .init(&storage);
-    // A value longer than the whole storage, so `format` itself finds no room.
+    // A value longer than the whole storage, so `format` itself finds no space.
     const long = "a" ** storage.len;
     const message: T = .{ .val = long };
     try testing.expectError(error.Invalid, validate_file.validate(T, &message, .{ .cpu_features = .target() }, &report));

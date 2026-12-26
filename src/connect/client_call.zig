@@ -114,14 +114,14 @@ pub fn request(client: *const Client, comptime method: method_file.Method, optio
     return result;
 }
 
-/// Writes one message of a streamed request into `room`, in its envelope, and returns its octets
+/// Writes one message of a streamed request into `space`, in its envelope, and returns its octets
 /// (Connect protocol, "Streaming-Request"; PROTOCOL-HTTP2.md, "Length-Prefixed-Message"). The
 /// request `request` built with no message holds the headers; each message then goes out as it
 /// is written. gzip compresses through `work`. `Client.write_message` is this function.
-pub fn write_message(client: *const Client, comptime T: type, built: *const Request, options: *const Options, message: *const T, room: []u8, work: []u8) Error!usize {
+pub fn write_message(client: *const Client, comptime T: type, built: *const Request, options: *const Options, message: *const T, space: []u8, work: []u8) Error!usize {
     assert(built.wire_format.enveloped);
     assert(built.body.len == 0);
-    const placed = try place(client, T, built.wire_format, options.*, message, room, work);
+    const placed = try place(client, T, built.wire_format, options.*, message, space, work);
     return placed.len;
 }
 
@@ -131,17 +131,17 @@ fn add_extra_headers(result: *Request, headers: []const Header) error{TooManyHea
 }
 
 /// Writes one message into the body: bare for Connect unary, else in an envelope. It is encoded
-/// in place, after room for its prefix, so it is not copied from scratch storage; a compressed
+/// in place, after space for its prefix, so it is not copied from scratch storage; a compressed
 /// message goes into `work` and is copied back.
-fn place(client: *const Client, comptime T: type, wire_format: protocol.WireFormat, options: Options, message: *const T, room: []u8, work: []u8) Error!struct { len: usize, compressed: bool } {
+fn place(client: *const Client, comptime T: type, wire_format: protocol.WireFormat, options: Options, message: *const T, space: []u8, work: []u8) Error!struct { len: usize, compressed: bool } {
     const prefix_len: usize = if (wire_format.enveloped) flag_prefix_len else 0;
-    if (room.len < prefix_len) return error.NoSpaceLeft;
-    const encoded = try message_codec.encode(T, options.codec, message, room[prefix_len..], client.cpu_features);
+    if (space.len < prefix_len) return error.NoSpaceLeft;
+    const encoded = try message_codec.encode(T, options.codec, message, space[prefix_len..], client.cpu_features);
     const result = try message_codec.compress_request(options.request_coding, &client.encoders, encoded, work, options.compress_len_min, client.cpu_features);
-    // A coding that cannot shrink the message makes it longer than the room it was encoded in.
-    if (result.octets.len > room.len - prefix_len) return error.NoSpaceLeft;
-    if (result.compressed) @memcpy(room[prefix_len..][0..result.octets.len], result.octets);
-    if (wire_format.enveloped) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, room[0..flag_prefix_len]);
+    // A coding that cannot shrink the message makes it longer than the space it was encoded in.
+    if (result.octets.len > space.len - prefix_len) return error.NoSpaceLeft;
+    if (result.compressed) @memcpy(space[prefix_len..][0..result.octets.len], result.octets);
+    if (wire_format.enveloped) envelope.write_prefix(.{ .compressed = result.compressed }, result.octets.len, space[0..flag_prefix_len]);
     return .{ .len = prefix_len + result.octets.len, .compressed = result.compressed };
 }
 
@@ -151,16 +151,16 @@ const flag_prefix_len = constants.protocol.envelope_prefix_len;
 fn add_protocol_headers(result: *Request, wire_format: protocol.WireFormat, client: *const Client, options: Options, compressed: bool, values: []u8) error{NoSpaceLeft}!void {
     if (values.len < compression.accept_list_len_max + constants.protocol.connect_timeout_digits_max) return error.NoSpaceLeft;
     const accept = client.decoders.accept_list(values[0..compression.accept_list_len_max]);
-    const timeout_room = values[compression.accept_list_len_max..][0..constants.protocol.connect_timeout_digits_max];
+    const timeout_space = values[compression.accept_list_len_max..][0..constants.protocol.connect_timeout_digits_max];
     switch (wire_format.protocol) {
-        .connect => add_connect_headers(result, wire_format, options, compressed, accept, timeout_room),
-        .grpc, .grpc_web => add_grpc_headers(result, wire_format, options, accept, timeout_room),
+        .connect => add_connect_headers(result, wire_format, options, compressed, accept, timeout_space),
+        .grpc, .grpc_web => add_grpc_headers(result, wire_format, options, accept, timeout_space),
         // `request` builds no transcoded call (decision 57).
         .http => unreachable,
     }
 }
 
-fn add_connect_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, compressed: bool, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
+fn add_connect_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, compressed: bool, accept: []const u8, timeout_space: *[constants.protocol.connect_timeout_digits_max]u8) void {
     // Connect protocol: Connect-Protocol-Version names the version on every POST.
     result.add("connect-protocol-version", constants.protocol.connect_protocol_version);
     const encoding_name = if (wire_format.enveloped) "connect-content-encoding" else "content-encoding";
@@ -168,17 +168,17 @@ fn add_connect_headers(result: *Request, wire_format: protocol.WireFormat, optio
     const announced = compressed or (wire_format.enveloped and options.request_coding != .identity);
     if (announced) result.add(encoding_name, options.request_coding.name());
     if (accept.len != 0) result.add(accept_name, accept);
-    if (options.timeout_ns) |nanos| result.add("connect-timeout-ms", timeout.format_connect(nanos, timeout_room));
+    if (options.timeout_ns) |nanos| result.add("connect-timeout-ms", timeout.format_connect(nanos, timeout_space));
 }
 
-fn add_grpc_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, accept: []const u8, timeout_room: *[constants.protocol.connect_timeout_digits_max]u8) void {
+fn add_grpc_headers(result: *Request, wire_format: protocol.WireFormat, options: Options, accept: []const u8, timeout_space: *[constants.protocol.connect_timeout_digits_max]u8) void {
     // PROTOCOL-HTTP2.md: a gRPC client sends "te: trailers"; PROTOCOL-WEB.md names x-grpc-web
     // for a gRPC-Web client.
     if (wire_format.protocol == .grpc) result.add("te", "trailers") else result.add("x-grpc-web", "1");
     if (options.request_coding != .identity) result.add("grpc-encoding", options.request_coding.name());
     if (accept.len != 0) result.add("grpc-accept-encoding", accept);
-    const grpc_room = timeout_room[0 .. constants.protocol.grpc_timeout_digits_max + 1];
-    if (options.timeout_ns) |nanos| result.add("grpc-timeout", timeout.format_grpc(nanos, grpc_room));
+    const grpc_space = timeout_space[0 .. constants.protocol.grpc_timeout_digits_max + 1];
+    if (options.timeout_ns) |nanos| result.add("grpc-timeout", timeout.format_grpc(nanos, grpc_space));
 }
 
 fn request_get(client: *const Client, comptime method: method_file.Method, options: Options, message: *const method.Request, buffers: Buffers) Error!Request {
@@ -290,9 +290,9 @@ test "a client asked for a coding compresses even a short message, and names the
     // Connect protocol, "Unary-Get-Request": a GET names its message's coding in its query.
     const fetch = try request(&gzip_client, say, &.{ .use_get = true, .request_coding = .gzip }, &.{.{ .text = "hi" }}, &call_buffers);
     try testing.expect(std.mem.indexOf(u8, fetch.target, "compression=gzip") != null);
-    // gzip makes the message longer than the body's room, which then refuses it.
-    const short_room: Buffers = .{ .body = buffers[0][0..8], .scratch = call_buffers.scratch, .values = &buffers[3] };
-    try testing.expectError(error.NoSpaceLeft, request(&gzip_client, say, &.{ .request_coding = .gzip }, &.{.{ .text = "hi" }}, &short_room));
+    // gzip makes the message longer than the body's space, which then refuses it.
+    const short_space: Buffers = .{ .body = buffers[0][0..8], .scratch = call_buffers.scratch, .values = &buffers[3] };
+    try testing.expectError(error.NoSpaceLeft, request(&gzip_client, say, &.{ .request_coding = .gzip }, &.{.{ .text = "hi" }}, &short_space));
 }
 
 const platform = @import("stdx").platform;

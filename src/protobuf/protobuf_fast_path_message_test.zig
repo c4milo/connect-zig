@@ -2,7 +2,7 @@
 //! method, step 5), beside protobuf_fast_path_test.zig's harness of single values:
 //!
 //! - A nested message encodes as a reference encoder writes it, at each child length from 0 to
-//!   16 octets and on each side of the lengths whose prefix takes 2 and 3 octets, in every room
+//!   16 octets and on each side of the lengths whose prefix takes 2 and 3 octets, in every space
 //!   from too small to past its length.
 //! - A packed field yields the elements a reference wrote, at each count from 0, packed, split
 //!   and mixed with unpacked records, for each varint kind and for an open and a closed enum.
@@ -38,17 +38,17 @@ const Wrap = struct {
 
 /// The longest payload the sweeps write: 2^14 + 2, past the lengths whose prefix takes 3 octets.
 const payload_len_max = 16_386;
-/// Room for the tags and prefixes around a payload, at every level a sweep nests it in.
+/// Storage for the tags and prefixes around a payload, at every level a sweep nests it in.
 const prefixes_len_max = 64;
 /// The most copies of the payload one message of a sweep holds.
 const payload_copies_max = 4;
-/// Room for the largest message of a sweep.
+/// Storage for the largest message of a sweep.
 const encoded_len_max = payload_copies_max * (payload_len_max + prefixes_len_max);
 /// The field number of the packed field, and of the field its records skip over.
 const packed_number = 1;
 const skipped_number = 2;
-/// How far below and above its length a sweep gives an encoding room.
-const room_margin = 8;
+/// How far below and above its length a sweep gives an encoding space.
+const space_margin = 8;
 
 /// Writes octets one at a time, with varints from the reference, into a buffer it never outgrows.
 const Out = struct {
@@ -104,7 +104,7 @@ fn record_len(number: u32, body_len: usize) usize {
     return tag_len + harness.reference_write(body_len, &groups) + body_len;
 }
 
-/// Encodes `message` in every room from `room_margin` below its length to as far above it, and
+/// Encodes `message` in every space from `space_margin` below its length to as far above it, and
 /// requires the reference's octets, or `error.NoSpaceLeft` where they do not fit.
 fn check_encode(message: *const Wrap) !void {
     var want_storage: [encoded_len_max]u8 = @splat(0);
@@ -112,9 +112,9 @@ fn check_encode(message: *const Wrap) !void {
     reference_encode(message, &want);
     try testing.expectEqual(want.len, try proto.encoded_len(Wrap, message));
     var got: [encoded_len_max]u8 = @splat(0);
-    for (want.len -| room_margin..want.len + room_margin + 1) |room| {
-        const result = support.encoder.encode(Wrap, message, got[0..room], .{ .format = .binary });
-        if (room < want.len) {
+    for (want.len -| space_margin..want.len + space_margin + 1) |space| {
+        const result = support.encoder.encode(Wrap, message, got[0..space], .{ .format = .binary });
+        if (space < want.len) {
             try testing.expectError(error.NoSpaceLeft, result);
         } else {
             try testing.expectEqualSlices(u8, want_storage[0..want.len], try result);
@@ -122,7 +122,7 @@ fn check_encode(message: *const Wrap) !void {
     }
 }
 
-test "a nested message encodes as the reference, at each child length and in every room" {
+test "a nested message encodes as the reference, at each child length and in every space" {
     // Each length from 0 to 16, and those on each side of the lengths whose prefix takes 2 and 3
     // octets.
     const payload_lens = [_]usize{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 124, 125, 126, 127, 128, 129, 130, 16_380, 16_381, 16_382, 16_383, 16_384, 16_385, 16_386 };
@@ -139,7 +139,7 @@ test "a nested message encodes as the reference, at each child length and in eve
     }
 }
 
-test "a chain of children encodes as the reference, at each depth and in every room" {
+test "a chain of children encodes as the reference, at each depth and in every space" {
     var chain: [constants.limits.depth_max / 4]Wrap = @splat(.{});
     var payload: [16]u8 = @splat('y');
     for (0..payload.len + 1) |len| {

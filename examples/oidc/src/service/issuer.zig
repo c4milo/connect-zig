@@ -45,9 +45,9 @@ pub fn second_key() Key {
     return .init("key-2", constants.second_seed);
 }
 
-/// The room of one token: the token, and the JSON of one part before the token holds it in
+/// The storage of one token: the token, and the JSON of one part before the token holds it in
 /// base64url. A program keeps it in its state (decision 42).
-pub const TokenRoom = struct {
+pub const TokenStorage = struct {
     text: [token_len_max]u8 = undefined,
     scratch: [token_len_max]u8 = undefined,
 };
@@ -104,15 +104,15 @@ pub const Claims = struct {
     admin: bool = false,
 };
 
-/// A token that `key` signed, in `room.text`: the header, the claims and the signature, each in
+/// A token that `key` signed, in `storage.text`: the header, the claims and the signature, each in
 /// base64url, with a '.' between them (RFC 7515 §7.1). The token stays valid until the next call
-/// writes into `room`.
-pub fn token(room: *TokenRoom, key: *const Key, claims: *const Claims) []const u8 {
-    var text: Text = .{ .buffer = &room.text };
-    // The function writes each part as JSON into the scratch room, then encodes it into the token.
-    text.encoded(std.fmt.bufPrint(&room.scratch, "{{\"alg\":\"ES256\",\"typ\":\"JWT\",\"kid\":\"{s}\"}}", .{key.id}) catch unreachable);
+/// writes into `storage`.
+pub fn token(storage: *TokenStorage, key: *const Key, claims: *const Claims) []const u8 {
+    var text: Text = .{ .buffer = &storage.text };
+    // The function writes each part as JSON into the scratch storage, then encodes it into the token.
+    text.encoded(std.fmt.bufPrint(&storage.scratch, "{{\"alg\":\"ES256\",\"typ\":\"JWT\",\"kid\":\"{s}\"}}", .{key.id}) catch unreachable);
     text.raw(".");
-    text.encoded(payload_of(&room.scratch, claims));
+    text.encoded(payload_of(&storage.scratch, claims));
     // RFC 7515 §5.1: the signature is over the first two parts and the '.' between them. With
     // no noise the signature is RFC 6979's, so the same token comes out each run.
     const signature = (key.pair.sign(text.written(), null) catch unreachable).toBytes();

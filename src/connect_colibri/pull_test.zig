@@ -85,7 +85,7 @@ test "decision 33: a Connect stream ends with its end-stream envelope after the 
     try testing.expectEqual(@as(usize, 0), fixture.engine.cancelled);
 }
 
-test "decision 33: a gRPC-Web stream ends with its trailers frame, written when it has room" {
+test "decision 33: a gRPC-Web stream ends with its trailers frame, written when it has space" {
     var fixture: Fixture = .{ .engine = .{} };
     fixture.call("/test.Svc/Count", "application/grpc-web+proto", notes_long, true);
     // One octet for each `writable`: every write but the first finds the memory full.
@@ -173,7 +173,7 @@ fn sweep_one(fixture: *Fixture, content_type: []const u8, total: u32, fails: boo
     return notes;
 }
 
-test "decision 33: gRPC's trailers wait for room, whatever the notes before them left" {
+test "decision 33: gRPC's trailers wait for space, whatever the notes before them left" {
     var fixture: Fixture = undefined;
     for (1..sweep_max + 1) |total| {
         var plain = try sweep_one(&fixture, "application/grpc+proto", @intCast(total), false);
@@ -187,7 +187,7 @@ test "decision 33: gRPC's trailers wait for room, whatever the notes before them
     }
 }
 
-test "decision 33: the end of a body waits for room, whatever the notes before it left" {
+test "decision 33: the end of a body waits for space, whatever the notes before it left" {
     var fixture: Fixture = undefined;
     for (1..sweep_max + 1) |total| {
         var web = try sweep_one(&fixture, "application/grpc-web+proto", @intCast(total), true);
@@ -199,7 +199,7 @@ test "decision 33: the end of a body waits for room, whatever the notes before i
     }
 }
 
-test "decision 33: a held note of message_bytes octets keeps room for its envelope's prefix" {
+test "decision 33: a held note of message_bytes octets keeps space for its envelope's prefix" {
     var fixture: Fixture = .{ .engine = .{}, .app = .{ .note_len = support.note_len_exact } };
     fixture.call("/test.Svc/Count", "application/grpc+proto", notes_long, true);
     try fixture.drain(window);
@@ -247,7 +247,7 @@ test "decision 33: a bidirectional stream answers each note at once, then stream
 
 test "decision 33: a note a response stream sends goes out after the note the call holds" {
     // The engine takes the echo and then blocks, so the first notes fill the memory, and the
-    // route holds the note that found no room.
+    // route holds the note that found no space.
     var fixture: Fixture = .{ .engine = .{ .window = window_echo }, .app = .{ .early = true } };
     fixture.call("/test.Svc/Chat", "application/grpc+proto", 12, false);
     fixture.writable();
@@ -303,7 +303,7 @@ test "decision 33: the end of a Connect stream waits while every run is held" {
 
 test "decision 33: a response stream's note whose flush fails still goes out, and is no error" {
     // colibri's flush fails when its octets stay in the writer, every slot holds a run, and the
-    // writer's region has no room for one more octet. The octets go out later, so the note was
+    // writer's region has no space for one more octet. The octets go out later, so the note was
     // sent: each note is delivered or reported unsent, never both.
     const zeros = "0" ** flood_first_len_max;
     for (1..flood_first_len_max + 1) |first_len| {

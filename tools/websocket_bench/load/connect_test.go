@@ -83,8 +83,8 @@ func TestReadEndFailsOnAnError(t *testing.T) {
 	if _, err = readEnd([]byte(`{}`)); err != nil {
 		t.Fatalf("an empty S message fails: %v", err)
 	}
-	_, err = readEnd([]byte(`{"error":{"code":"resource_exhausted","message":"no room"}}`))
-	if err == nil || !strings.Contains(err.Error(), "resource_exhausted") || !strings.Contains(err.Error(), "no room") {
+	_, err = readEnd([]byte(`{"error":{"code":"resource_exhausted","message":"no space"}}`))
+	if err == nil || !strings.Contains(err.Error(), "resource_exhausted") || !strings.Contains(err.Error(), "no space") {
 		t.Fatalf("an S message with an error reads as %v", err)
 	}
 	if _, err = readEnd([]byte(`{"error":`)); err == nil {

@@ -23,8 +23,8 @@ const protobuf_encoder: proto.Encoder = .init(cpu_features);
 
 /// Octets of a frame a test's client writes or inflates, at most: twice a message hold its
 /// header, and what deflate adds to a message it does not shorten.
-const frame_len_max = frame_room_per_message * message_bytes;
-const frame_room_per_message = 2;
+const frame_len_max = frame_space_per_message * message_bytes;
+const frame_space_per_message = 2;
 /// The frames of one message a test's client writes, at most.
 const frames_per_message_max = 4;
 /// The events one read of the tunnel takes at most.
@@ -294,9 +294,9 @@ pub const Fixture = struct {
         fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = bytes, .end = false } });
     }
 
-    /// Reports the `writable` the engine owes, as a program passes it to the router.
+    /// Reports the `writable` that the engine still has to report, as a program passes it to the router.
     pub fn writable(fixture: *Fixture) void {
-        fixture.engine.owed = false;
+        fixture.engine.pending = false;
         fixture.handle(.{ .writable = .{ .id = request_id, .user_data = fixture.engine.user_data } });
     }
 

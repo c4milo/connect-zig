@@ -1,8 +1,8 @@
 //! The covers service, library.v1.CoverService: the cover of each book that the library service's
-//! room holds. A cover is a `google.api.HttpBody`, which connect-zig ships. So a transcoded call
+//! storage holds. A cover is a `google.api.HttpBody`, which connect-zig ships. So a transcoded call
 //! sends and gets a cover's octets as the raw body, under the cover's content type (decision 57
 //! as amended on 2026-12-08). A program's `App` serves it beside the library service, with the
-//! same room.
+//! same space.
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect_zig").connect;
@@ -15,7 +15,7 @@ const service = @import("service.zig");
 const no_cover: connect.RpcError = .{ .code = .not_found, .message = "the book has no cover" };
 const big_cover: connect.RpcError = .{ .code = .invalid_argument, .message = "a cover is longer than the library keeps" };
 
-/// A book's cover, in the room's own memory. A request's octets last one call.
+/// A book's cover, in the storage's own memory. A request's octets last one call.
 pub const Kept = struct {
     held: bool = false,
     content_type: [constants.text_len_max]u8 = undefined,
@@ -34,7 +34,7 @@ pub const Kept = struct {
         kept.held = true;
     }
 
-    /// The cover as a message, whose octets point into the room.
+    /// The cover as a message, whose octets point into the storage.
     fn body(kept: *const Kept) HttpBody {
         assert(kept.held);
         return .{ .content_type = kept.content_type[0..kept.content_type_len], .data = kept.data[0..kept.data_len] };
@@ -42,7 +42,7 @@ pub const Kept = struct {
 };
 
 /// The service's handlers over `App`, and their entries in a route table: `Service(App).routes`.
-/// Each passes the call's messages to the function below, with the library service's room.
+/// Each passes the call's messages to the function below, with the library service's storage.
 pub fn Service(comptime App: type) type {
     return struct {
         /// The Connect route of each method, then the transcoded route of each rule.
@@ -69,8 +69,8 @@ fn refusal_of(cover: *const HttpBody) ?connect.RpcError {
     return null;
 }
 
-fn get_cover_in(room: *service.Room, request: *const covers.GetCoverRequest, response: *HttpBody) ?connect.RpcError {
-    const slot = room.find(request.name) orelse return service.no_book;
+fn get_cover_in(storage: *service.Storage, request: *const covers.GetCoverRequest, response: *HttpBody) ?connect.RpcError {
+    const slot = storage.find(request.name) orelse return service.no_book;
     if (!slot.cover.held) return no_cover;
     response.* = slot.cover.body();
     return null;
@@ -78,8 +78,8 @@ fn get_cover_in(room: *service.Room, request: *const covers.GetCoverRequest, res
 
 /// Keeps the cover of the book `name`. In a transcoded call, the name comes from the path, and the
 /// cover is the request's body, under its Content-Type.
-fn update_cover_in(room: *service.Room, request: *const covers.UpdateCoverRequest, response: *covers.Cover) ?connect.RpcError {
-    const slot = room.find(request.name) orelse return service.no_book;
+fn update_cover_in(storage: *service.Storage, request: *const covers.UpdateCoverRequest, response: *covers.Cover) ?connect.RpcError {
+    const slot = storage.find(request.name) orelse return service.no_book;
     const cover: HttpBody = request.cover orelse .{};
     if (refusal_of(&cover)) |refusal| return refusal;
     slot.cover.set(&cover);

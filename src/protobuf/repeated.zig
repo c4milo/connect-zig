@@ -119,7 +119,7 @@ fn ItemOf(comptime T: type, comptime element_kind: Kind) type {
     return if (element_kind.holds_message()) *const T else T;
 }
 
-/// Room for one message of a view. A field of numbers or strings takes none.
+/// Storage for one message of a view. A field of numbers or strings takes none.
 fn Slot(comptime T: type, comptime element_kind: Kind) type {
     return if (element_kind.holds_message()) T else void;
 }

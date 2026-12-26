@@ -192,11 +192,11 @@ their `on_call`, so the cap changes nothing for them. Of two caps the shorter st
 
 ```zig
 /// Writes the counts of messages the call read and wrote as trailers. The trailers go out as
-/// soon as `on_finish` returns, so one room serves every call.
-fn count_finish(room: *Room, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
+/// soon as `on_finish` returns, so one storage serves every call.
+fn count_finish(storage: *Storage, ctx: *rpc.Context, response: *rpc.AnyResponse, failure: ?connect.RpcError) ?connect.RpcError {
     // A u64 has at most `count_len_max` digits, so each count fits.
-    const received = std.fmt.bufPrint(&room.received_digits, "{d}", .{ctx.received()}) catch unreachable;
-    const sent = std.fmt.bufPrint(&room.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
+    const received = std.fmt.bufPrint(&storage.received_digits, "{d}", .{ctx.received()}) catch unreachable;
+    const sent = std.fmt.bufPrint(&storage.sent_digits, "{d}", .{ctx.sent()}) catch unreachable;
     response.add_trailer(received_trailer, received) catch {};
     response.add_trailer(sent_trailer, sent) catch {};
     return failure;
@@ -236,8 +236,8 @@ pub fn wait_for_note(app: *App, ctx: *rpc.Context, request: *const rpc.Request(w
 - **Errors.** Return `ctx.fail(.{ .code = .not_found })` for an error that the client reads. Each
   other error reaches it as `internal`, with no name.
 - **Replies.** The route writes the reply after the handler ended, so a string of a row or of a
-  local goes through `ctx.copy`, and a list through `ctx.room(T, count)`. The route's
-  `wait_room_bytes` bounds both.
+  local goes through `ctx.copy`, and a list through `ctx.reserve(T, count)`. The route's
+  `wait_storage_bytes` bounds both.
 - **Streams.** A server stream takes an `*rpc.WaitingResponseStream(Res)`, and waits for each
   `stream.send(&message)`. A client that reads slowly holds the handler back.
 - **Values.** Set the route option `Values` to the route table's `.Values`, and `ctx.values` works
@@ -251,15 +251,15 @@ A client stream, a bidirectional stream, a type handler, and a call over WebSock
 The routes share one context, your `App`. It holds your program's state, and the CPU features
 your program detected: each route reads and writes its messages with them. An `App` with no
 field `cpu_features` stops the build. ELIZA's `App` holds the CPU features and its service's
-room:
+storage:
 
 ```zig
-/// What the routes read: ELIZA's room.
+/// What the routes read: ELIZA's storage.
 pub const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
-    eliza: service.Room = .{},
+    eliza: service.Storage = .{},
 };
 ```
 
@@ -286,7 +286,7 @@ The router holds the memory of each call it answers at once, and gives no size a
 
 Set the first two above the routes' `message_bytes`. Each call also holds storage of 4 times
 `message_bytes`, into which a binary request's repeated fields are read once ([decision 37](decisions.md)).
-A decoded message takes more room than its octets. A request whose lists do not fit is still
+A decoded message takes more space than its octets. A request whose lists do not fit is still
 answered, but each read of such a list parses it again: give your context a field
 `messages_past_storage: u64` to count them, and raise the route's `storage_bytes` when it grows.
 Each call also holds two buffers of `message_bytes` for its reply. A method whose replies are
@@ -446,7 +446,7 @@ const crypto = stdx.crypto.init(state.client.cpu_features, secure.random());
 const ca = try std.Io.Dir.cwd().readFile(init.io, ca_path, &state.ca_pem);
 // The client judges the server's chain at this instant (RFC 5280 §4.1.2.5).
 const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
-const anchors = try tls.pem.anchors(ca, &state.anchor_der, &state.anchor_room);
+const anchors = try tls.pem.anchors(ca, &state.anchor_der, &state.anchor_storage);
 const trust: tls.Trust = .{ .web_pki = .{ .anchors = anchors, .server_name = server_name } };
 ```
 
@@ -529,7 +529,7 @@ pub const Values = struct {
 /// here, by its path.
 const Auth = oidc.Interceptor(Values, .{ .exclude = &.{AccountService.status.path()} });
 
-/// The route options of each method: room for a message and a JSON token of the longest text,
+/// The route options of each method: space for a message and a JSON token of the longest text,
 /// and `Auth` around the handler.
 pub const route_options: rpc.RouteOptions = .{
     .message_bytes = constants.message_len_max,
@@ -736,7 +736,7 @@ try chat.call.start(rounds.pool());
 The program then passes each event of the exchange on, as for a streamed `ClientCall`. From
 the `headers` event on, the call's `Sender` writes each message, and `reader.next` reads each
 answer that arrived whole. Once it read, the program calls `on_read`: an answer that the
-response buffer had no room for then arrives, and `on_read` returns true, so the program reads
+response buffer had no space for then arrives, and `on_read` returns true, so the program reads
 again.
 
 ```zig
@@ -768,10 +768,10 @@ arrived, and its trailers are in the response's `metadata`.
 > event on, and calls `on_timer` when it fires. A server that sends nothing for the idle
 > timeout fails the call with `unavailable`. With `deflate`, the call offers permessage-deflate
 > with no context takeover either way. It inflates each compressed answer into its response
-> buffer, which needs one byte of room past the answer. It compresses each message of 1,024
+> buffer, which needs one byte of space past the answer. It compresses each message of 1,024
 > bytes or more while its encoder is free. A server that accepts the offer without both
 > parameters fails the call with `internal`. The request buffer holds 90 bytes at least, the
-> call's longest Close frame. An answer that the response buffer has no room for waits, and
+> call's longest Close frame. An answer that the response buffer has no space for waits, and
 > colibri reads no more of the connection until the program read and called `on_read`. An answer
 > longer than the whole buffer fails the call with `resource_exhausted`.
 > [examples/streaming](../examples/streaming) calls Chat this way.

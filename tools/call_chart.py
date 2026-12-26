@@ -127,7 +127,7 @@ def layout_of(zig_speed, rust_speed):
     lay = types.SimpleNamespace(
         W=840, H=272 + chart_version.line_h, pad_l=24, legend_y=128, pad_t=152, panel_w=384, gap_x=24, label_w=112
     )
-    # The room past the longest bar for its label, "23.4×, 0.35 µs".
+    # The space past the longest bar for its label, "23.4×, 0.35 µs".
     value_label_w = 92
     lay.plot_w = lay.panel_w - lay.label_w - value_label_w
     lay.x_max = max(2, math.ceil(max(present(zig_speed) + present(rust_speed))))

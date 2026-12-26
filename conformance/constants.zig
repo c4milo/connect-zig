@@ -7,7 +7,7 @@ pub const message_bytes = 512 * 1024;
 /// The longest JSON token of a request. The JSON cases carry short strings.
 pub const token_bytes = 64 * 1024;
 /// The octets one call's echo of its requests holds: two requests at the runner's limit, with
-/// room for the rest of each message.
+/// space for the rest of each message.
 pub const requests_bytes = 512 * 1024;
 /// The requests one call echoes, at most.
 pub const requests_max = 64;
@@ -116,7 +116,7 @@ pub const client_datagram_out_bytes = 1500;
 /// The length before each request and each response of Google's protobuf conformance runner:
 /// 4 octets, little-endian ("conformance/conformance.proto").
 pub const testee_frame_prefix_len = 4;
-/// The largest test message, in either encoding, and the room a response takes beside it.
+/// The largest test message, in either encoding, and the space a response takes beside it.
 pub const testee_message_len_max = 1 << 20;
 pub const testee_response_overhead_len = 64;
 /// The longest JSON token: a string's octets.
@@ -133,7 +133,7 @@ pub const testee_requests_max = 1 << 24;
 pub const executor_request_bytes_max = 32 * 1024 * 1024;
 /// The octets of one case's result, encoded: its name and its violations.
 pub const executor_result_bytes = 256 * 1024;
-/// The octets of one case's report: room for the violations of a case that breaks many rules.
+/// The octets of one case's report: space for the violations of a case that breaks many rules.
 pub const executor_report_bytes = 256 * 1024;
 /// The octets stdin and stdout each buffer.
 pub const executor_io_buffer_len = 64 * 1024;

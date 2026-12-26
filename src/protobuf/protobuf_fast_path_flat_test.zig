@@ -2,7 +2,7 @@
 //! measures a child that holds no message and no repeated field before it writes it, where any
 //! other child is written behind a guessed length and moved. A flat child encodes as a reference
 //! encoder writes it, at each payload length from 0 to 16 octets and on each side of the lengths
-//! whose prefix takes 2 and 3 octets, alone and in a list, in every room from too small to past
+//! whose prefix takes 2 and 3 octets, alone and in a list, in every space from too small to past
 //! its length.
 const std = @import("std");
 const testing = std.testing;
@@ -41,12 +41,12 @@ const Branch = struct {
 
 /// The longest payload the sweep writes: 2^14 + 2, past the lengths whose prefix takes 3 octets.
 const payload_len_max = 16_386;
-/// The most leaves one branch of the sweep holds, and room for each one's tags and prefixes.
+/// The most leaves one branch of the sweep holds, and space for each one's tags and prefixes.
 const leaves_max = 3;
 const prefixes_len_max = 32;
 const encoded_len_max = leaves_max * (payload_len_max + prefixes_len_max);
-/// How far below and above its length the sweep gives an encoding room.
-const room_margin = 8;
+/// How far below and above its length the sweep gives an encoding space.
+const space_margin = 8;
 /// A count whose varint takes two octets.
 const count_two_octets = 300;
 
@@ -99,7 +99,7 @@ fn reference_branch(branch: *const Branch, out: *Out) void {
     for (branch.rest.items) |*leaf| reference_child(@intFromEnum(Branch.FieldNumber.rest), leaf, out);
 }
 
-/// Encodes `branch` in every room from `room_margin` below its length to as far above it, and
+/// Encodes `branch` in every space from `space_margin` below its length to as far above it, and
 /// requires the reference's octets, or `error.NoSpaceLeft` where they do not fit.
 fn check_encode(branch: *const Branch) !void {
     var want_storage: [encoded_len_max]u8 = @splat(0);
@@ -107,9 +107,9 @@ fn check_encode(branch: *const Branch) !void {
     reference_branch(branch, &want);
     try testing.expectEqual(want.len, try proto.encoded_len(Branch, branch));
     var got: [encoded_len_max]u8 = @splat(0);
-    for (want.len -| room_margin..want.len + room_margin + 1) |room| {
-        const result = support.encoder.encode(Branch, branch, got[0..room], .{ .format = .binary });
-        if (room < want.len) {
+    for (want.len -| space_margin..want.len + space_margin + 1) |space| {
+        const result = support.encoder.encode(Branch, branch, got[0..space], .{ .format = .binary });
+        if (space < want.len) {
             try testing.expectError(error.NoSpaceLeft, result);
         } else {
             try testing.expectEqualSlices(u8, want_storage[0..want.len], try result);
@@ -117,7 +117,7 @@ fn check_encode(branch: *const Branch) !void {
     }
 }
 
-test "a flat child encodes as the reference, at each length, alone and in a list, in every room" {
+test "a flat child encodes as the reference, at each length, alone and in a list, in every space" {
     // Each length from 0 to 16, and those on each side of the lengths whose prefix takes 2 and 3
     // octets.
     const payload_lens = [_]usize{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 124, 125, 126, 127, 128, 129, 130, 16_380, 16_381, 16_382, 16_383, 16_384, 16_385, 16_386 };

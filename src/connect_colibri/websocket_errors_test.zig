@@ -367,7 +367,7 @@ test "decision 60: a request of one octet more than a function handler's storage
     const text: [support.whole_message_bytes - 16 + 1]u8 = @splat('a');
     for (0..3) |_| fx.send_note(.json, text[1..]);
     try fx.expect_quiet();
-    // The fourth note holds one letter more, which the storage has room for and the request
+    // The fourth note holds one letter more, which the storage has space for and the request
     // has not.
     fx.send_note(.json, &text);
     try fx.expect_text("M[]");
@@ -405,7 +405,7 @@ test "Connect protocol, \"Connection Closure\": an S message that the server can
     fx.shake(.{ .path = gather_path });
     fx.send_text("M[]");
     fx.send_note(.json, "one");
-    // The error's message passes the room of an S message, so the M message and the Close frame
+    // The error's message passes the space of an S message, so the M message and the Close frame
     // leave alone.
     try fx.expect_text("M[]");
     try fx.expect_close(1011);

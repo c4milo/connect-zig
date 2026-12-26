@@ -108,9 +108,9 @@ pub const Fixture = struct {
         fixture.handle(.{ .body = .{ .id = request_id, .user_data = fixture.engine.user_data, .bytes = "", .end = true } });
     }
 
-    /// Reports the `writable` the engine owes, as a program passes it to the router.
+    /// Reports the `writable` that the engine still has to report, as a program passes it to the router.
     pub fn writable(fixture: *Fixture) void {
-        fixture.engine.owed = false;
+        fixture.engine.pending = false;
         fixture.handle(.{ .writable = .{ .id = request_id, .user_data = fixture.engine.user_data } });
     }
 
@@ -146,7 +146,7 @@ pub const Fixture = struct {
         // Bounded: each round takes one octet at least, or the response ended.
         for (0..rounds_max) |_| {
             if (fixture.engine.ended) return;
-            if (!fixture.engine.owed) return error.TestExpectedWritable;
+            if (!fixture.engine.pending) return error.TestExpectedWritable;
             fixture.engine.window = window;
             fixture.writable();
         }
@@ -162,9 +162,9 @@ pub const Fixture = struct {
             const oldest = fixture.engine.oldest_len();
             if (oldest == 0) return error.TestExpectedHeldRun;
             fixture.engine.acknowledge(oldest - 1);
-            if (fixture.engine.owed) fixture.writable();
+            if (fixture.engine.pending) fixture.writable();
             fixture.engine.acknowledge(1);
-            if (fixture.engine.owed) fixture.writable();
+            if (fixture.engine.pending) fixture.writable();
         }
         return error.TestExpectedEnd;
     }

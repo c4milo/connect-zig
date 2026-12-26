@@ -42,7 +42,7 @@ pub const leeway_s_max = 300;
 pub const numeric_date_digits_max = 12;
 /// The nesting of a JSON value the readers pass over, at most.
 pub const json_depth_max = 16;
-/// The octets of token storage a JSON reader needs, at least: room for one character in UTF-8
+/// The octets of token storage a JSON reader needs, at least: space for one character in UTF-8
 /// (RFC 3629 §3), so each call of the decoder takes input.
 pub const reader_storage_bytes_min = 4;
 /// The paths one `Interceptor` excludes, at most.

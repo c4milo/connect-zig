@@ -2,7 +2,7 @@
 
 /// The longest text a handler writes.
 pub const text_len_max = 4096;
-/// The digits of a u64, at most: room for each count that `Counting` reports.
+/// The digits of a u64, at most: space for each count that `Counting` reports.
 pub const count_len_max = 20;
 /// The largest `from` Countdown counts down from. Its stream is then many times the router's
 /// response memory, which bounds the octets in flight alone.

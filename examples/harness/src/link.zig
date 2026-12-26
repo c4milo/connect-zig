@@ -9,7 +9,7 @@
 //! The receiving side's next tick delivers that message, and the side then reads its queue. No
 //! socket is opened: colibri's rules keep sockets to `src/testing/` (decision 96).
 //!
-//! colibri never sees the loops. It takes the octets a side read and returns the octets it owes,
+//! colibri never sees the loops. It takes the octets a side read and returns the octets it has to send,
 //! and the instant it needs is the one the side's loop read at its last tick.
 const std = @import("std");
 const assert = std.debug.assert;

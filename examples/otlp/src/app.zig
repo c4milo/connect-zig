@@ -7,14 +7,14 @@ const otlp = @import("otlp");
 const service = @import("otlp_service");
 const constants = @import("constants.zig");
 
-/// What the routes read: the receiver's room, and the codings it reads messages in. An
+/// What the routes read: the receiver's storage, and the codings it reads messages in. An
 /// OpenTelemetry exporter sends gzip, so a server for one sets them (`serve.zig`).
 pub const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
     codings: rpc.Codings = .{},
-    otlp: service.Room = .{},
+    otlp: service.Storage = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

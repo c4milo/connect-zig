@@ -197,7 +197,7 @@ test "a detail longer than one piece writes the base64 that std.base64 writes" {
 
 /// What a fuzz input of the error body's property holds at most.
 const fuzz_input_len_max = 256;
-/// Room for an encoded body: a JSON escape writes up to six octets for one.
+/// Storage for an encoded body: a JSON escape writes up to six octets for one.
 const fuzz_encoded_len_max = 2048;
 const fuzz_details_max = 4;
 

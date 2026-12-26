@@ -142,7 +142,7 @@ fn expect_problem(comptime text: []const u8, comptime expected: []const u8) !voi
 const two = 2;
 const four = 4;
 const sample: Message = .{ .numbers = .of(&.{ two, four }), .names = .of(&.{ "ann", "bob" }) };
-/// Room for `sample` encoded.
+/// Storage for `sample` encoded.
 const encoded_len_max = 32;
 
 test "two lists are equal when the elements at each place are" {

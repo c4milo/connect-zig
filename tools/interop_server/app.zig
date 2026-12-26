@@ -9,6 +9,6 @@ pub const App = struct {
     cpu_features: platform.CpuFeatures,
     /// The codings connect_colibri reads and writes messages in: none unless the program sets them.
     codings: rpc.Codings = .{},
-    /// The interop service's room for its replies' headers and details.
-    interop: service.Room = .{},
+    /// The interop service's space for its replies' headers and details.
+    interop: service.Storage = .{},
 };

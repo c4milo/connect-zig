@@ -161,9 +161,9 @@ fn reply_of(state: *State, accepted: connect.server.Accepted) connect.server.Rep
 
 fn serve_say(state: *State, request: *const connect.client.Request) !void {
     var messages = try accept(state, Service.say, request);
-    const said = try messages.next(eliza.SayRequest) orelse return error.ExampleWrong;
+    const message = try messages.next(eliza.SayRequest) orelse return error.ExampleWrong;
     var reply = reply_of(state, messages.accepted);
-    const answer: eliza.SayResponse = .{ .sentence = try std.fmt.bufPrint(&state.sentence, "You said \"{s}\". How does that make you feel?", .{said.sentence}) };
+    const answer: eliza.SayResponse = .{ .sentence = try std.fmt.bufPrint(&state.sentence, "You said \"{s}\". How does that make you feel?", .{message.sentence}) };
     const prepared = try reply.prepare(eliza.SayResponse, &answer);
     var body: std.Io.Writer = .fixed(&state.wire.body);
     state.wire.head = reply.head(prepared.body());

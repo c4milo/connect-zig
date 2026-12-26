@@ -106,16 +106,16 @@ func pacedOnPipe(warmUp int64) (*paced, func() []byte) {
 func TestATurnSendsWhatIsDueAndCountsTheLateAndTheWaited(t *testing.T) {
 	p, finish := pacedOnPipe(0)
 	var counted tally
-	// At its instant, message 0 has room, and is not late.
+	// At its instant, message 0 has space, and is not late.
 	if err := p.turn(0, &counted); err != nil || p.next != 1 || counted.free != 1 || counted.late != 0 {
 		t.Fatalf("the first turn sent %d messages, %d free and %d late, %v", p.next, counted.free, counted.late, err)
 	}
-	// At 5.2 ms messages 1 to 5 are due, from 4.2 ms late to 0.2 ms late. The window has room for
+	// At 5.2 ms messages 1 to 5 are due, from 4.2 ms late to 0.2 ms late. The window has space for
 	// one, which this turn is the first to find due: it leaves free, and the rest wait.
 	if err := p.turn(5_200_000, &counted); err != nil || p.next != 2 || counted.free != 2 || counted.late != 5 {
 		t.Fatalf("the second turn sent %d messages, %d free and %d late, %v", p.next, counted.free, counted.late, err)
 	}
-	// Two echoes give room for two more, which waited.
+	// Two echoes give space for two more, which waited.
 	p.c.acked.Store(2)
 	if err := p.turn(5_200_000, &counted); err != nil || p.next != 4 || counted.free != 2 || counted.sent != 4 || counted.own.total != 6 {
 		t.Fatalf("the third turn sent %d messages, %d free, %d counted, %v", p.next, counted.free, counted.own.total, err)

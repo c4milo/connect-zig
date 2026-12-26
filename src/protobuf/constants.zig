@@ -58,7 +58,7 @@ pub const limits = struct {
     /// no message and no repeated field, is measured first instead, and never moves.
     pub const child_length_guess_len = 2;
     /// The octets a short child moves as one chunk when the buffer holds that many past it: one
-    /// AVX2 register, two SSE ones. A store past the child's end lands in room no one has written
+    /// AVX2 register, two SSE ones. A store past the child's end lands in space no one has written
     /// yet. 32 moved Medium's 40-octet addresses with no call; 64 saved 1% more there
     /// (`tools/perf_check.sh`, 2026-11-09).
     pub const child_move_chunk_len = 32;

@@ -82,7 +82,7 @@ pub const HeadError = error{ HeadersTooLarge, QueryTooLong };
 /// What a call writes into while it answers: the response headers and trailers its handler adds,
 /// their octets, and the lists of them that connect and colibri each take. A route keeps one in
 /// each request's entry of the router pool.
-pub const Room = struct {
+pub const ReplyMemory = struct {
     storage: [constants.trailer_bytes]u8 = undefined,
     /// The status trailers, then the call's own, which gRPC-Web's trailers frame holds together.
     headers: [connect.trailers.trailers_max + constants.fields_max]connect.Header = undefined,
@@ -121,7 +121,7 @@ comptime {
 pub const Call = struct {
     reply: connect.server.Reply,
     response: *server.Response,
-    room: *Room,
+    memory: *ReplyMemory,
     headers: *const RequestHeaders,
     /// The path that names the method: "/connectrpc.eliza.v1.ElizaService/Say".
     path: []const u8,
@@ -132,7 +132,7 @@ pub const Call = struct {
     /// a deadline in ns (asserted above), and a message takes over 1 ns: none wraps in 584 years.
     received: u64 = 0,
     sent: u64 = 0,
-    /// One envelope the response memory had no room for, which goes out before anything else the
+    /// One envelope the response memory had no space for, which goes out before anything else the
     /// call writes (`write_held`). It points into the reply's scratch storage, and is empty when
     /// the call holds none. Only a route with `next` holds one (`pull.zig`).
     held: []const u8 = "",
@@ -192,16 +192,16 @@ pub const Call = struct {
         if (call.head_written) return error.HeadSent;
         // A name that is not a token, or a value with CR, LF or NUL, would forge header lines.
         if (!connect.trailers.valid_field(.{ .name = name, .value = value })) return error.InvalidField;
-        if (call.room.response_header_count == constants.fields_max) return error.TooManyHeaders;
-        call.room.response_headers[call.room.response_header_count] = .{ .name = name, .value = value };
-        call.room.response_header_count += 1;
+        if (call.memory.response_header_count == constants.fields_max) return error.TooManyHeaders;
+        call.memory.response_headers[call.memory.response_header_count] = .{ .name = name, .value = value };
+        call.memory.response_header_count += 1;
     }
 
     /// Whether a gRPC error keeps its head apart from its trailers. A Trailers-Only reply is one
     /// header section, which a client reads as trailers alone (gRPC PROTOCOL-HTTP2.md,
     /// "Responses"), so a call that set response headers sends them in a head of their own.
     fn headers_kept(call: *const Call) bool {
-        return call.reply.accepted.wire_format.protocol == .grpc and call.room.response_header_count != 0;
+        return call.reply.accepted.wire_format.protocol == .grpc and call.memory.response_header_count != 0;
     }
 
     /// Adds a trailer the reply carries: in the end-stream message, gRPC's trailers or
@@ -210,9 +210,9 @@ pub const Call = struct {
     pub fn add_trailer(call: *Call, name: []const u8, value: []const u8) error{ TooManyTrailers, InvalidField }!void {
         // gRPC-Web writes trailers into the body, where no HTTP layer checks them (RFC 9110 §5.5).
         if (!connect.trailers.valid_field(.{ .name = name, .value = value })) return error.InvalidField;
-        if (call.room.metadata_count == constants.fields_max) return error.TooManyTrailers;
-        call.room.metadata[call.room.metadata_count] = .{ .name = name, .value = value };
-        call.room.metadata_count += 1;
+        if (call.memory.metadata_count == constants.fields_max) return error.TooManyTrailers;
+        call.memory.metadata[call.memory.metadata_count] = .{ .name = name, .value = value };
+        call.memory.metadata_count += 1;
     }
 };
 
@@ -235,7 +235,7 @@ pub fn send_message(comptime T: type, call: *Call, message: *const T) !void {
 fn apply_head(call: *Call, head: *const connect.server.Head) !void {
     call.response.status = @enumFromInt(head.status);
     for (head.headers()) |header| try call.response.header(header.name, header.value);
-    for (call.room.response_headers[0..call.room.response_header_count]) |header| try call.response.header(header.name, header.value);
+    for (call.memory.response_headers[0..call.memory.response_header_count]) |header| try call.response.header(header.name, header.value);
 }
 
 /// Writes the head of a reply that carries one message `message`. A transcoded reply whose body is
@@ -255,7 +255,7 @@ fn apply_raw_head(call: *Call, head: *const connect.server.Head, content_type: [
         const value = if (std.ascii.eqlIgnoreCase(header.name, "content-type")) content_type else header.value;
         try call.response.header(header.name, value);
     }
-    for (call.room.response_headers[0..call.room.response_header_count]) |header| try call.response.header(header.name, header.value);
+    for (call.memory.response_headers[0..call.memory.response_header_count]) |header| try call.response.header(header.name, header.value);
 }
 
 /// The error that a transcoded reply fails with before its head goes out, or null: a raw body
@@ -269,7 +269,7 @@ pub inline fn reply_refusal(comptime T: type, message: *const T, transcoded: any
 
 /// Writes the message the call holds into the response memory, and returns whether the call
 /// then holds none. colibri's `Response.body` takes one slice whole or not at all, so a
-/// message that still finds no room stays held, whole.
+/// message that still finds no space stays held, whole.
 pub fn write_held(call: *Call) bool {
     if (call.held.len == 0) return true;
     assert(call.head_written);
@@ -294,10 +294,10 @@ fn write_prefixed_trailers(call: *Call) !void {
     assert(call.reply.accepted.wire_format.protocol == .connect);
     const prefix = "trailer-";
     var used: usize = 0;
-    for (call.room.metadata[0..call.room.metadata_count]) |trailer| {
+    for (call.memory.metadata[0..call.memory.metadata_count]) |trailer| {
         const len = prefix.len + trailer.name.len;
-        if (len > call.room.prefixed.len - used) return error.NoSpaceLeft;
-        const name = call.room.prefixed[used..][0..len];
+        if (len > call.memory.prefixed.len - used) return error.NoSpaceLeft;
+        const name = call.memory.prefixed[used..][0..len];
         @memcpy(name[0..prefix.len], prefix);
         @memcpy(name[prefix.len..], trailer.name);
         used += len;
@@ -310,14 +310,14 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
     if (call.websocket) |tunnel| return websocket_tunnel.finish(call, tunnel, failure);
     if (failure) |rpc_failure| {
         if (call.reply.error_only() and !call.head_written and !call.headers_kept()) {
-            const head = try call.reply.error_head(&rpc_failure, &call.room.storage);
+            const head = try call.reply.error_head(&rpc_failure, &call.memory.storage);
             try apply_head(call, &head);
             call.head_written = true;
             switch (call.reply.accepted.wire_format.protocol) {
                 .connect => try write_prefixed_trailers(call),
                 // A Trailers-Only reply is one header section, which holds the trailers too
                 // (gRPC PROTOCOL-HTTP2.md, "Responses").
-                .grpc => for (call.room.metadata[0..call.room.metadata_count]) |trailer| try call.response.header(trailer.name, trailer.value),
+                .grpc => for (call.memory.metadata[0..call.memory.metadata_count]) |trailer| try call.response.header(trailer.name, trailer.value),
                 // gRPC-Web's trailers go in the body's last frame. A transcoded reply has no place
                 // for a trailer (decision 57).
                 .grpc_web, .http => {},
@@ -329,17 +329,17 @@ pub fn finish(call: *Call, failure: ?connect.RpcError) !void {
     // A Connect unary reply wrote its head and its one message already.
     if (!call.reply.accepted.wire_format.enveloped) return call.response.end();
     try write_head_once(call, .plain);
-    const metadata = call.room.metadata[0..call.room.metadata_count];
-    const trailers = try call.reply.finish(failure, metadata, call.response.body(), &call.room.storage, &call.room.headers);
+    const metadata = call.memory.metadata[0..call.memory.metadata_count];
+    const trailers = try call.reply.finish(failure, metadata, call.response.body(), &call.memory.storage, &call.memory.headers);
     if (trailers.len == 0) return call.response.end();
     return call.response.trailers(trailer_fields(call, trailers));
 }
 
 /// The trailer section of a gRPC response as colibri takes it: the status trailers, then the
-/// call's own. The fields are in the call's `Room`.
+/// call's own. The fields are in the call's `ReplyMemory`.
 pub fn trailer_fields(call: *Call, trailers: []const connect.Header) []const http.Field {
-    const metadata = call.room.metadata[0..call.room.metadata_count];
-    const fields = &call.room.fields;
+    const metadata = call.memory.metadata[0..call.memory.metadata_count];
+    const fields = &call.memory.fields;
     assert(trailers.len + metadata.len <= fields.len);
     for (trailers, 0..) |trailer, index| fields[index] = .{ .name = trailer.name, .value = trailer.value };
     for (metadata, trailers.len..) |trailer, index| fields[index] = .{ .name = trailer.name, .value = trailer.value };
@@ -347,7 +347,7 @@ pub fn trailer_fields(call: *Call, trailers: []const connect.Header) []const htt
 }
 
 /// Writes a reply's one message: for Connect unary, with its head and its trailers as headers.
-/// Writes a message into the body's buffer directly, or, when it has no room, through scratch
+/// Writes a message into the body's buffer directly, or, when it has no space, through scratch
 /// storage in pieces.
 ///
 /// `transcoded` is a transcoded call's request, or `{}` for a call of another protocol. Its type
@@ -408,12 +408,12 @@ pub fn read_one(comptime T: type, call: *Call, messages: *connect.server.Message
 }
 
 /// Answers a request the route refused before it read the body.
-pub fn answer_refusal(refused: connect.server.Refused, scratch: connect.Scratch, room: *Room, headers: *const RequestHeaders, context: *server.RequestContext, response: *server.Response) !void {
+pub fn answer_refusal(refused: connect.server.Refused, scratch: connect.Scratch, memory: *ReplyMemory, headers: *const RequestHeaders, context: *server.RequestContext, response: *server.Response) !void {
     const reply = connect.server.refusal_reply(&refused, &scratch) orelse {
         response.status = @enumFromInt(refused.http_status);
         return response.end();
     };
-    var call: Call = .{ .reply = reply, .response = response, .room = room, .headers = headers, .context = context, .path = "" };
+    var call: Call = .{ .reply = reply, .response = response, .memory = memory, .headers = headers, .context = context, .path = "" };
     return finish(&call, refused.failure.?);
 }
 
@@ -440,7 +440,7 @@ test "a call lists its request headers in order, repeats included, and its query
     try test_section.append("x-a", "2");
     var headers: RequestHeaders = .{};
     try headers.copy(.init(&test_section.slice()));
-    const call: Call = .{ .reply = undefined, .response = undefined, .room = undefined, .headers = &headers, .context = undefined, .path = "", .query = "encoding=proto&connect=v1" };
+    const call: Call = .{ .reply = undefined, .response = undefined, .memory = undefined, .headers = &headers, .context = undefined, .path = "", .query = "encoding=proto&connect=v1" };
     try testing.expectEqualStrings("encoding=proto&connect=v1", call.request_query());
     try testing.expectEqual(@as(usize, 2), call.request_headers().len);
     try testing.expectEqualStrings("2", call.request_headers()[1].value);
@@ -483,16 +483,16 @@ test "a request's query longer than its storage is refused" {
     try testing.expectError(error.QueryTooLong, query.copy(longer));
 }
 
-test "a response header is refused once the head went out, or once the room is full" {
-    var room: Room = .{};
+test "a response header is refused once the head went out, or once the memory is full" {
+    var memory: ReplyMemory = .{};
     const headers: RequestHeaders = .{};
-    var call: Call = .{ .reply = undefined, .response = undefined, .room = &room, .headers = &headers, .context = undefined, .path = "" };
+    var call: Call = .{ .reply = undefined, .response = undefined, .memory = &memory, .headers = &headers, .context = undefined, .path = "" };
     for (0..constants.fields_max) |_| try call.add_header("a", "b");
     try testing.expectError(error.TooManyHeaders, call.add_header("a", "b"));
     call.head_written = true;
     try testing.expectError(error.HeadSent, call.add_header("a", "b"));
     call.head_written = false;
-    call.room.response_header_count = 0;
+    call.memory.response_header_count = 0;
     try testing.expectError(error.InvalidField, call.add_header("a", "b\r\nset-cookie: x"));
     try testing.expectError(error.InvalidField, call.add_trailer("a:b", "c"));
     for (0..constants.fields_max) |_| try call.add_trailer("t", "v");

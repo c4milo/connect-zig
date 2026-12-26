@@ -27,18 +27,18 @@ pub const Case = struct {
 };
 
 /// What a run of the scenarios speaks: the call options of its protocol and codec, and whether
-/// its streams are full-duplex. Its calls run on `transport`, in `room`.
+/// its streams are full-duplex. Its calls run on `transport`, in `storage`.
 pub const Run = struct {
     /// The program's client: its CPU features and its gzip coders.
     client: *const connect.Client,
     options: connect.client.Options,
     full_duplex: bool,
     transport: *Transport,
-    room: *Room,
+    storage: *Storage,
 };
 
 /// The exchange of each scenario's call. One call runs at a time, so they share one place in the
-/// `Room`.
+/// `Storage`.
 pub const Exchanges = union(enum) {
     echo: Exchange(Service.echo, Unwatched),
     echo_get: Exchange(Service.echo_get, Unwatched),
@@ -53,7 +53,7 @@ const Kind = std.meta.Tag(Exchanges);
 
 /// The memory of the one call at a time, which every scenario uses: the client runs one call to
 /// its end before it starts the next. `main` keeps it in its `State` (decision 42).
-pub const Room = struct {
+pub const Storage = struct {
     buffers: Buffers,
     comparison: same.Comparison,
     /// The reason the last failed scenario recorded.
@@ -78,7 +78,7 @@ fn numbers_of(run: *const Run) same.Numbers {
 
 /// Fails unless the answer `got` is the same message as the case `want`.
 fn expect_same(run: *const Run, want: *const coverage.Everything, got: *const coverage.Everything) Error!void {
-    return same.expect(coverage.Everything, &run.room.comparison, &run.room.verdict, want, got, numbers_of(run));
+    return same.expect(coverage.Everything, &run.storage.comparison, &run.storage.verdict, want, got, numbers_of(run));
 }
 
 /// Reads the first message of a response. It stays valid until the next `next`, which may
@@ -106,7 +106,7 @@ pub fn echo(run: *const Run, case: *const Case, coding: connect.Coding, use_get:
 }
 
 fn echo_with(comptime kind: Kind, run: *const Run, options: *const connect.client.Options, case: *const Case) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var watcher: Unwatched = .{};
     const call = try begin(kind, run, options, &.{case.message}, &watcher);
     var response = try exchange.finish(call);
@@ -120,20 +120,20 @@ fn ExchangeOf(comptime kind: Kind) type {
     return @FieldType(Exchanges, @tagName(kind));
 }
 
-/// Starts the call of `kind` in the run's room, where it replaces the call before it.
+/// Starts the call of `kind` in the run's storage, where it replaces the call before it.
 fn begin(comptime kind: Kind, run: *const Run, options: *const connect.client.Options, messages: []const ExchangeOf(kind).rpc_method.Request, watcher: anytype) Error!*ExchangeOf(kind) {
-    const room = run.room;
-    room.exchanges = @unionInit(Exchanges, @tagName(kind), undefined);
-    const call = &@field(room.exchanges, @tagName(kind));
-    const shared: exchange.Shared = .{ .client = run.client, .transport = run.transport, .buffers = &room.buffers, .verdict = &room.verdict };
+    const storage = run.storage;
+    storage.exchanges = @unionInit(Exchanges, @tagName(kind), undefined);
+    const call = &@field(storage.exchanges, @tagName(kind));
+    const shared: exchange.Shared = .{ .client = run.client, .transport = run.transport, .buffers = &storage.buffers, .verdict = &storage.verdict };
     call.begin(shared, options, messages, watcher) catch |failure|
-        return room.verdict.wrong("starting the call: {s}", .{@errorName(failure)});
+        return storage.verdict.wrong("starting the call: {s}", .{@errorName(failure)});
     return call;
 }
 
 /// `Repeat` of one case, three times, answers with three copies.
 pub fn repeat(run: *const Run, case: *const Case) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var watcher: Unwatched = .{};
     const request: interop.RepeatRequest = .{ .message = case.message, .count = constants.repeat_count };
     const call = try begin(.repeat, run, &run.options, &.{request}, &watcher);
@@ -151,7 +151,7 @@ pub fn repeat(run: *const Run, case: *const Case) Error!void {
 
 /// `Collect` of every case answers with their count and the last case.
 pub fn collect(run: *const Run, cases: []const Case) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var watcher: Unwatched = .{};
     const call = try begin(.collect, run, &run.options, &.{}, &watcher);
     for (cases) |*case| try exchange.send(call, &case.message);
@@ -188,7 +188,7 @@ const ChatWatcher = struct {
 /// `Chat` answers each case. Full-duplex, each answer arrives before the client sends the next
 /// case; half-duplex, over h11, every case goes first (decision 18 as amended).
 pub fn chat(run: *const Run, cases: []const Case) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var watcher: ChatWatcher = .{ .run = run, .cases = cases };
     const call = try begin(.chat, run, &run.options, &.{}, &watcher);
     for (cases, 0..) |*case, index| {
@@ -214,7 +214,7 @@ pub fn chat(run: *const Run, cases: []const Case) Error!void {
 /// `Fail` with code 5 and message "gone" fails with not_found, "gone", and one detail that holds
 /// the request.
 pub fn fail(run: *const Run) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var watcher: Unwatched = .{};
     const request: interop.FailRequest = .{ .code = fail_code, .message = fail_message };
     const call = try begin(.fail, run, &run.options, &.{request}, &watcher);
@@ -235,7 +235,7 @@ pub fn fail(run: *const Run) Error!void {
 /// `Inspect` with a 5 s timeout and the header `x-interop-client: zig` answers with the timeout
 /// and the header, and sends the header back as a response header and as a trailer.
 pub fn inspect(run: *const Run) Error!void {
-    const verdict = &run.room.verdict;
+    const verdict = &run.storage.verdict;
     var options = run.options;
     options.timeout_ns = constants.inspect_timeout_ns;
     const headers = [_]connect.Header{.{ .name = client_header, .value = client_name }};

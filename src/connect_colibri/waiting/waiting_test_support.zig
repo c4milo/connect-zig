@@ -93,7 +93,7 @@ pub fn look_up(app: *App, ctx: *rpc.Context, request: *const rpc.Request(Note), 
 
 const decimal = 10;
 
-/// A server stream: it sends as many notes as its request names, and waits for room for each.
+/// A server stream: it sends as many notes as its request names, and waits for space for each.
 const Watch = struct {
     app: *App,
     request: *const rpc.Request(Note),

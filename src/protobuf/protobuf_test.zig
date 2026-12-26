@@ -259,12 +259,12 @@ test "a oneof's Lazy member that repeats is refused, as a Lazy field's second re
     try testing.expectEqual(@as(i64, 5), (try pick.pick.?.node.get()).?.value);
 }
 
-test "a nested message encodes alike into a roomy buffer and into one of its exact length" {
+test "a nested message encodes alike into a ample buffer and into one of its exact length" {
     const leaf: Node = .{ .value = 3 };
     const middle: Node = .{ .value = 2, .next = .of(&leaf) };
     const root: Node = .{ .value = 1, .next = .of(&middle) };
-    var roomy: [64]u8 = undefined;
-    const written = try support.encoder.encode(Node, &root, &roomy, .{ .format = .binary });
+    var ample: [64]u8 = undefined;
+    const written = try support.encoder.encode(Node, &root, &ample, .{ .format = .binary });
     try testing.expectEqual(try proto.encoded_len(Node, &root), written.len);
     // In a buffer of the message's exact length, a child's length placeholder does not fit, so
     // the child is measured first; the bytes come out the same.
@@ -289,8 +289,8 @@ test "a deep chain encodes into a buffer of its exact length in time linear in i
     nodes[0] = .{ .value = 1 };
     for (1..depth) |index| nodes[index] = .{ .value = 1, .next = .of(&nodes[index - 1]) };
     const root = &nodes[depth - 1];
-    var roomy: [1024]u8 = undefined;
-    const written = try support.encoder.encode(Node, root, &roomy, .{ .format = .binary });
+    var ample: [1024]u8 = undefined;
+    const written = try support.encoder.encode(Node, root, &ample, .{ .format = .binary });
     // Once a placeholder does not fit, the rest of the subtree is measured before it is written.
     // Retrying the placeholder at each level would double the work at each one: 2^64 walks here.
     var exact: [1024]u8 = undefined;

@@ -68,7 +68,7 @@ const State = struct {
     three: RegisterCall,
     many: RegisterManyCall,
     many_cut: RegisterManyCall,
-    /// Room for the violations of one message, which `check_before_sending` reports.
+    /// Storage for the violations of one message, which `check_before_sending` reports.
     report_storage: [protovalidate.constants.report_bytes_default]u8 align(@alignOf(protovalidate.Violation)),
 };
 

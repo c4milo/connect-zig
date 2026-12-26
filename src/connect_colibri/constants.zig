@@ -8,7 +8,7 @@ const http = @import("colibri").http;
 /// The longest message a route reads or writes by default: 64 KiB.
 pub const message_bytes_default = 64 * 1024;
 /// The storage a route decodes a binary request's repeated fields into by default, in multiples
-/// of `message_bytes`: a decoded field takes more room than its octets, an OTLP trace export
+/// of `message_bytes`: a decoded field takes more space than its octets, an OTLP trace export
 /// about 3.6 times, and a field that does not fit is parsed again by each read (decision 37).
 pub const storage_per_message = 4;
 /// The longest JSON token a route reads by default.
@@ -25,7 +25,7 @@ pub const request_header_bytes = 4096;
 /// its interceptors gave with an uppercase letter. A name already in lowercase takes none.
 pub const client_header_name_bytes = 1024;
 /// The spans into which a WebSocket client call cuts its idle timeout (decision 61 as amended on
-/// 2026-12-20). The call reads no clock, so it counts the server's silence in whole spans of
+/// 2026-12-20). The call reads no clock, so it counts the server's idle time in whole spans of
 /// its timer: a span in which an octet of the server's arrived counts none. The call so fails at
 /// most one span, the timeout over this count rounded up, after the timeout has passed, and
 /// never before. More spans make that bound tighter and wake the program more often.

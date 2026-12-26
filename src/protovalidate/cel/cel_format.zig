@@ -1,7 +1,7 @@
 //! CEL's `format`: `text.format(list)` writes each value of the list where a conversion stands
 //! in the text (CEL strings extension, "string.format(list) -> string"). The text is a string
 //! literal and the list a list literal, so the compiler reads the text once into pieces and
-//! types each value alone. The run writes the result into the room that `Env.text` gives.
+//! types each value alone. The run writes the result into the space that `Env.text` gives.
 const std = @import("std");
 const utf8 = @import("stdx").unicode.utf8;
 const proto = @import("protobuf");
@@ -173,7 +173,7 @@ pub fn eval_format(comptime call: Node.Call, comptime scope: Scope, values: anyt
         .text => |part| try text.write(part),
         .value => |value| try write_value(value.conversion, taken[value.index], env),
     };
-    return text.room[start..text.len];
+    return text.space[start..text.len];
 }
 
 /// The tuple of a format's values.

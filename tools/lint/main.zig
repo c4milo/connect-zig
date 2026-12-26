@@ -88,6 +88,17 @@ pub const target_features = @import("target_features.zig").Rule(.{
     .exclude_basenames = &.{ "codec_test_support.zig", "pull_test_support.zig", "test_support.zig" },
 });
 
+/// CLAUDE.md, Conventions: a name uses the term that programmers already know, from pepegrillo's list
+/// of made-up words. Generated code takes its names from the schemas, and so do the handlers of a
+/// library that lends books.
+pub const standard_terms = rules.standard_terms.Rule(.{
+    .scope = .{
+        .extensions = &.{lint.paths.zig_extension},
+        .exclude_directories = &.{"gen"},
+        .exclude_paths = &.{ "examples/transcoding/src/service/service.zig", "tools/transcoding_bench/zig/library.zig" },
+    },
+});
+
 /// CLAUDE.md, Conventions: every loop is bounded.
 pub const unbounded_loop = rules.unbounded_loop.Rule(.{
     .scope = .{ .extensions = &.{lint.paths.zig_extension}, .include_directories = &.{ "src", "examples", "bench", "conformance" } },
@@ -251,10 +262,10 @@ pub const fuzz_seeds = rules.fuzz_seeds.Rule(.{
 pub const dependency_pins = rules.dependency_pins.Rule(.{});
 
 const Linter = lint.Linter(.{
-    heap,            io,              determinism,             unbounded_loop,  file_length,  markdown,
-    layering,        relative_import, relative_import_outside, magic_numbers,   global_state, static_alignment,
-    defer_order,     undefined_fill,  unreleased_acquire,      denied_words,    state_fill,   file_length_scripts,
-    target_features, fuzz_seeds,      memset_export,           dependency_pins,
+    heap,            io,              determinism,             unbounded_loop,  file_length,    markdown,
+    layering,        relative_import, relative_import_outside, magic_numbers,   global_state,   static_alignment,
+    defer_order,     undefined_fill,  unreleased_acquire,      denied_words,    state_fill,     file_length_scripts,
+    target_features, fuzz_seeds,      memset_export,           dependency_pins, standard_terms,
 });
 
 pub fn main(init: std.process.Init) !void {
@@ -282,6 +293,17 @@ test "fuzz-seeds reads the library's and the generated code's properties, and ci
             "four octets of plain text as a length (decision 54 as amended)", found[0].message);
     }
     try testing.expectEqual(0, (try harness.run(arena, fuzz_seeds, "tools/check/main.zig", source)).len);
+}
+
+test "standard-terms refuses a made-up word in a name, and reads no generated code" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_][]const u8{ "src/connect/timeout.zig", "examples/eliza/src/main.zig" }) |path| {
+        try testing.expectEqual(1, (try harness.run(arena, standard_terms, path, "const silence_ns = 1;")).len);
+        try testing.expectEqual(0, (try harness.run(arena, standard_terms, path, "const idle_timeout_ns = 1;")).len);
+    }
+    try testing.expectEqual(0, (try harness.run(arena, standard_terms, "examples/eliza/gen/eliza.pb.zig", "const said = 1;")).len);
 }
 
 test "dependency-pins holds an example to the root's version of a package" {

@@ -29,7 +29,7 @@ const token_left_s = 60;
 const token_left_ns = token_left_s * oidc.constants.ns_per_s;
 const payload_text = "{\"iss\":\"" ++ issuer ++ "\",\"sub\":\"user-1\",\"aud\":\"" ++ audience ++ "\",\"exp\":1700000060}";
 const header_text = "{\"alg\":\"ES256\",\"typ\":\"JWT\",\"kid\":\"key-1\"}";
-/// The octet of the key's seed, and the room of the token, of the key set and of the stream.
+/// The octet of the key's seed, and the space of the token, of the key set and of the stream.
 const seed_octet = 7;
 const seed_bytes = 32;
 const text_bytes = 1024;
@@ -41,8 +41,8 @@ const point_y_start = point_x_start + coordinate_bytes;
 const coordinate_bytes = 32;
 /// RFC 4648 §5: base64url writes 43 characters for a coordinate's 32 octets, with no padding.
 const coordinate_text_bytes = 43;
-/// The router's response memory: room for the 101's header lines and a frame after them, as
-/// the WebSocket route needs. And a message's room, which an M message that holds the token
+/// The router's response memory: space for the 101's header lines and a frame after them, as
+/// the WebSocket route needs. And a message's space, which an M message that holds the token
 /// takes too.
 const response_bytes = frames_held * rpc.constants.websocket_frame_bytes;
 const frames_held = 2;

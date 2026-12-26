@@ -281,7 +281,7 @@ test "a transcoded message's lists go into storage, and a short storage is count
     try testing.expectEqualStrings("a", (try tags.next()).?);
     try testing.expectEqualStrings("b", (try tags.next()).?);
     try testing.expectEqual(@as(u64, 0), short);
-    // Storage with no room for the list keeps it in the message, and counts the message.
+    // Storage with no space for the list keeps it in the message, and counts the message.
     scratch.storage = storage[0..1];
     var again = Messages.init(&accepted_for(&rule_get), "", &scratch, &.{});
     const kept = (try again.next_http(Book, &transcoded)).?;
@@ -388,7 +388,7 @@ test "a transcoded error holds its message and its details, and answers alone af
     try reply.write_error_body(.{ .code = .unavailable, .message = "try later", .details = &details }, &body);
     try testing.expectEqualStrings("{\"code\":14,\"message\":\"try later\",\"details\":[" ++
         "{\"@type\":\"type.googleapis.com/google.protobuf.Duration\",\"value\":\"3s\"}]}", body.buffered());
-    // An error with no room in the scratch storage fails the write, and writes nothing.
+    // An error with no space in the scratch storage fails the write, and writes nothing.
     var small: [8]u8 = undefined;
     const cramped: Reply = .{ .accepted = reply.accepted, .scratch = .{ .message = &buffers.message, .work = &small, .tokens = &buffers.tokens } };
     var none: std.Io.Writer = .fixed(&out);

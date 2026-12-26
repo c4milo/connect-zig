@@ -226,7 +226,7 @@ pub const Reader = struct {
     }
 };
 
-/// Writes an encoded message into storage the caller owns. Every write checks the room first.
+/// Writes an encoded message into storage the caller owns. Every write checks the space first.
 pub const Writer = struct {
     buffer: []u8,
     len: usize = 0,
@@ -272,7 +272,7 @@ pub const Writer = struct {
             writer.len = at + two_octets;
             return;
         }
-        // With room for the longest varint, the call returns the position past it in a register.
+        // With space for the longest varint, the call returns the position past it in a register.
         if (constants.protocol.varint_len_max <= writer.buffer.len - at) {
             writer.len = varint_long(writer.buffer.ptr, at, value);
             return;
@@ -315,7 +315,7 @@ pub const Writer = struct {
         return at + len;
     }
 
-    /// A varint of three octets or more with less room than the longest varint takes.
+    /// A varint of three octets or more with less space than the longest varint takes.
     noinline fn varint_near_end(buffer: []u8, at: usize, value: u64) WriteError!usize {
         const len = varint_len(value);
         if (len > buffer.len - at) return error.NoSpaceLeft;
@@ -463,10 +463,10 @@ test "a length prefix past the input is refused, and writes past the buffer fail
     try testing.expectError(error.NoSpaceLeft, writer.fixed32(1));
 }
 
-test "a fixed-width value fits the room left exactly, and fails with one octet less" {
+test "a fixed-width value fits the space left exactly, and fails with one octet less" {
     const used = 1;
     inline for (.{ constants.protocol.fixed32_len, constants.protocol.fixed64_len }) |len| {
-        // One octet is taken first, so the room left is the buffer less that octet.
+        // One octet is taken first, so the space left is the buffer less that octet.
         var exact: [used + len]u8 = undefined;
         var short: [used + len - 1]u8 = undefined;
         for ([_][]u8{ &exact, &short }, [_]bool{ true, false }) |buffer, fits| {

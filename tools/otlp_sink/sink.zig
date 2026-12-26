@@ -34,13 +34,13 @@ pub const App = struct {
     messages_past_storage: u64 = 0,
 };
 
-/// The interceptor's sizes: room for about 16 violations of an export.
+/// The interceptor's sizes: space for about 16 violations of an export.
 const validation: protovalidate.InterceptorOptions = .{};
 
 /// What each call keeps for itself (decision 35): in the validating sink, what the error of a
 /// refused export points to, until the reply is written.
 pub const Values = if (sink_options.validate) struct {
-    protovalidate: protovalidate.InterceptorRoom(connect, validation) = .{},
+    protovalidate: protovalidate.InterceptorStorage(connect, validation) = .{},
 } else struct {};
 
 const Validate = protovalidate.Interceptor(connect, Values, validation);

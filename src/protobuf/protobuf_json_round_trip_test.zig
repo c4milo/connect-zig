@@ -12,7 +12,7 @@ const wkt = proto.wkt;
 
 /// The longest text a check decodes.
 const text_len_max = 1024;
-/// Room for what a check writes: an escape writes up to six octets for one.
+/// Memory for what a check writes: an escape writes up to six octets for one.
 const written_len_max = 8192;
 const tokens_len_max = 1024;
 
@@ -63,31 +63,31 @@ const Every = struct {
 const any_types: []const type = &.{ All, Every };
 
 /// Where one decode and its writes live.
-const Room = struct {
+const Memory = struct {
     binary: [written_len_max]u8 = @splat(0),
     tokens: [tokens_len_max]u8 = @splat(0),
     written: [written_len_max]u8 = @splat(0),
 };
 
-fn decode_json(text: []const u8, room: *Room) proto.JsonDecodeError!Every {
-    return support.decoder.decode(Every, text, .{ .format = .json, .json = .{ .binary = &room.binary, .tokens = &room.tokens }, .storage = null, .storage_usage = null, .any_types = any_types });
+fn decode_json(text: []const u8, memory: *Memory) proto.JsonDecodeError!Every {
+    return support.decoder.decode(Every, text, .{ .format = .json, .json = .{ .binary = &memory.binary, .tokens = &memory.tokens }, .storage = null, .storage_usage = null, .any_types = any_types });
 }
 
-fn encode_json(message: *const Every, room: *Room) proto.JsonEncodeError![]const u8 {
-    return support.encoder.encode(Every, message, &room.written, .{ .format = .json, .any_types = any_types });
+fn encode_json(message: *const Every, memory: *Memory) proto.JsonEncodeError![]const u8 {
+    return support.encoder.encode(Every, message, &memory.written, .{ .format = .json, .any_types = any_types });
 }
 
 /// Requires a decode of `text` to round-trip, as the file's header says.
 fn check(text: []const u8) !void {
-    var first: Room = .{};
+    var first: Memory = .{};
     const message = decode_json(text, &first) catch return;
     const written = try encode_json(&message, &first);
-    var second: Room = .{};
+    var second: Memory = .{};
     try testing.expectEqualStrings(written, try encode_json(&try decode_json(written, &second), &second));
     var binary: [written_len_max]u8 = @splat(0);
     const encoded = try support.encoder.encode(Every, &message, &binary, .{ .format = .binary });
     const from_binary = try support.decoder.decode(Every, encoded, .{ .format = .binary, .storage = null, .storage_usage = null });
-    var third: Room = .{};
+    var third: Memory = .{};
     try testing.expectEqualStrings(written, try encode_json(&from_binary, &third));
 }
 
@@ -105,7 +105,7 @@ const every_text =
 ;
 
 test "a message of every kind and every well-known type round-trips, whole and cut at each length" {
-    var whole: Room = .{};
+    var whole: Memory = .{};
     _ = try decode_json(every_text, &whole);
     for (0..every_text.len + 1) |len| try check(every_text[0..len]);
 }

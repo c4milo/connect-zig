@@ -222,8 +222,8 @@ pub const Engine = struct {
     heads: usize = 0,
     ended: bool = false,
     cancelled: usize = 0,
-    /// Whether the engine owes the program a `writable`.
-    owed: bool = false,
+    /// Whether the engine still has to report a `writable`.
+    pending: bool = false,
     user_data: usize = 0,
     status_octets: [field_len_max]u8 = undefined,
     status_len: usize = 0,
@@ -249,7 +249,7 @@ pub const Engine = struct {
             engine.ended = engine.ended or body.end;
             return 0;
         }
-        const len = if (engine.holds) try engine.room_held(body.bytes.len) else try engine.room_copied(body.bytes.len);
+        const len = if (engine.holds) try engine.space_held(body.bytes.len) else try engine.space_copied(body.bytes.len);
         @memcpy(engine.stream[engine.taken..][0..len], body.bytes[0..len]);
         engine.taken += len;
         engine.ended = body.end and len == body.bytes.len;
@@ -257,18 +257,18 @@ pub const Engine = struct {
     }
 
     /// RFC 9113 §6.9: a closed flow-control window takes no content.
-    fn room_copied(engine: *Engine, len: usize) server.SendError!usize {
-        const room = @min(engine.window, len);
-        engine.owed = room < len;
-        if (room == 0) return error.Blocked;
-        engine.window -= room;
-        return room;
+    fn space_copied(engine: *Engine, len: usize) server.SendError!usize {
+        const space = @min(engine.window, len);
+        engine.pending = space < len;
+        if (space == 0) return error.Blocked;
+        engine.window -= space;
+        return space;
     }
 
     /// RFC 9000 §3.1: a run leaves only once the peer acknowledged it.
-    fn room_held(engine: *Engine, len: usize) server.SendError!usize {
+    fn space_held(engine: *Engine, len: usize) server.SendError!usize {
         if (engine.runs_len == runs_max) {
-            engine.owed = true;
+            engine.pending = true;
             return error.Blocked;
         }
         engine.run_ends[engine.runs_len] = engine.taken + len;
@@ -309,7 +309,7 @@ pub const Engine = struct {
     }
 
     pub fn wait_release(engine: *Engine, _: server.RequestId) void {
-        engine.owed = true;
+        engine.pending = true;
     }
 
     /// Acknowledges `len` more octets, and drops each run they cover whole.

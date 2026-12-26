@@ -73,7 +73,7 @@ fn pass_timers(fx: *Fixture, count: usize) u64 {
     return elapsed_ns;
 }
 
-/// Sends the Pong that the client's end owes for the server's Ping (RFC 6455 §5.5.2).
+/// Sends the Pong that the client's end must send for the server's Ping (RFC 6455 §5.5.2).
 fn answer_ping(fx: *Fixture) !void {
     var frame: [control_frame_len_max]u8 = undefined;
     const len = fx.client.write_pending(&frame, mask_key);
@@ -112,13 +112,13 @@ test "Connect protocol, \"Deadlines and Keepalive\": a client silent since the 1
     const fx = start();
     fx.shake(.{ .path = chat_path });
     try testing.expectEqual(@as(?u64, check_ns), fx.engine.timer_ns);
-    var silent_ns: u64 = 0;
+    var idle_elapsed_ns: u64 = 0;
     for (0..constants.websocket_idle_checks) |_| {
         try fx.expect_quiet();
-        silent_ns += pass_timers(fx, 1);
+        idle_elapsed_ns += pass_timers(fx, 1);
     }
-    // The handshake is the client's last octet, and the silence counts from it.
-    try testing.expectEqual(@as(u64, idle_ns), silent_ns);
+    // The handshake is the client's last octet, and the idle time counts from it.
+    try testing.expectEqual(@as(u64, idle_ns), idle_elapsed_ns);
     try expect_closed_idle(fx);
     // No M message started the call, so the interceptors saw none, and see no end of one.
     try testing.expectEqual(@as(usize, 0), fx.app.calls + fx.app.finishes);
@@ -131,15 +131,15 @@ test "Connect protocol, \"Deadlines and Keepalive\": a silent client is closed a
     fx.send_note(.json, "one");
     try fx.expect_text("M[]");
     try fx.expect_note(.json, "one");
-    // The octets arrived in the first span, so the silence counts from its end.
-    const heard_ns = pass_timers(fx, 1);
-    try testing.expect(heard_ns <= idle_ns / late_parts);
-    var silent_ns: u64 = 0;
+    // The octets arrived in the first span, so the idle time counts from its end.
+    const received_ns = pass_timers(fx, 1);
+    try testing.expect(received_ns <= idle_ns / late_parts);
+    var idle_elapsed_ns: u64 = 0;
     for (0..constants.websocket_idle_checks) |_| {
         try fx.expect_quiet();
-        silent_ns += pass_timers(fx, 1);
+        idle_elapsed_ns += pass_timers(fx, 1);
     }
-    try testing.expectEqual(@as(u64, idle_ns), silent_ns);
+    try testing.expectEqual(@as(u64, idle_ns), idle_elapsed_ns);
     // Connect protocol, "Connection Closure": an idle timeout closes with 1011, and no S message
     // comes before it.
     try expect_closed_idle(fx);
@@ -209,15 +209,15 @@ test "decision 60: the default idle timeout is 90 s, three Ping intervals, and c
     const fx = &fixture;
     fx.shake(.{ .path = chat_path });
     fx.send_text("M[]");
-    // The M message arrived in the first span, so the silence counts from its end.
+    // The M message arrived in the first span, so the idle time counts from its end.
     try testing.expect(pass_timers(fx, 1) <= constants.websocket_idle_ns_default / late_parts);
     // Bounded: each span lasts several seconds. The client answers no Ping.
-    var silent_ns: u64 = 0;
+    var idle_elapsed_ns: u64 = 0;
     for (0..timers_max) |_| {
         if (fx.app.finishes != 0) break;
-        silent_ns += pass_timers(fx, 1);
+        idle_elapsed_ns += pass_timers(fx, 1);
     } else return error.TestTimersExceeded;
-    try testing.expectEqual(@as(u64, constants.websocket_idle_ns_default), silent_ns);
+    try testing.expectEqual(@as(u64, constants.websocket_idle_ns_default), idle_elapsed_ns);
     try expect_closed_idle(fx);
     try testing.expectEqual(@as(?connect.Code, .unavailable), fx.app.outcome);
 }
@@ -283,7 +283,7 @@ test "Connect protocol, \"Deadlines and Keepalive\": an idle timeout drops the m
     fx.send_note(.json, "one");
     try testing.expectEqual(@as(usize, 1), fx.app.handled);
     _ = pass_timers(fx, constants.websocket_idle_checks + 1);
-    // The route waits for room for its Close frame, as long as for the client's Close frame.
+    // The route waits for space for its Close frame, as long as for the client's Close frame.
     try testing.expectEqual(@as(?u64, constants.websocket_close_wait_ns_default), fx.engine.timer_ns);
     fx.engine.window = window_open;
     fx.writable();
@@ -297,7 +297,7 @@ test "decision 60: a compressed message that waits gives the loop's encoder back
     fx.enable_deflate();
     fx.shake(.{ .path = chat_path, .extensions = websocket.deflate.offer });
     fx.engine.window = 0;
-    // The response memory has room for the M message alone, so the echo's first frame waits in
+    // The response memory has space for the M message alone, so the echo's first frame waits in
     // the tunnel's frame, and the rest of the message in the reply's scratch.
     fx.fill_with_pongs(fx.tunnel_bytes() - metadata_frame_len);
     fx.send_text("M[]");

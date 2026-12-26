@@ -14,7 +14,7 @@ pub const Verdict = struct {
     /// Records why the scenario failed, and returns the error that fails it.
     pub fn wrong(verdict: *Verdict, comptime format: []const u8, arguments: anytype) Error {
         var writer: std.Io.Writer = .fixed(&verdict.reason_octets);
-        // A reason longer than its room is cut there.
+        // A reason longer than its space is cut there.
         writer.print(format, arguments) catch {};
         verdict.reason_len = writer.end;
         return error.Wrong;

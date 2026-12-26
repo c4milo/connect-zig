@@ -64,7 +64,7 @@ It fails with 400 and `invalid_argument`. The message is "email: must be a valid
 - Name protovalidate in your `buf.yaml`, as [proto/buf.yaml](proto/buf.yaml) does, and run
   `buf dep update`.
 - Give each generated file the module `connect_zig`: its header names it.
-- Declare the interceptor's room in your route table's `.Values`, and list the interceptor in
+- Declare the interceptor's space in your route table's `.Values`, and list the interceptor in
   the route options, as [src/service/service.zig](src/service/service.zig) does.
 - Give your `App` a field `cpu_features: CpuFeatures`, stdx's type, which `connect_zig` names,
   and set it once as your program starts, from `CpuFeatures.detect()`, as

@@ -24,8 +24,8 @@ const scope: cel.Scope = .{ .names = &.{}, .types = &.{} };
 /// The build target's CPU features, which `matches` searches with. The answers are the same
 /// with any features.
 const features: platform.CpuFeatures = .target();
-/// The room an expression writes its text into, and the room of one value's JSON.
-const room_len = 65_536;
+/// The space an expression writes its text into, and the space of one value's JSON.
+const space_len = 65_536;
 const value_text_len_max = 65_536;
 const io_buffer_len = 65_536;
 /// The branches the compiler may take to unroll the loop over the cases: a hundred for each.
@@ -33,7 +33,7 @@ const branches_per_case = 100;
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
-    const room = try arena.alloc(u8, room_len);
+    const space = try arena.alloc(u8, space_len);
     const value_text = try arena.alloc(u8, value_text_len_max);
     const out_buffer = try arena.alloc(u8, io_buffer_len);
     var stdout = std.Io.File.stdout().writerStreaming(init.io, out_buffer);
@@ -41,20 +41,20 @@ pub fn main(init: std.process.Init) !void {
     @setEvalBranchQuota(branches_per_case * cases.cases.len);
     inline for (cases.cases) |case| {
         try out.print("{s}\t", .{case.name});
-        try run_case(case.expr, room, value_text, out);
+        try run_case(case.expr, space, value_text, out);
         try out.writeAll("\n");
     }
     try out.flush();
 }
 
 /// Writes the result of one expression: its value, its failure, or why it does not compile.
-fn run_case(comptime text: []const u8, room: []u8, value_text: []u8, out: *std.Io.Writer) !void {
+fn run_case(comptime text: []const u8, space: []u8, value_text: []u8, out: *std.Io.Writer) !void {
     if (comptime cel.problem_of(text, scope)) |problem| {
         try out.writeAll("{\"refused\":");
         try std.json.Stringify.encodeJsonString(problem, .{}, out);
         return out.writeAll("}");
     } else {
-        var written: cel.Text = .{ .room = room };
+        var written: cel.Text = .{ .space = space };
         var env: cel.Env = .{ .cpu_features = &features, .text = &written };
         const value = cel.run(text, scope, .{}, &env) catch |failure| return out.print("{{\"error\":\"{s}\"}}", .{@errorName(failure)});
         // A list is read as it is written, and a read may fail: the value is written whole

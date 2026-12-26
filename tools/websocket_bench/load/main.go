@@ -108,7 +108,7 @@ const (
 )
 
 // The flags' defaults. A run on all 8 calls of the server keeps 1,200 octets of echoes on their
-// way in each call at -in-flight 16, and 4,800 at -window 64, under the 15,360 of its room.
+// way in each call at -in-flight 16, and 4,800 at -window 64, under the 15,360 of its space.
 const (
 	defaultAddress  = "127.0.0.1:8443"
 	defaultCA       = "examples/harness/tls/ca.pem"
@@ -202,13 +202,13 @@ func (run *options) checkLatency() error {
 }
 
 // Checks that `count` echoes of a text of `size` octets fit the server's response memory. The
-// server fails a call with resource_exhausted when an echo finds no room there
+// server fails a call with resource_exhausted when an echo finds no space there
 // (src/connect_colibri/websocket_tunnel.zig, send_one).
 func checkWindow(name string, count, size int) error {
-	room := responseBytes - responseReserve
-	most := room / serverWireLen(echoPayloadLen(size))
+	space := responseBytes - responseReserve
+	most := space / serverWireLen(echoPayloadLen(size))
 	if count < 1 || count > most {
-		return fmt.Errorf("%s is from 1 to %d: that many echoes of %d-octet texts fill the %d octets of the server's response memory that they may take", name, most, size, room)
+		return fmt.Errorf("%s is from 1 to %d: that many echoes of %d-octet texts fill the %d octets of the server's response memory that they may take", name, most, size, space)
 	}
 	return nil
 }

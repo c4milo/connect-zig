@@ -18,7 +18,7 @@
 //! tasks only wait: one accepts sockets while an entry is free, one reads each socket, and one
 //! wakes the owner every `tick_ns`. Each sends what it got to the owner through one bounded
 //! `std.Io.Queue`, and blocks while the queue is full. The owner takes one message at a time,
-//! hands it to the engine, and writes what the engine owes to the sockets itself. So no lock
+//! hands it to the engine, and writes what the engine has to send to the sockets itself. So no lock
 //! guards the engine, and a read never waits on a write. The ticks fire the engine's deadlines,
 //! at most `tick_ns` late: a queue has no wait with a timeout, and a tick is the plainest way to
 //! get one. A write blocks the owner until the kernel takes the octets, which a loopback client
@@ -51,12 +51,12 @@ const net = std.Io.net;
 /// TCP connections alone: the program opens no UDP socket.
 const Engine = server.Engine(.{ .tcp_connections = constants.connections_max, .quic_connections = 0 });
 
-/// What the routes read: ELIZA's room.
+/// What the routes read: ELIZA's storage.
 const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
-    eliza: eliza_service.Room = .{},
+    eliza: eliza_service.Storage = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {
@@ -83,8 +83,8 @@ const Message = union(enum) {
     listener_failed,
 };
 
-const Chunk = struct { entry: u32, len: u32, bytes: ReadRoom };
-const ReadRoom = [constants.chunk_len]u8;
+const Chunk = struct { entry: u32, len: u32, bytes: ReadStorage };
+const ReadStorage = [constants.chunk_len]u8;
 const Queue = Io.Queue(Message);
 
 /// What the owner holds for one socket. The entry outlives the engine's connection: the engine
@@ -107,8 +107,8 @@ const Entry = struct {
     half_closing: bool = false,
     /// The owner shut the socket's write side down.
     write_shut: bool = false,
-    /// The connection owes octets no `send_stream` has taken.
-    send_owed: bool = false,
+    /// The connection has octets to send that no `send_stream` has taken.
+    send_pending: bool = false,
     held_len: usize = 0,
 };
 
@@ -127,8 +127,8 @@ const State = struct {
     /// The octets each socket read that the engine has not consumed yet.
     held: [constants.connections_max][constants.held_len_max]u8,
     output: [constants.output_len]u8,
-    /// Each reader's room for one read, which it copies into its message.
-    chunks: [constants.connections_max]ReadRoom,
+    /// Each reader's space for one read, which it copies into its message.
+    chunks: [constants.connections_max]ReadStorage,
     queue_buffer: [constants.queue_len]Message,
     queue: Queue,
     /// A permit for each entry no socket holds: the acceptor takes one before each accept.
@@ -234,16 +234,16 @@ fn tick(io: Io, queue: *Queue) Io.Cancelable!void {
     }
 }
 
-/// Reads entry `index`'s socket into `room` until it ends, and hands each read to the owner. Its
+/// Reads entry `index`'s socket into `storage` until it ends, and hands each read to the owner. Its
 /// last message is `ended`, after which the owner closes the socket.
-fn read_socket(io: Io, queue: *Queue, room: *ReadRoom, index: u32, stream: net.Stream) Io.Cancelable!void {
+fn read_socket(io: Io, queue: *Queue, storage: *ReadStorage, index: u32, stream: net.Stream) Io.Cancelable!void {
     defer queue.putOneUncancelable(io, .{ .ended = index }) catch {};
     const file: Io.File = .{ .handle = stream.socket.handle, .flags = .{ .nonblocking = false } };
     for (0..constants.reads_max) |_| {
-        const result = try io.operate(.{ .file_read_streaming = .{ .file = file, .data = &.{room} } });
+        const result = try io.operate(.{ .file_read_streaming = .{ .file = file, .data = &.{storage} } });
         const len = result.file_read_streaming catch return;
         if (len == 0) continue;
-        queue.putOne(io, .{ .read = .{ .entry = index, .len = @intCast(len), .bytes = room.* } }) catch return;
+        queue.putOne(io, .{ .read = .{ .entry = index, .len = @intCast(len), .bytes = storage.* } }) catch return;
     }
 }
 
@@ -312,7 +312,7 @@ fn service(io: Io, state: *State, now_ns: u64) void {
     }
     for (&state.entries) |*entry| {
         const over = entry.closing or !entry.attached;
-        if (!entry.open or entry.shut or !over or entry.send_owed) continue;
+        if (!entry.open or entry.shut or !over or entry.send_pending) continue;
         entry.stream.shutdown(io, .both) catch {};
         entry.shut = true;
     }
@@ -323,13 +323,13 @@ fn service(io: Io, state: *State, now_ns: u64) void {
 /// Its reader goes on until the engine's `close` or the peer's.
 fn shut_writes(io: Io, state: *State) void {
     for (&state.entries) |*entry| {
-        if (!entry.open or entry.shut or entry.write_shut or !entry.half_closing or entry.send_owed) continue;
+        if (!entry.open or entry.shut or entry.write_shut or !entry.half_closing or entry.send_pending) continue;
         entry.stream.shutdown(io, .send) catch {};
         entry.write_shut = true;
     }
 }
 
-/// Passes the connection its socket's octets, writes what it owes, and routes every event the
+/// Passes the connection its socket's octets, writes what it has to send, and routes every event the
 /// engine reports, until nothing moves.
 fn step(io: Io, state: *State, entry: *Entry, index: usize, now_ns: u64) void {
     for (0..constants.passes_max) |_| {
@@ -343,38 +343,38 @@ fn step(io: Io, state: *State, entry: *Entry, index: usize, now_ns: u64) void {
 /// Passes the octets the socket read to the engine until it consumes nothing and reports
 /// nothing, and keeps what it left.
 fn feed(io: Io, state: *State, entry: *Entry, index: usize, now_ns: u64) bool {
-    const room = &state.held[index];
+    const storage = &state.held[index];
     var consumed: usize = 0;
     var moved = false;
     for (0..constants.events_per_step_max) |_| {
         if (!entry.attached or entry.closing) break;
-        const bytes: server.StreamBytes = .{ .connection = entry.handle, .bytes = room[consumed..entry.held_len] };
+        const bytes: server.StreamBytes = .{ .connection = entry.handle, .bytes = storage[consumed..entry.held_len] };
         state.engine.receive(.{ .stream = bytes }, now_ns, &state.received);
         consumed += state.received.consumed;
         if (state.received.event) |*event| route(io, state, event);
         if (state.received.consumed == 0 and state.received.event == null) break;
         moved = true;
     }
-    std.mem.copyForwards(u8, room[0 .. entry.held_len - consumed], room[consumed..entry.held_len]);
+    std.mem.copyForwards(u8, storage[0 .. entry.held_len - consumed], storage[consumed..entry.held_len]);
     entry.held_len -= consumed;
     return moved;
 }
 
-/// Writes what the connection owes to its socket. A write that fails fails the connection.
+/// Writes what the connection has to send to its socket. A write that fails fails the connection.
 fn flush(io: Io, state: *State, entry: *Entry, now_ns: u64) bool {
-    if (!entry.send_owed) return false;
+    if (!entry.send_pending) return false;
     var writer = entry.stream.writer(io, &.{});
     var sent = false;
     for (0..constants.sends_per_flush_max) |_| {
         const written = state.engine.send_stream(entry.handle, &state.output, now_ns);
         writer.interface.writeAll(state.output[0..written]) catch {
-            entry.send_owed = false;
+            entry.send_pending = false;
             fail(state, entry);
             return true;
         };
         sent = sent or written > 0;
         if (written < state.output.len) {
-            entry.send_owed = false;
+            entry.send_pending = false;
             return sent;
         }
     }
@@ -398,7 +398,7 @@ fn route(io: Io, state: *State, event: *const server.Event) void {
     };
     switch (other.*) {
         .send => |handle| if (find(state, handle)) |entry| {
-            entry.send_owed = true;
+            entry.send_pending = true;
         },
         .close => |handle| if (find(state, handle)) |entry| {
             entry.closing = true;

@@ -186,7 +186,7 @@ test "a long reply to a client that takes gzip goes out in gzip, from a transcod
     fixture.send(.{ .path = "/v1/shelves/1/books/2/title", .query = "root=" ++ root, .accept_encoding = "gzip" });
     try expect_gzip(&fixture, "\"" ++ root ++ "\"");
     // The Connect protocol, "Unary-Response": a unary reply names its coding the same way. The
-    // request goes in gzip too, since the router's body room is less than the message.
+    // request goes in gzip too, since the router's body space is less than the message.
     var packed_octets: [support.long_message_bytes]u8 = undefined;
     const body = try connect.compression.compress(.gzip, &.{ .gzip = &gzip_encoder }, "{\"root\":\"" ++ root ++ "\"}", &packed_octets, fixture.app.cpu_features);
     fixture.send(.{ .method = "POST", .path = "/test.Books/Plain", .content_type = json, .content_encoding = "gzip", .accept_encoding = "gzip", .body = body });
@@ -233,7 +233,7 @@ test "a request no decode reads gets invalid_argument, and its handler does not 
     try testing.expectEqual(finishes, fixture.app.finishes);
 }
 
-test "a head past the route's room gets 414, 415, 431 or resource_exhausted" {
+test "a head past the route's space gets 414, 415, 431 or resource_exhausted" {
     var fixture: Fixture = .{};
     const book = "/v1/shelves/1/books/2";
     // A rule with a body takes JSON alone (Connect protocol, "Unary-Request": 415).

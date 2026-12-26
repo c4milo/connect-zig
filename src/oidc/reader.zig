@@ -1,7 +1,7 @@
 //! The JSON tokens of a text whose octets are all in one buffer, for a token's header, its claims
 //! and a JWK Set. It is stdx's streaming decoder with one difference from `json.TextReader`: a
 //! name, a string or a number longer than the storage is the item `long`, not an error. A JWK
-//! Set may hold a certificate chain ("x5c", RFC 7517 §4.7) that no storage here has room for, and
+//! Set may hold a certificate chain ("x5c", RFC 7517 §4.7) that no storage here has space for, and
 //! the verifier reads nothing from it.
 const std = @import("std");
 const assert = std.debug.assert;

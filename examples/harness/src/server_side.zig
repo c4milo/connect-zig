@@ -1,7 +1,7 @@
 //! The server side of the in-memory rounds: colibri's `server.Engine` over the links of `link.zig`
 //! and `link_datagram.zig`, with the example's route table. A program with sockets does the same
 //! with its own: it accepts a socket, passes what the socket read and each datagram to the
-//! endpoint, hands each event to the router, and writes what the endpoint owes.
+//! endpoint, hands each event to the router, and writes what the endpoint has to send.
 //!
 //! One endpoint serves every round. A TCP connection runs in cleartext, h2 with prior knowledge
 //! or h11 (decision 13). A QUIC connection speaks h3 under the test identity of `tls/` (decision
@@ -16,7 +16,7 @@ const Link = @import("link.zig").Link;
 const datagram_module = @import("link_datagram.zig");
 const DatagramLink = datagram_module.DatagramLink;
 
-/// Room for the DER of the chain.
+/// Storage for the DER of the chain.
 const chain_der_len = constants.der_len_max(identity.chain_pem.len);
 /// Unix seconds, which a program reads from its clock; colibri reads no clock. The certificates
 /// are valid at this instant.
@@ -67,7 +67,7 @@ pub const ServerSide = struct {
     output: [constants.server_output_len]u8,
     datagram_output: [datagram_module.datagram_len_max]u8,
     chain_der: [chain_der_len]u8,
-    chain_room: [tls.constants.limits.certificate_chain_len_max][]const u8,
+    chain_storage: [tls.constants.limits.certificate_chain_len_max][]const u8,
     key: tls.Key,
     identities: [1]tls.Identity,
     cookie_key: [tls.constants.protocol.server_key_len]u8,
@@ -96,7 +96,7 @@ pub const ServerSide = struct {
             .output = undefined,
             .datagram_output = undefined,
             .chain_der = undefined,
-            .chain_room = undefined,
+            .chain_storage = undefined,
             .key = .{},
             .identities = undefined,
             .cookie_key = undefined,
@@ -114,7 +114,7 @@ pub const ServerSide = struct {
         self.prng.random().bytes(&self.cookie_key);
         self.prng.random().bytes(&self.ticket_key);
         // The chain, the end-entity first, and the P-256 key the end-entity certificate carries.
-        const chain = try tls.pem.chain(identity.chain_pem, &self.chain_der, &self.chain_room);
+        const chain = try tls.pem.chain(identity.chain_pem, &self.chain_der, &self.chain_storage);
         try tls.pem.key(self.crypto, identity.key_pem, chain[0], &self.key);
         self.identities[0] = .{ .chain = chain, .key = &self.key };
         // The identity serves QUIC, which names h3. A TCP socket the program accepts with `.tls =
@@ -139,7 +139,7 @@ pub const ServerSide = struct {
     }
 
     /// One turn of the server: fire its deadlines, pass the endpoint what the socket read and
-    /// each datagram, act on every event, and send every datagram it owes.
+    /// each datagram, act on every event, and send every datagram that it has to send.
     pub fn turn(self: *Self) !void {
         const input = try self.link.receive(.server);
         const now_ns = self.link.now_ns(.server);

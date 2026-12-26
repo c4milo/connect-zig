@@ -4,7 +4,7 @@
 //!
 //! colibri's `websocket.Connection` writes each frame into the tunnel's `frame`, and the route
 //! copies it into the response memory whole: one `writeAll` goes in whole or not at all, and
-//! takes memory that colibri released wherever it is. A frame that finds no room stays in
+//! takes memory that colibri released wherever it is. A frame that finds no space stays in
 //! `frame` and leaves at a later callback, and each message that waits behind it keeps its
 //! place. A message longer than a frame holds leaves as fragments (RFC 6455 §5.4; Connect
 //! protocol, "WebSocket-Message": senders may fragment a message).
@@ -37,9 +37,9 @@ pub const Tunnel = struct {
     /// The status code of the Close frame that follows the S message (Connect protocol,
     /// "Connection Closure").
     close_code: connect.websocket.CloseCode,
-    /// The messages that wait for room in `frame`, in the order they leave: the M message, a
-    /// slice of the call's room, one B message, a slice of the reply's scratch, and the S
-    /// message, a slice of the call's room. Each holds the octets that no frame took yet, and is
+    /// The messages that wait for space in `frame`, in the order they leave: the M message, a
+    /// slice of the call's memory, one B message, a slice of the reply's scratch, and the S
+    /// message, a slice of the call's memory. Each holds the octets that no frame took yet, and is
     /// null once the frame that ends the message is written.
     metadata_unsent: ?[]const u8,
     body_unsent: ?[]const u8,
@@ -50,7 +50,7 @@ pub const Tunnel = struct {
     /// The B message that waits is compressed, so the tunnel holds the loop's encoder: it set
     /// `encoder.busy`, and clears it when the message's last frame is written or dropped.
     body_compressed: bool,
-    /// The route's own Close frame waits for room, after the messages.
+    /// The route's own Close frame waits for space, after the messages.
     close_unsent: bool,
     /// The frame that the connection wrote last, until the response memory takes it whole.
     frame: [constants.websocket_frame_bytes]u8,
@@ -78,7 +78,7 @@ pub const Tunnel = struct {
     pub const Phase = enum {
         /// The call runs.
         open,
-        /// A Close frame left or is owed, and the route reads until the client's.
+        /// A Close frame left or is pending, and the route reads until the client's.
         closing,
         /// The route ended its response, so colibri closes the connection.
         ended,
@@ -90,7 +90,7 @@ pub const Tunnel = struct {
         // A Ping at an interval of 0 would pass at each of colibri's polls, and an idle timeout
         // of 0 would close each call at its 101.
         assert(timing.ping_interval_ns != 0 and timing.idle_ns != 0);
-        assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.silence_ns == 0 and !timing.heard and !timing.close_timed);
+        assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.idle_elapsed_ns == 0 and !timing.received and !timing.close_timed);
         assert(timing.limit_left_ns == null);
         // An agreed extension compresses with the program's encoder.
         assert((options.deflate == null) == (encoder == null));
@@ -171,14 +171,14 @@ pub fn send_one(comptime T: type, call: *Call, tunnel: *Tunnel, message: *const 
     // binary.
     tunnel.body_type = connect.websocket.frame_type(.body, call.codec());
     tunnel.body_compressed = take_encoder(tunnel, whole.len);
-    write_owed(call, tunnel);
+    write_pending(call, tunnel);
     call.reply.sent = true;
     call.sent += 1;
 }
 
 /// Ends the call: the M message when it did not leave, the S message with the error or with
-/// success, and the Close frame. Each leaves now when the response memory has room, and else at
-/// a later callback (`write_owed`).
+/// success, and the Close frame. Each leaves now when the response memory has space, and else at
+/// a later callback (`write_pending`).
 pub fn finish(call: *Call, tunnel: *Tunnel, failure: ?connect.RpcError) void {
     // Connect protocol, "End of Stream and Cancellation": exactly one S message. The route ends
     // a call while its tunnel is open alone: a connection that closed before the server's S
@@ -187,9 +187,9 @@ pub fn finish(call: *Call, tunnel: *Tunnel, failure: ?connect.RpcError) void {
     queue_metadata(call, tunnel);
     // Connect protocol, "Response Metadata": a server MUST NOT send a key that begins with
     // "connect-" in its S message. The call fails with `internal`, and S leaves without the key.
-    if (drop_protocol_keys(&call.room.metadata, &call.room.metadata_count)) tunnel.override = reserved_key;
-    const end: connect.EndStream = .{ .failure = tunnel.override orelse failure, .metadata = call.room.metadata[0..call.room.metadata_count] };
-    if (connect.websocket.write_end(&end, &call.room.storage, call.reply.accepted.cpu_features)) |text| {
+    if (drop_protocol_keys(&call.memory.metadata, &call.memory.metadata_count)) tunnel.override = reserved_key;
+    const end: connect.EndStream = .{ .failure = tunnel.override orelse failure, .metadata = call.memory.metadata[0..call.memory.metadata_count] };
+    if (connect.websocket.write_end(&end, &call.memory.storage, call.reply.accepted.cpu_features)) |text| {
         tunnel.end_unsent = text;
         tunnel.order.end();
     } else |_| {
@@ -199,7 +199,7 @@ pub fn finish(call: *Call, tunnel: *Tunnel, failure: ?connect.RpcError) void {
     }
     tunnel.phase = .closing;
     tunnel.close_unsent = true;
-    write_owed(call, tunnel);
+    write_pending(call, tunnel);
 }
 
 /// Answers a handshake that the server rejects in band, with no handler and with no wait for the
@@ -207,13 +207,13 @@ pub fn finish(call: *Call, tunnel: *Tunnel, failure: ?connect.RpcError) void {
 /// protocol, "Handshake Failures and In-Band Rejections").
 pub fn reject(call: *Call, tunnel: *Tunnel, failure: connect.RpcError) void {
     assert(tunnel.phase == .open and !call.head_written);
-    assert(call.room.response_header_count == 0 and call.room.metadata_count == 0);
+    assert(call.memory.response_header_count == 0 and call.memory.metadata_count == 0);
     finish(call, tunnel, failure);
 }
 
-/// Cancels the call with no S message, and owes the Close frame with `code`. The messages that
+/// Cancels the call with no S message, and must send the Close frame with `code`. The messages that
 /// no frame holds yet are dropped: no message of a canceled call leaves. The frame that waits for
-/// room leaves first, since the connection wrote it.
+/// space leaves first, since the connection wrote it.
 pub fn cancel(tunnel: *Tunnel, code: connect.websocket.CloseCode) void {
     // The route cancels a call from its timer, while the tunnel is open, and the S message and
     // the Close frame wait from the call's end alone.
@@ -227,10 +227,10 @@ pub fn cancel(tunnel: *Tunnel, code: connect.websocket.CloseCode) void {
     tunnel.close_unsent = true;
 }
 
-/// Writes each frame the tunnel owes while the response memory takes it: the messages that
+/// Writes each frame the tunnel has to send while the response memory takes it: the messages that
 /// wait, this side's Close frame after them, the Pong of a Ping, and the Close that answers the
 /// client's or reports a failed connection (RFC 6455 §5.5.2, §5.5.1, §7.1.7).
-pub fn write_owed(call: *Call, tunnel: *Tunnel) void {
+pub fn write_pending(call: *Call, tunnel: *Tunnel) void {
     const body = call.response.body();
     // Bounded: each pass moves one frame into the response memory, or drops one message.
     for (0..constants.websocket_frames_per_callback_max) |_| {
@@ -243,7 +243,7 @@ pub fn write_owed(call: *Call, tunnel: *Tunnel) void {
 
 /// Copies the frame that waits into the response memory, whole, and returns whether none waits
 /// then. colibri's writer takes one slice whole, into memory that the engine released, or takes
-/// nothing and brings a later callback once the memory has room.
+/// nothing and brings a later callback once the memory has space.
 fn release(body: *std.Io.Writer, tunnel: *Tunnel) bool {
     if (tunnel.frame_len == 0) return true;
     body.writeAll(tunnel.frame[0..tunnel.frame_len]) catch return false;
@@ -251,7 +251,7 @@ fn release(body: *std.Io.Writer, tunnel: *Tunnel) bool {
     return true;
 }
 
-/// Writes the next frame that the tunnel owes into `frame`, or drops a message that the
+/// Writes the next frame that the tunnel has to send into `frame`, or drops a message that the
 /// connection takes no more. It returns false once nothing waits.
 fn write_next(tunnel: *Tunnel) bool {
     assert(tunnel.frame_len == 0);
@@ -267,16 +267,16 @@ fn write_next(tunnel: *Tunnel) bool {
         write_close(tunnel);
     } else if (tunnel.connection.has_unsent_frames()) {
         tunnel.frame_len = tunnel.connection.write_pending(&tunnel.frame, null);
-        // The frame's room holds each control frame, so the connection wrote one.
+        // The frame's space holds each control frame, so the connection wrote one.
         assert(tunnel.frame_len != 0);
     } else return false;
     return true;
 }
 
 /// Writes a Ping frame with no payload into the tunnel's frame when no frame waits there for
-/// room (RFC 6455 §5.5.2; Connect protocol, "Deadlines and Keepalive": no application data in a
+/// space (RFC 6455 §5.5.2; Connect protocol, "Deadlines and Keepalive": no application data in a
 /// Ping frame). A frame that waits shows that the connection is not idle, so the tunnel then
-/// writes none. `write_owed` moves the Ping into the response memory.
+/// writes none. `write_pending` moves the Ping into the response memory.
 pub fn ping(tunnel: *Tunnel) void {
     assert(tunnel.phase == .open);
     if (tunnel.frame_len != 0) return;
@@ -310,7 +310,7 @@ fn write_piece(tunnel: *Tunnel, unsent: *?[]const u8, frame_type: connect.websoc
             unsent.* = null;
             return;
         },
-        // The frame's room is empty. The tunnel writes one message at a time, each frame with
+        // The frame's space is empty. The tunnel writes one message at a time, each frame with
         // the message's type and coding, and compresses only where the handshake agreed it. The
         // other errors are a control frame's.
         else => unreachable,
@@ -326,10 +326,10 @@ fn write_close(tunnel: *Tunnel) void {
     tunnel.close_unsent = false;
     const code: websocket.CloseCode = @enumFromInt(@intFromEnum(tunnel.close_code));
     tunnel.frame_len = tunnel.connection.write_close(&tunnel.frame, .{ .code = code }, null) catch |failure| switch (failure) {
-        // RFC 6455 §7.1.7: the connection failed. It owes the Close frame that reports its
+        // RFC 6455 §7.1.7: the connection failed. It must send the Close frame that reports its
         // failure, and takes no other.
         error.Closing => 0,
-        // The frame's room holds each control frame, and no message is in progress in a Close.
+        // The frame's space holds each control frame, and no message is in progress in a Close.
         else => unreachable,
     };
 }
@@ -342,13 +342,13 @@ fn queue_metadata(call: *Call, tunnel: *Tunnel) void {
     tunnel.metadata_unsent = metadata_text(call, tunnel);
 }
 
-/// The M message of the response's headers, in the call's room.
+/// The M message of the response's headers, in the call's memory.
 fn metadata_text(call: *Call, tunnel: *Tunnel) []const u8 {
     // Connect protocol, "Response Metadata": a server MUST NOT send a key that begins with
     // "connect-" in its M message. The call fails with `internal`, and M leaves without the key.
-    if (drop_protocol_keys(&call.room.response_headers, &call.room.response_header_count)) tunnel.override = reserved_key;
-    const headers = call.room.response_headers[0..call.room.response_header_count];
-    return connect.websocket.write_metadata(.server, headers, &call.room.prefixed, call.reply.accepted.cpu_features) catch {
+    if (drop_protocol_keys(&call.memory.response_headers, &call.memory.response_header_count)) tunnel.override = reserved_key;
+    const headers = call.memory.response_headers[0..call.memory.response_header_count];
+    return connect.websocket.write_metadata(.server, headers, &call.memory.prefixed, call.reply.accepted.cpu_features) catch {
         tunnel.override = metadata_unwritten;
         return empty_metadata;
     };

@@ -7,7 +7,7 @@ const streaming = @import("streaming");
 const service = @import("streaming_service");
 const constants = @import("constants.zig");
 
-/// What the routes read: the streaming service's room.
+/// What the routes read: the streaming service's storage.
 pub const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
@@ -16,7 +16,7 @@ pub const App = struct {
     /// `origins` names that origin, and a call's `M` message holds the keys of
     /// `allowed_metadata` alone.
     websocket: rpc.WebSocket = .{},
-    streaming: service.Room = .{},
+    streaming: service.Storage = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

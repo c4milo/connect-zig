@@ -72,7 +72,7 @@ pub fn Rounds(comptime App: type, comptime Router: type) type {
             try self.client.finish(expected);
         }
 
-        /// Room for one response's strings, details and metadata. Each `read` reuses it, so a
+        /// Storage for one response's strings, details and metadata. Each `read` reuses it, so a
         /// program checks one response before it reads the next.
         pub fn storage(self: *Self) connect.client.Storage {
             return self.client.read_buffers.storage();

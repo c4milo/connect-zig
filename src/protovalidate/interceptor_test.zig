@@ -37,7 +37,7 @@ fn Context(comptime Values: type) type {
 /// message.
 fn Fixture(comptime options: interceptor.InterceptorOptions) type {
     return struct {
-        const Values = struct { protovalidate: interceptor.InterceptorRoom(stand_in, options) = .{} };
+        const Values = struct { protovalidate: interceptor.InterceptorStorage(stand_in, options) = .{} };
         const Checked = interceptor.Interceptor(stand_in, Values, options);
 
         values: Values = .{},
@@ -90,10 +90,10 @@ test "a message that breaks a rule is refused with invalid_argument, a text and 
     try testing.expectEqualStrings("val: must be at least 3 characters", failure.message);
     try expect_detail(failure, "string.min_len");
     // The text and the detail lie in the call's values, which last until the reply is written.
-    const room = &fixture.values.protovalidate;
-    try testing.expectEqual(@intFromPtr(&room.message), @intFromPtr(failure.message.ptr));
-    try testing.expectEqual(@intFromPtr(&room.detail), @intFromPtr(failure.details[0].value.ptr));
-    try testing.expectEqual(@intFromPtr(&room.details), @intFromPtr(failure.details.ptr));
+    const storage = &fixture.values.protovalidate;
+    try testing.expectEqual(@intFromPtr(&storage.message), @intFromPtr(failure.message.ptr));
+    try testing.expectEqual(@intFromPtr(&storage.detail), @intFromPtr(failure.details[0].value.ptr));
+    try testing.expectEqual(@intFromPtr(&storage.details), @intFromPtr(failure.details.ptr));
 }
 
 /// A message that breaks two rules of `Outer`: `id` is required, and `maybe` is under 10.
@@ -111,9 +111,9 @@ test "the error counts each violation, and its detail holds them all in order" {
     try expect_detail(failure, "required int32.lt");
 }
 
-test "a detail longer than its room holds the first violations that fit, or the error has none" {
+test "a detail longer than its storage holds the first violations that fit, or the error has none" {
     const message = two_wrong();
-    // The two violations encode in more octets than this room, and the first one in fewer.
+    // The two violations encode in more octets than this storage, and the first one in fewer.
     const one_violation_bytes = 100;
     var plain: Plain = .{};
     const whole = plain.check(&no_time{}, walk_test.Outer, &message).?;
@@ -128,7 +128,7 @@ test "a detail longer than its room holds the first violations that fit, or the 
     try testing.expectEqual(@as(usize, 0), bare.details.len);
 }
 
-test "a report with no room for a violation still refuses the message" {
+test "a report with no space for a violation still refuses the message" {
     var fixture: Fixture(.{ .report_bytes = 0 }) = .{};
     const failure = fixture.check(&no_time{}, Named, &.{ .val = "ab" }).?;
     try testing.expectEqual(stand_in.Code.invalid_argument, failure.code);
@@ -186,11 +186,11 @@ test "the program's App needs its CPU features, of the module's type" {
     try testing.expect(interceptor.app_error(struct { cpu_features: u8 = 0 }) != null);
 }
 
-test "the route table's values need the interceptor's room, of the interceptor's options" {
-    const Room = interceptor.InterceptorRoom(stand_in, .{});
-    try testing.expect(interceptor.values_error(struct { protovalidate: Room = .{} }, Room) == null);
-    try testing.expect(interceptor.values_error(struct {}, Room) != null);
-    // A room of other sizes is another type.
-    const Other = interceptor.InterceptorRoom(stand_in, .{ .detail_bytes = 1 });
-    try testing.expect(interceptor.values_error(struct { protovalidate: Other = .{} }, Room) != null);
+test "the route table's values need the interceptor's storage, of the interceptor's options" {
+    const Storage = interceptor.InterceptorStorage(stand_in, .{});
+    try testing.expect(interceptor.values_error(struct { protovalidate: Storage = .{} }, Storage) == null);
+    try testing.expect(interceptor.values_error(struct {}, Storage) != null);
+    // A storage of other sizes is another type.
+    const Other = interceptor.InterceptorStorage(stand_in, .{ .detail_bytes = 1 });
+    try testing.expect(interceptor.values_error(struct { protovalidate: Other = .{} }, Storage) != null);
 }

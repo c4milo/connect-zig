@@ -29,13 +29,13 @@ const Message = struct {
 
 const scope: Scope = .{ .types = &.{*const Message} };
 
-/// The room of the tests that read a written value, which holds each of them.
-const room_len = 64;
+/// The space of the tests that read a written value, which holds each of them.
+const space_len = 64;
 
-/// The value of `text` for `message`, in a room of `room_len` octets, and the octets left
+/// The value of `text` for `message`, in a space of `space_len` octets, and the octets left
 /// written once the value is known.
-fn run(comptime text: []const u8, message: *const Message, room: *[room_len]u8, written: *usize) !program.Type(text, scope) {
-    var held: Text = .{ .room = room };
+fn run(comptime text: []const u8, message: *const Message, space: *[space_len]u8, written: *usize) !program.Type(text, scope) {
+    var held: Text = .{ .space = space };
     var env: Env = .{ .cpu_features = &testing_cpu_features, .text = &held };
     const value = try program.run(text, scope, .{message}, &env);
     written.* = held.len;
@@ -43,9 +43,9 @@ fn run(comptime text: []const u8, message: *const Message, room: *[room_len]u8, 
 }
 
 fn expect_true(comptime text: []const u8, message: *const Message) !void {
-    var room: [room_len]u8 = undefined;
+    var space: [space_len]u8 = undefined;
     var written: usize = 0;
-    try testing.expect(try run(text, message, &room, &written));
+    try testing.expect(try run(text, message, &space, &written));
     // A bool holds no text, so the expression gives back each octet it wrote.
     try testing.expectEqual(@as(usize, 0), written);
 }
@@ -59,9 +59,9 @@ test "+ joins two strings and two bytes values" {
     try expect_true("this.name + '!' == 'ada!' && '' + this.name == 'ada' && this.name + '' == 'ada'", &sample);
     try expect_true("(this.name + ' ' + this.name).size() == 7 && (this.name + this.name).startsWith('adaa')", &sample);
     try expect_true("b'\\x00' + bytes(this.data) == b'\\x00\\x01\\x02' && (bytes(this.data) + b'').size() == 2", &sample);
-    var room: [room_len]u8 = undefined;
+    var space: [space_len]u8 = undefined;
     var written: usize = 0;
-    try testing.expectEqualStrings("ada, ada", try run("this.name + ', ' + this.name", &sample, &room, &written));
+    try testing.expectEqualStrings("ada, ada", try run("this.name + ', ' + this.name", &sample, &space, &written));
     // Each part is written once: the second `+` writes after the first.
     try testing.expectEqual(@as(usize, "ada, ada".len), written);
 }
@@ -80,7 +80,7 @@ test "+ joins two lists, and a list literal with another stays a literal" {
 }
 
 test "a macro gives back the text each element's expression wrote" {
-    // Each element writes three octets, more than the room holds for all of them at once.
+    // Each element writes three octets, more than the space holds for all of them at once.
     const many = [_]i32{ 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 };
     const message: Message = .{ .numbers = .of(&many) };
     try expect_true("this.numbers.all(n, string(n) + '!' != '')", &message);
@@ -95,11 +95,11 @@ test "a macro gives back the text each element's expression wrote" {
     try expect_true("this.numbers.all(n, {'k': string(n) + '!'}.k.size() == 3)", &message);
 }
 
-test "text past the room fails the expression" {
-    var room: [room_len]u8 = undefined;
+test "text past the space fails the expression" {
+    var space: [space_len]u8 = undefined;
     var written: usize = 0;
-    const long: Message = .{ .name = "a" ** room_len };
-    try testing.expectError(error.ReportFull, run("this.name + '!' == ''", &long, &room, &written));
+    const long: Message = .{ .name = "a" ** space_len };
+    try testing.expectError(error.ReportFull, run("this.name + '!' == ''", &long, &space, &written));
     var none: Env = .{ .cpu_features = &testing_cpu_features };
     try testing.expectError(error.ReportFull, program.run("string(this.count) == ''", scope, .{&sample}, &none));
 }

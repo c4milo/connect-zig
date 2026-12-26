@@ -23,19 +23,19 @@ pub const halves = 2;
 
 /// The most arguments the program reads.
 pub const arguments_max = 8;
-/// Room for the table that the program writes to stdout.
+/// Storage for the table that the program writes to stdout.
 pub const output_len = 16 * 1024;
-/// Room for the path of one file that `--write` writes.
+/// Storage for the path of one file that `--write` writes.
 pub const path_len = 4096;
-/// Room for "<message> <operation>" and its terminating zero.
+/// Storage for "<message> <operation>" and its terminating zero.
 pub const label_len = 64;
 
-/// Room for the largest message in each form: the large message takes about 180 KB in binary
+/// Storage for the largest message in each form: the large message takes about 180 KB in binary
 /// and about 300 KB in JSON.
 pub const buffer_len = 1 << 20;
-/// Room for the longest JSON token: the large message's description, about 6 KB.
+/// Storage for the longest JSON token: the large message's description, about 6 KB.
 pub const token_len = 16 * 1024;
-/// Room for the elements of every repeated field of the largest message: about 130 KB for the
+/// Storage for the elements of every repeated field of the largest message: about 130 KB for the
 /// large one's records and their values.
 pub const storage_len = 1 << 20;
 /// The alignment of each buffer that an operation reads or writes, and of the program's output.
@@ -47,7 +47,7 @@ pub const call_requests = 1;
 /// The example projects name the same 16 KiB.
 pub const call_response_bytes = 16 * 1024;
 pub const call_body_bytes = 16 * 1024;
-/// Room for a routed call's request body, and for the reply it checks: the medium message, about
+/// Storage for a routed call's request body, and for the reply it checks: the medium message, about
 /// 1 KB, in an envelope.
 pub const call_body_len = 2048;
 /// The HTTP version the routed calls name: h2 (RFC 9113).
@@ -71,7 +71,7 @@ pub const websocket_decoders = 1;
 /// The octets of the small and of the medium chat message's text.
 pub const websocket_small_text_len = 64;
 pub const websocket_medium_text_len = 1024;
-/// Room for one message as its payload, or as its frames: twice the medium message's text holds
+/// Storage for one message as its payload, or as its frames: twice the medium message's text holds
 /// its encoding, its marker, the frames' headers, and what deflate adds to text it does not
 /// shorten.
 pub const websocket_message_len = 2 * websocket_medium_text_len;
@@ -105,6 +105,6 @@ pub const costs = struct {
     /// became a select and nothing was measured, so the row is marked suspect. The table reports
     /// and never gates (the owner's ruling of 2026-11-09).
     pub const mispredict_ns_min = 1.0;
-    /// Room for the table that the program writes to stdout.
+    /// Storage for the table that the program writes to stdout.
     pub const output_len = 4096;
 };

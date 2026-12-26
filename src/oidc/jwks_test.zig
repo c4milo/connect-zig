@@ -10,7 +10,7 @@ const support = @import("test_support.zig");
 const rsa = @import("oidc_rsa_vectors");
 
 const all: token.Algorithms = .{};
-/// The tokens' worth of room for a JWK Set with a certificate chain past the reader's storage.
+/// The tokens' worth of space for a JWK Set with a certificate chain past the reader's storage.
 const set_texts = 4;
 
 const Sets = struct {
@@ -104,7 +104,7 @@ test "a set keeps a key that verifies signatures, and no other" {
         "{" ++ rsa_key ++ ",\"alg\":\"RS384\"}",
         "{" ++ rsa_key ++ ",\"alg\":\"PS256\"}",
         "{" ++ rsa_key ++ ",\"alg\":\"RSA-OAEP\"}",
-        // A key identifier the verifier has no room for, so no token names the key.
+        // A key identifier the verifier has no space for, so no token names the key.
         "{" ++ ec ++ ",\"kid\":\"" ++ "k" ** (constants.key_id_bytes_max + 1) ++ "\"}",
         "{" ++ ec ++ ",\"kid\":7}",
     };

@@ -119,11 +119,11 @@ fn accept(request: *std.http.Server.Request, storage: *Storage, method: connect.
 fn say(request: *std.http.Server.Request, storage: *Storage, http_method: []const u8, query: ?[]const u8, body: []const u8) !void {
     const accepted = try accept(request, storage, Service.say, http_method, query) orelse return;
     var messages = connect.server.Messages.init(&accepted, body, &scratch_of(storage), &.{});
-    const said = try messages.next(eliza.SayRequest) orelse return error.NoRequestMessage;
+    const message = try messages.next(eliza.SayRequest) orelse return error.NoRequestMessage;
     var reply = reply_of(storage, accepted);
     // Connect protocol, "Unary-Response": an error is a JSON body with its HTTP status.
-    if (said.sentence.len == 0) return respond_error(request, storage, &reply, .{ .code = .invalid_argument, .message = "say something" });
-    const answer: eliza.SayResponse = .{ .sentence = try std.fmt.bufPrint(&storage.sentence, "You said \"{s}\". How does that make you feel?", .{said.sentence}) };
+    if (message.sentence.len == 0) return respond_error(request, storage, &reply, .{ .code = .invalid_argument, .message = "say something" });
+    const answer: eliza.SayResponse = .{ .sentence = try std.fmt.bufPrint(&storage.sentence, "You said \"{s}\". How does that make you feel?", .{message.sentence}) };
     const prepared = try reply.prepare(eliza.SayResponse, &answer);
     var out: std.Io.Writer = .fixed(&storage.reply_body);
     const head = reply.head(prepared.body());

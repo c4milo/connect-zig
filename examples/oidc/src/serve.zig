@@ -30,9 +30,9 @@ const issuer = service.issuer;
 const State = struct {
     app: app_file.App,
     served: harness.Served(app_file.App, app_file.Router),
-    /// The issuer's JWK Set, which the verifier reads, and the room of the token it prints.
+    /// The issuer's JWK Set, which the verifier reads, and the storage of the token it prints.
     jwks_text: [issuer.jwks_len_max]u8,
-    tokens: issuer.TokenRoom,
+    tokens: issuer.TokenStorage,
 };
 
 pub fn main(init: std.process.Init) !void {

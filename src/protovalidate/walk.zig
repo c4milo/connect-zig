@@ -23,7 +23,7 @@ pub const Options = struct {
 };
 
 pub const Error = error{
-    /// The message breaks a rule. The report holds each violation it had room for.
+    /// The message breaks a rule. The report holds each violation it had space for.
     Invalid,
     /// A rule reads the time, and `Options.now` is null.
     TimeMissing,
@@ -40,7 +40,7 @@ pub const Error = error{
     Unevaluable,
 };
 
-/// What ends a walk early: an error `validate` returns, or a report with no room left.
+/// What ends a walk early: an error `validate` returns, or a report with no space left.
 pub const Fault = error{ ReportFull, TimeMissing, TooDeep, TooManyItems, Malformed, Unevaluable };
 
 pub const Walk = struct {
@@ -81,14 +81,14 @@ pub fn rule_broken(comptime Rules: type, comptime kind: []const u8, comptime sit
 }
 
 /// Writes the violation of `broken` by the value at `path`, and ends the walk when the report
-/// has no room for it.
+/// has no space for it.
 pub fn violate(walk: *Walk, path: ?*const Path, comptime broken: Broken, comptime for_key: bool) Fault!void {
     const entry: report_file.Entry = comptime .{ .rule = broken.rule, .rule_id = broken.id, .message = broken.message, .for_key = for_key };
     if (!report_file.add(walk.report, path, entry)) return error.ReportFull;
 }
 
 /// Writes a violation whose message the run gave: a CEL rule's own text. A text that `format`
-/// wrote into the report's room is kept in the report's storage; any other is comptime data,
+/// wrote into the report's space is kept in the report's storage; any other is comptime data,
 /// or text of the message `validate` read.
 pub fn violate_text(walk: *Walk, path: ?*const Path, comptime rule: ?pb.FieldPath, comptime id: []const u8, message: []const u8, comptime for_key: bool, comptime formats: bool) Fault!void {
     const entry: report_file.Entry = .{ .rule = rule, .rule_id = id, .message = message, .for_key = for_key };

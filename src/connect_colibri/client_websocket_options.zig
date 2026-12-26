@@ -30,11 +30,11 @@ pub const Buffers = struct {
     /// The response's messages that the program has not read, each in an envelope, and the body
     /// of a response that refused the handshake. It holds the longest message the call reads
     /// and an envelope's prefix. A message that arrives while the program's unread messages
-    /// leave it too little room waits until the program read. A compressed message inflates
-    /// into it, and needs one octet of room past its end.
+    /// leave it too little space waits until the program read. A compressed message inflates
+    /// into it, and needs one octet of space past its end.
     body: []u8,
     /// Where colibri writes each piece of the tunnel, which the call reads and gives back at
-    /// once, but for a piece that waits for room in `body`.
+    /// once, but for a piece that waits for space in `body`.
     piece: []u8,
     /// The names and the values of the response's headers, from the server's M message.
     metadata: []u8,
@@ -54,7 +54,7 @@ pub const Options = struct {
     ping_interval_ns: ?u64 = constants.websocket_ping_interval_ns_default,
     /// How long the server may send nothing before the call fails with `unavailable` and closes
     /// with 3102 (Connect protocol, "Deadlines and Keepalive"), or null for no limit. The call
-    /// reads no clock: it counts the server's silence in whole spans of its timer, each at most
+    /// reads no clock: it counts the server's idle time in whole spans of its timer, each at most
     /// this time over `constants.websocket_idle_spans`, rounded up. So it fails at most one such
     /// span late, beside the program's own lateness in calling `on_timer`, and never early.
     /// 90 seconds by default, as a route's: a server that answers each Ping in time stays open.

@@ -9,14 +9,14 @@
 //
 // Each of -workers goroutines owns a share of the connections. It sends what is due on each of
 // them, in turns, with no wait between two turns. So the turn that first finds a message due finds
-// it late by the tool's own work alone, and a message with no room at that turn waits for the
+// it late by the tool's own work alone, and a message with no space at that turn waits for the
 // server. A goroutine for each connection reads its echoes, and times each one at the end of its
 // read. The result names the side that was the limit, with the shares and the order of paila's
 // design §9, as colibri's load does:
 //
 //   - late: of the messages that a turn found due, the share that the first such turn found
 //     lateFrom late or more. From lateShareMax, the tool was the limit.
-//   - waited: of the planned messages, the share that had no room at the turn that first found
+//   - waited: of the planned messages, the share that had no space at the turn that first found
 //     them due, or that no turn found due. From waitedShareMax, and with the tool not the limit,
 //     the server was.
 //
@@ -144,7 +144,7 @@ func (p *paced) find(now int64, due int, t *tally) {
 	p.seen = max(p.seen, due)
 }
 
-// Sends the messages that are due at `now` and that the window has room for.
+// Sends the messages that are due at `now` and that the window has space for.
 func (p *paced) turn(now int64, t *tally) error {
 	first := p.seen
 	p.find(now, p.plan.dueBy(now), t)
@@ -155,7 +155,7 @@ func (p *paced) turn(now int64, t *tally) error {
 	from := p.next
 	p.next += count
 	t.sent += p.plan.measured(from, p.next)
-	// A message that leaves at the turn that first found it due had room: it did not wait.
+	// A message that leaves at the turn that first found it due had space: it did not wait.
 	t.free += p.plan.measured(max(from, first), p.next)
 	return p.c.sendBodies(count)
 }
@@ -177,7 +177,7 @@ func pace(group []*paced, clock func() int64, end int64, t *tally) error {
 }
 
 // Reads the echoes of one connection until the server's Close frame. It times each echo from its
-// planned instant to the end of its read, and then lets the sender use the room.
+// planned instant to the end of its read, and then lets the sender use the space.
 func (p *paced) read(clock func() int64, end int64, t *tally, passes int) error {
 	for range passes {
 		if p.c.closed {

@@ -51,12 +51,12 @@ pub const rules_error = files.check.rules_error;
 pub const Interceptor = files.interceptor.Interceptor;
 pub const InterceptorOptions = files.interceptor.InterceptorOptions;
 /// What the error of a refused message points to, which the route table's `.Values` holds.
-pub const InterceptorRoom = files.interceptor.InterceptorRoom;
+pub const InterceptorStorage = files.interceptor.InterceptorStorage;
 
 test "the root exports the names a program calls" {
     try @import("public_names").expect(@This(), &.{
-        "constants",   "Rules",              "validate",        "Options", "Report", "Violation", "Error", "rules_error",
-        "Interceptor", "InterceptorOptions", "InterceptorRoom",
+        "constants",   "Rules",              "validate",           "Options", "Report", "Violation", "Error", "rules_error",
+        "Interceptor", "InterceptorOptions", "InterceptorStorage",
     });
 }
 

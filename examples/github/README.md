@@ -19,7 +19,7 @@ streams. The store is a fixed table in memory, so each run starts the same.
 | [proto/github/v1/github.proto](proto/github/v1/github.proto) | The schema |
 | [src/service/service.zig](src/service/service.zig) | `Auth`, `RateLimit`, and the route table |
 | [src/service/repositories.zig](src/service/repositories.zig), [src/service/issues.zig](src/service/issues.zig) | The handlers |
-| [src/service/store.zig](src/service/store.zig), [src/service/room.zig](src/service/room.zig) | The fixed store, and the replies' room |
+| [src/service/store.zig](src/service/store.zig), [src/service/space.zig](src/service/space.zig) | The fixed store, and the replies' space |
 | [src/main.zig](src/main.zig) | The check: a whole session, over h2 and h3 |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket, to play with |
 

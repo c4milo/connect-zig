@@ -141,7 +141,7 @@ def draw(times, machine, run, commit, version, pinned_versions, change=None, arc
     legend_y = 128 + chart_version.line_h
     pad_t = 170 + chart_version.line_h
     label_w = 140
-    # The longest label, connect-zig's, takes room for its change since the previous tag too.
+    # The longest label, connect-zig's, takes space for its change since the previous tag too.
     plot_w = W - pad_l - label_w - 96 - (40 if change.previous is not None else 0)
     low = math.floor(math.log10(min(everything + [1])))
     high = math.ceil(math.log10(max(everything + [1])))

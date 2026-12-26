@@ -103,8 +103,8 @@ const out_len_max = 2048;
 /// The most octets a message's storage takes, and the alignment the harness's storage starts at.
 const storage_len_max = 8192;
 const storage_align = 16;
-/// The storage sizes each input decodes with, beside none and room for every run: too little
-/// for one run, and room for some runs. Each also starts one octet past an aligned address.
+/// The storage sizes each input decodes with, beside none and space for every run: too little
+/// for one run, and space for some runs. Each also starts one octet past an aligned address.
 const storage_too_small = 8;
 const storage_some_runs = 96;
 const storage_lens = [_]usize{ 0, storage_too_small, storage_some_runs, storage_len_max - 1 };
@@ -152,7 +152,7 @@ const Outcome = union(enum) {
 };
 
 fn outcome(comptime T: type, bytes: []const u8, storage: ?[]u8, out: []u8) Outcome {
-    const decoded = if (storage) |room| support.decoder.decode(T, bytes, .{ .format = .binary, .storage = room, .storage_usage = null }) else support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
+    const decoded = if (storage) |space| support.decoder.decode(T, bytes, .{ .format = .binary, .storage = space, .storage_usage = null }) else support.decoder.decode(T, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     const message = decoded catch |failure| return .{ .refusal = failure };
     return .{ .message = support.encoder.encode(T, &message, out, .{ .format = .binary }) catch |failure| return .{ .refusal = failure } };
 }
@@ -209,7 +209,7 @@ fn fold_text(text: []const u8) u64 {
 /// `bytes`: the outcome holds the refusal.
 fn reading(comptime T: type, bytes: []const u8, storage: ?[]u8) ?anyerror!u64 {
     if (T != Node) return null;
-    const decoded = if (storage) |room| support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = room, .storage_usage = null }) else support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
+    const decoded = if (storage) |space| support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = space, .storage_usage = null }) else support.decoder.decode(Node, bytes, .{ .format = .binary, .storage = null, .storage_usage = null });
     const node = decoded catch return null;
     return fold_node(&node, fold_depth_max);
 }
@@ -315,7 +315,7 @@ test "an iterator gives a message of the storage where it lies, and a view's mes
     try testing.expectEqual(void, @FieldType(@TypeOf(stored.numbers).Iterator, "current"));
 }
 
-test "with room, each repeated field and each Lazy child is read into the storage" {
+test "with space, each repeated field and each Lazy child is read into the storage" {
     var buffer: [encoded_len_max]u8 = @splat(0);
     const bytes = try encoded(&full, &buffer);
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
@@ -352,21 +352,21 @@ test "a decode's usage is short exactly when the storage holds less than the mes
 }
 
 /// Decodes `bytes` into storage of each length from none to past what the message takes. Below
-/// it, a field finds no room at some run, flat or counted, or at a `Lazy` child; from it on, the
+/// it, a field finds no space at some run, flat or counted, or at a `Lazy` child; from it on, the
 /// decode fills the same octets and none is short.
 fn expect_short_below_need(comptime T: type, bytes: []const u8) !void {
     var storage: [storage_len_max]u8 align(storage_align) = @splat(0);
-    var roomy: proto.StorageUsage = .{};
-    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = &storage, .storage_usage = &roomy });
-    try testing.expect(!roomy.short);
-    try testing.expect(roomy.octets > 0 and roomy.octets < storage.len);
+    var ample: proto.StorageUsage = .{};
+    _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = &storage, .storage_usage = &ample });
+    try testing.expect(!ample.short);
+    try testing.expect(ample.octets > 0 and ample.octets < storage.len);
     // One length past what the message takes, and the one after it.
     const past = 2;
-    for (0..roomy.octets + past) |len| {
+    for (0..ample.octets + past) |len| {
         var usage: proto.StorageUsage = .{};
         _ = try support.decoder.decode(T, bytes, .{ .format = .binary, .storage = storage[0..len], .storage_usage = &usage });
-        try testing.expectEqual(len < roomy.octets, usage.short);
-        if (!usage.short) try testing.expectEqual(roomy.octets, usage.octets);
+        try testing.expectEqual(len < ample.octets, usage.short);
+        if (!usage.short) try testing.expectEqual(ample.octets, usage.octets);
     }
 }
 

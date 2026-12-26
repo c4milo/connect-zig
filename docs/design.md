@@ -321,9 +321,9 @@ Each step names the check that proves it. A step is done when its check passes i
     validates the message there. It refuses a message that breaks a rule with
     `invalid_argument`, a message that names the first violation, and a
     `buf.validate.Violations` detail. The call's values hold what that error points to, in a
-    field `protovalidate` of the type `protovalidate.InterceptorRoom(connect, options)`. New
+    field `protovalidate` of the type `protovalidate.InterceptorStorage(connect, options)`. New
     public names, all in `protovalidate`: `Interceptor`, `InterceptorOptions`, and
-    `InterceptorRoom`, which a server's program names. `connect_colibri`'s root gains none.
+    `InterceptorStorage`, which a server's program names. `connect_colibri`'s root gains none.
     Check: `zig build test-connect-colibri` runs the hook for a unary call and for each message
     of a stream, by both kinds of handler; `zig build test-protovalidate` runs the interceptor
     over a stand-in for `connect`; the example project `validate` serves methods behind the
@@ -955,8 +955,8 @@ Each step names the check that proves it. A step is done when its check passes i
     - `websocket_serve.zig` marks each piece of the tunnel as an arrival, and cancels the call
       when `pass` names its idle timeout.
     - `websocket_tunnel.zig` gains `cancel`: it drops the messages that no frame holds yet,
-      and owes the Close frame with 1011, with no `S`.
-    - The tests' `fill_with_pongs` and `fill_mixed` moved from `websocket_room_test.zig` to the
+      and must send the Close frame with 1011, with no `S`.
+    - The tests' `fill_with_pongs` and `fill_mixed` moved from `websocket_space_test.zig` to the
       shared support, for the new tests.
     New public name: the field `connect_colibri.WebSocket.idle_ns`, which a program needs to
     close a call whose client went silent. New limit in `connect_colibri/constants.zig`:
@@ -993,7 +993,7 @@ Each step names the check that proves it. A step is done when its check passes i
     and `on_timer`, which a program that sets either option needs;
     `constants.websocket_idle_spans`; and `ClientWebSocketOptions.deflate`, of the type
     `WebSocket.Deflate` that a route takes, which a program that compresses needs.
-    Check: the tests of `client_websocket_room_test.zig`, `client_websocket_timer_test.zig`, and
+    Check: the tests of `client_websocket_space_test.zig`, `client_websocket_timer_test.zig`, and
     `client_websocket_deflate_test.zig`, their mutations against
     `zig build test-connect-colibri`, the streaming example's check, and the conformance
     runner's WebSocket cases in client mode.
@@ -4171,7 +4171,7 @@ ran on Linux x86-64 with Zig 0.16.0.
     `client_response.zig` 5. Some fail a test through an assertion and not through an
     expectation.
   - What the first mutation run did not catch, 21 of 119, and what each one changed:
-    - Tests were missing, and `websocket_storage_test.zig` and `websocket_room_test.zig`
+    - Tests were missing, and `websocket_storage_test.zig` and `websocket_space_test.zig`
       hold them: a Close frame that waits for room, an `M` message past the call's room, a
       token past `token_bytes`, a message counted once in `messages_past_storage`, the 431
       and the 414 of a handshake, and the last octet of a request's storage.
@@ -4212,7 +4212,7 @@ ran on Linux x86-64 with Zig 0.16.0.
     expectation.
   - What the first mutation run did not catch, 35 of 107, and what each one changed. Nine more
     did not compile, and each was written again.
-    - Tests were missing, and `client_websocket_room_test.zig` holds most of them: envelopes
+    - Tests were missing, and `client_websocket_space_test.zig` holds most of them: envelopes
       that leave less than a prefix's room, a read between two pieces of a message, a frame
       whose header a piece cuts, a refusal's body past the buffer, and a piece longer than
       the call's input. The others are a message while `C` waits, a target past its room, a
@@ -4312,14 +4312,14 @@ ran on Linux x86-64 with Zig 0.16.0.
     compressed messages. No message of the client's reached 1,024 octets, so the runner read
     none that the client compressed: the unit tests hold that path.
   - Mutations against `zig build test-connect-colibri`, 91:
-    - The wait for room, 29, each `CAUGHT`: 20 in `client_websocket_room.zig`, 8 in
+    - The wait for room, 29, each `CAUGHT`: 20 in `client_websocket_space.zig`, 8 in
       `client_websocket_receive.zig`, and 1 in `client_websocket.zig`. A mutant of
       `Inbox.holds` at the buffer's last octet was `NOT CAUGHT` until its unit test.
     - The Ping and the idle timeout, 24, each `CAUGHT`, in `client_websocket_timer.zig`,
       `client_websocket_send.zig`, and the 101's handler.
     - Compression, 38: 37 `CAUGHT` and 1 `NOT CAUGHT`. 11 are in
       `client_websocket_handshake.zig`, 13 in `client_websocket_send.zig`, 6 in
-      `client_websocket_room.zig`, 5 in `client_websocket_receive.zig`, and 3 in
+      `client_websocket_space.zig`, 5 in `client_websocket_receive.zig`, and 3 in
       `client_websocket.zig`. A skip of the extension's name in the 101 changed no behaviour,
       since no parameter has that name, and went. The mutant `NOT CAUGHT` gives colibri the
       message once where its encoder took octets and wrote no frame. colibri's encoder never
@@ -4710,7 +4710,7 @@ ran on Linux x86-64 with Zig 0.16.0.
     the same callbacks, for the rule that the head chose.
   - New public names of `connect_colibri`: `WaitingCalls`, `WaitingCallsOptions`, and
     `WaitingResponseStream`. New names of `Context`: `now_ns`, `deadline_ns`, `wait_token`,
-    `fail`, `room`, and `copy`. New options of a route: `wait_ns_max`, `wait_room_bytes`, and
+    `fail`, `reserve`, and `copy`. New options of a route: `wait_ns_max`, `wait_storage_bytes`, and
     `Values`.
   - It takes colibri at the commit that holds `wake` (colibri decision 199), which no release
     holds yet.

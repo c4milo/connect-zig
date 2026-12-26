@@ -29,8 +29,8 @@ pub fn send(comptime T: type, call: anytype, message: *const T) client_call.Send
     assert(call.streamed);
     // RFC 9110 §8.6 and RFC 9113 §8.1: nothing follows the end of the content.
     if (call.outgoing.closed) return error.BodyEnded;
-    const room = call.outgoing.space();
-    const len = call.client.write_message(T, &call.call, &call.options, message, room, call.work) catch |failure| switch (failure) {
+    const space = call.outgoing.space();
+    const len = call.client.write_message(T, &call.call, &call.options, message, space, call.work) catch |failure| switch (failure) {
         // The message fits once the pool gives the held piece back.
         error.NoSpaceLeft => return if (call.outgoing.holding) error.PieceHeld else error.NoSpaceLeft,
         else => |other| return other,
@@ -54,9 +54,9 @@ pub fn on_body_taken(call: anytype) client_call.SendError!void {
     try hand(call);
 }
 
-/// Hands the pool the piece `call` owes it, if any.
+/// Hands the pool the pending piece of `call`, if any.
 fn hand(call: anytype) client_call.SendError!void {
-    const piece = call.outgoing.owed() orelse return;
+    const piece = call.outgoing.pending() orelse return;
     try call.pool.write_body(call.id, piece.octets, piece.end);
     call.outgoing.handed(piece);
 }
@@ -106,20 +106,20 @@ pub const Piece = struct {
 /// A streamed request's messages, in the call's request buffer: the piece the pool holds, and
 /// after it the messages that go as the next piece.
 pub const Outgoing = struct {
-    room: []u8 = &.{},
-    /// The piece the pool holds, `room[held_start..held_end]`, while `holding`.
+    buffer: []u8 = &.{},
+    /// The piece the pool holds, `buffer[held_start..held_end]`, while `holding`.
     held_start: usize = 0,
     held_end: usize = 0,
     holding: bool = false,
-    /// The messages written after the held piece: `room[held_end..queued_end]`.
+    /// The messages written after the held piece: `buffer[held_end..queued_end]`.
     queued_end: usize = 0,
     /// `close_send` ran, and the piece that ends the body went to the pool.
     closed: bool = false,
     ended: bool = false,
 
-    /// Where the next message goes. With no piece held and none queued, the room starts over.
+    /// Where the next message goes. With no piece held and none queued, the space starts over.
     pub fn space(outgoing: *Outgoing) []u8 {
-        assert(outgoing.held_end <= outgoing.queued_end and outgoing.queued_end <= outgoing.room.len);
+        assert(outgoing.held_end <= outgoing.queued_end and outgoing.queued_end <= outgoing.buffer.len);
         if (!outgoing.holding) {
             // A queued message goes to the pool at once when it holds none.
             assert(outgoing.queued_end == outgoing.held_end);
@@ -127,26 +127,26 @@ pub const Outgoing = struct {
             outgoing.held_end = 0;
             outgoing.queued_end = 0;
         }
-        return outgoing.room[outgoing.queued_end..];
+        return outgoing.buffer[outgoing.queued_end..];
     }
 
     /// The next `len` octets of `space` hold a message.
     pub fn queue(outgoing: *Outgoing, len: usize) void {
         assert(!outgoing.closed);
-        assert(len <= outgoing.room.len - outgoing.queued_end);
+        assert(len <= outgoing.buffer.len - outgoing.queued_end);
         outgoing.queued_end += len;
     }
 
     /// The piece the pool takes now, or null: none while it holds one, and none once the body
     /// ended. A closed body with nothing queued ends with an empty piece.
-    pub fn owed(outgoing: *const Outgoing) ?Piece {
+    pub fn pending(outgoing: *const Outgoing) ?Piece {
         if (outgoing.holding or outgoing.ended) return null;
-        const queued = outgoing.room[outgoing.held_end..outgoing.queued_end];
+        const queued = outgoing.buffer[outgoing.held_end..outgoing.queued_end];
         if (queued.len == 0 and !outgoing.closed) return null;
         return .{ .octets = queued, .end = if (outgoing.closed) .last else .more };
     }
 
-    /// The pool took `piece`, which `owed` gave.
+    /// The pool took `piece`, which `pending` gave.
     pub fn handed(outgoing: *Outgoing, piece: Piece) void {
         assert(!outgoing.holding and !outgoing.ended);
         assert(piece.octets.len == outgoing.queued_end - outgoing.held_end);
@@ -209,12 +209,12 @@ test "a stream is full-duplex over h2 and h3, and half-duplex over h11 (decision
 }
 
 test "messages written while the pool holds a piece go as the next piece, and close ends it" {
-    var room: [16]u8 = undefined;
-    var outgoing: Outgoing = .{ .room = &room };
-    try testing.expectEqual(@as(?Piece, null), outgoing.owed());
+    var space: [16]u8 = undefined;
+    var outgoing: Outgoing = .{ .buffer = &space };
+    try testing.expectEqual(@as(?Piece, null), outgoing.pending());
     @memcpy(outgoing.space()[0..2], "ab");
     outgoing.queue(2);
-    const first = outgoing.owed().?;
+    const first = outgoing.pending().?;
     try testing.expectEqualStrings("ab", first.octets);
     try testing.expectEqual(client.PieceEnd.more, first.end);
     outgoing.handed(first);
@@ -223,27 +223,27 @@ test "messages written while the pool holds a piece go as the next piece, and cl
     outgoing.queue(1);
     @memcpy(outgoing.space()[0..1], "d");
     outgoing.queue(1);
-    try testing.expectEqual(@as(?Piece, null), outgoing.owed());
+    try testing.expectEqual(@as(?Piece, null), outgoing.pending());
     outgoing.closed = true;
     outgoing.taken();
-    const last = outgoing.owed().?;
+    const last = outgoing.pending().?;
     try testing.expectEqualStrings("cd", last.octets);
     try testing.expectEqual(client.PieceEnd.last, last.end);
     outgoing.handed(last);
     outgoing.taken();
-    try testing.expectEqual(@as(?Piece, null), outgoing.owed());
+    try testing.expectEqual(@as(?Piece, null), outgoing.pending());
 }
 
-test "a body closed with nothing queued ends with an empty piece, and the room starts over" {
-    var room: [8]u8 = undefined;
-    var outgoing: Outgoing = .{ .room = &room };
+test "a body closed with nothing queued ends with an empty piece, and the space starts over" {
+    var space: [8]u8 = undefined;
+    var outgoing: Outgoing = .{ .buffer = &space };
     outgoing.queue(3);
-    outgoing.handed(outgoing.owed().?);
+    outgoing.handed(outgoing.pending().?);
     outgoing.taken();
     // Nothing held and nothing queued: the next message goes at the start.
-    try testing.expectEqual(room.len, outgoing.space().len);
+    try testing.expectEqual(space.len, outgoing.space().len);
     outgoing.closed = true;
-    const last = outgoing.owed().?;
+    const last = outgoing.pending().?;
     try testing.expectEqual(@as(usize, 0), last.octets.len);
     try testing.expectEqual(client.PieceEnd.last, last.end);
 }

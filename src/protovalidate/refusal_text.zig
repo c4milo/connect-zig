@@ -9,7 +9,7 @@ const report_file = @import("report.zig");
 const Violation = report_file.Violation;
 const Element = report_file.Element;
 
-/// The message of an error that names no violation: the report had no room for one.
+/// The message of an error that names no violation: the report had no space for one.
 pub const no_violation = "the message breaks a rule of its schema";
 
 /// Writes the message for `violations` into `buffer`, and returns it. A text longer than the
@@ -92,10 +92,10 @@ test "a path joins its names with dots, and writes each subscript after its fiel
     try expect_text("a[-2].b[3].c[true].d[\"e\\\"n\\\\v\"]: m", &.{violation_at(&keys, "m")});
 }
 
-test "a text longer than its room gives way to the violation's own message" {
+test "a text longer than its space gives way to the violation's own message" {
     const long = [_]Element{.{ .field_name = "labels", .subscript = .{ .string_key = "k" ** constants.refusal_message_len_max } }};
     try expect_text("too short", &.{violation_at(&long, "too short")});
-    // A text of the room's exact length fits.
+    // A text of the space's exact length fits.
     const prefix = "f: ";
     const exact = [_]Element{.{ .field_name = "f" }};
     const message = "m" ** (constants.refusal_message_len_max - prefix.len);

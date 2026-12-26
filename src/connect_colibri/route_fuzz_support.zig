@@ -218,8 +218,8 @@ pub const Section = struct {
 /// blocks, as h11 and h2 copy a run (RFC 9113 §6.9: a closed window takes no content).
 pub const Engine = struct {
     window: usize = 0,
-    /// The engine owes the program a `writable`.
-    owed: bool = false,
+    /// The engine still has to report a `writable`.
+    pending: bool = false,
     heads: u32 = 0,
     ended: bool = false,
     cancelled: u32 = 0,
@@ -240,16 +240,16 @@ pub const Engine = struct {
     }
 
     pub fn write_body(engine: *Engine, _: server.RequestId, body: server.ResponseBody) server.SendError!usize {
-        const room = @min(engine.window, body.bytes.len);
-        engine.owed = room < body.bytes.len;
-        if (room == 0 and body.bytes.len > 0) return error.Blocked;
-        engine.window -= room;
-        if (room > response_len_max - engine.body_len) engine.overflow = true else {
-            @memcpy(engine.body[engine.body_len..][0..room], body.bytes[0..room]);
-            engine.body_len += room;
+        const space = @min(engine.window, body.bytes.len);
+        engine.pending = space < body.bytes.len;
+        if (space == 0 and body.bytes.len > 0) return error.Blocked;
+        engine.window -= space;
+        if (space > response_len_max - engine.body_len) engine.overflow = true else {
+            @memcpy(engine.body[engine.body_len..][0..space], body.bytes[0..space]);
+            engine.body_len += space;
         }
-        engine.ended = body.end and room == body.bytes.len;
-        return room;
+        engine.ended = body.end and space == body.bytes.len;
+        return space;
     }
 
     pub fn write_trailers(engine: *Engine, _: server.RequestId, headers: []const http.Field) server.SendError!void {

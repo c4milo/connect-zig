@@ -323,8 +323,8 @@ const read = try decoder.decode(kitchen.Tree, json, .{
   program that reads every field. With `null`, a list stays in the input, and each read of it
   parses it again.
 - `.storage_usage`: `null`, or a `protobuf.StorageUsage` that the decode fills: the octets it took
-  of `.storage`, and whether a list found no room.
-- `.json`, for a JSON decode: the buffer the text's binary encoding goes into, and room for one
+  of `.storage`, and whether a list found no space.
+- `.json`, for a JSON decode: the buffer the text's binary encoding goes into, and space for one
   token.
 - `.any_types`, for JSON: the types an `Any` may name besides the well-known types.
 
@@ -351,20 +351,20 @@ The `protovalidate` module checks each request against its schema's
    [examples/validate](examples/validate):
 
    ```zig
-   /// The interceptor's sizes: room for about 16 violations of a message.
+   /// The interceptor's sizes: space for about 16 violations of a message.
    const validation: protovalidate.InterceptorOptions = .{};
 
    /// What each call keeps for itself (decision 35): what the error of a refused message points
    /// to, until the reply is written. `protovalidate.Interceptor` reads it by this name.
    pub const Values = struct {
-       protovalidate: protovalidate.InterceptorRoom(connect, validation) = .{},
+       protovalidate: protovalidate.InterceptorStorage(connect, validation) = .{},
    };
 
    /// Checks each request message of the service. It takes the `connect` module the program builds
    /// with, since `protovalidate` imports none.
    const Validate = protovalidate.Interceptor(connect, Values, validation);
 
-   /// The route options of each method: room for a message and a JSON token of the longest text,
+   /// The route options of each method: space for a message and a JSON token of the longest text,
    /// and `Validate` around the handler.
    pub const route_options: rpc.RouteOptions = .{
        .message_bytes = constants.message_len_max,

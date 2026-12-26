@@ -28,7 +28,7 @@ pub const EncodeError = json.EncodeError || wire.Error || error{
     UnknownAnyType,
 };
 
-/// What reading JSON refuses a text with, or fails with for want of room.
+/// What reading JSON refuses a text with, or fails with for want of space.
 pub const DecodeError = json.DecodeError || error{ Truncated, NoSpaceLeft } || wire.Error || error{
     /// A token the mapping does not allow where it stands.
     UnexpectedToken,

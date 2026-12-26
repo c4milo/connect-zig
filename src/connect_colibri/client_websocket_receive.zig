@@ -15,14 +15,14 @@ const assert = std.debug.assert;
 const connect = @import("connect");
 const websocket = @import("colibri").websocket;
 const send_file = @import("client_websocket_send.zig");
-const room_file = @import("client_websocket_room.zig");
+const space_file = @import("client_websocket_space.zig");
 const timer_file = @import("client_websocket_timer.zig");
 const constants = @import("constants.zig");
 
 const marker_len = connect.constants.protocol.websocket.marker_len;
 const prefix_len = connect.constants.protocol.envelope_prefix_len;
 /// Where the marker of the message being read stands after the envelopes: the last octet of the
-/// room of an envelope's prefix, which the prefix takes once the message ended.
+/// space of an envelope's prefix, which the prefix takes once the message ended.
 const marker_at = prefix_len - marker_len;
 
 /// The response's messages in the call's response buffer: the envelopes that the program has not
@@ -36,11 +36,11 @@ pub const Inbox = struct {
     message_type: ?connect.websocket.FrameType = null,
     message_len: usize = 0,
     /// The message being read is compressed, so the connection inflates its octets into the
-    /// room.
+    /// space.
     message_compressed: bool = false,
 
     /// Where the next octets of the message being read go. Empty once the buffer is full.
-    pub fn room(inbox: *const Inbox) []u8 {
+    pub fn space(inbox: *const Inbox) []u8 {
         const start = inbox.envelopes_len + marker_at + inbox.message_len;
         if (start >= inbox.body.len) return inbox.body[inbox.body.len..];
         return inbox.body[start..];
@@ -64,7 +64,7 @@ pub const Inbox = struct {
     pub fn compact(inbox: *Inbox, read_position: usize) void {
         assert(read_position <= inbox.envelopes_len);
         if (read_position == 0) return;
-        // A message that started and has no octet yet takes no room, and its marker's room may
+        // A message that started and has no octet yet takes no space, and its marker's space may
         // pass the buffer's end.
         const reading = inbox.message_type != null and inbox.message_len > 0;
         const end = if (reading) inbox.envelopes_len + marker_at + inbox.message_len else inbox.envelopes_len;
@@ -74,7 +74,7 @@ pub const Inbox = struct {
     }
 
     /// Makes an envelope of the message that ended, with `flags`: the prefix takes the marker's
-    /// place and the room before it. Returns the envelope.
+    /// place and the space before it. Returns the envelope.
     pub fn seal(inbox: *Inbox, flags: connect.EnvelopeFlags, message_len: usize) []const u8 {
         assert(message_len >= marker_len);
         const payload_len = message_len - marker_len;
@@ -108,8 +108,8 @@ fn protocol_error(call: anytype, violation: []const u8) void {
 }
 
 /// Reads a piece of `len` octets of the tunnel, or of the body of a response that refused the
-/// handshake, and gives the piece back to the pool. A call that waits for room in its response
-/// buffer holds the piece until the program read (`client_websocket_room.zig`).
+/// handshake, and gives the piece back to the pool. A call that waits for space in its response
+/// buffer holds the piece until the program read (`client_websocket_space.zig`).
 pub fn on_body(call: anytype, len: usize) void {
     const tunnel = &call.tunnel;
     // The pool reports no piece while the call holds one.
@@ -124,9 +124,9 @@ pub fn on_body(call: anytype, len: usize) void {
         .open => {
             // The reader ends at the S message, and the call closes when that message arrives.
             assert(!call.reader.done);
-            if (len > 0) timer_file.hear(call);
+            if (len > 0) timer_file.on_receive(call);
             call.inbox.compact(call.reader.reader.position);
-            return room_file.finish(call, room_file.take_rest(call, 0, len));
+            return space_file.finish(call, space_file.take_rest(call, 0, len));
         },
     }
     // The call copied the piece, so the pool reads on at once.
@@ -158,18 +158,18 @@ comptime {
 }
 
 /// Copies `piece` into the tunnel's input, as much as fits at a time, and reads its frames, until
-/// the call closes or waits for room. Returns the octets it copied.
+/// the call closes or waits for space. Returns the octets it copied.
 pub fn take_piece(call: anytype, piece: []const u8) usize {
     const tunnel = &call.tunnel;
     var copied: usize = 0;
     // Bounded: each pass copies one octet at least.
     for (0..piece.len) |_| {
         if (copied == piece.len or tunnel.phase != .open or tunnel.hold.waiting) break;
-        const room = tunnel.input[tunnel.input_len..];
+        const space = tunnel.input[tunnel.input_len..];
         // The frames read before left less than a frame's header, or than a control frame.
-        assert(room.len > 0);
-        const len = @min(room.len, piece.len - copied);
-        @memcpy(room[0..len], piece[copied..][0..len]);
+        assert(space.len > 0);
+        const len = @min(space.len, piece.len - copied);
+        @memcpy(space[0..len], piece[copied..][0..len]);
         tunnel.input_len += len;
         copied += len;
         read_frames(call);
@@ -178,18 +178,18 @@ pub fn take_piece(call: anytype, piece: []const u8) usize {
 }
 
 /// Reads each event the tunnel's input makes, and keeps the octets of a cut frame and the octets
-/// that wait for room.
+/// that wait for space.
 pub fn read_frames(call: anytype) void {
     const tunnel = &call.tunnel;
     var offset: usize = 0;
     // Bounded: each pass reads an octet, or one of the two events of a message's ends.
     for (0..constants.websocket_events_per_piece_max) |_| {
-        // A call that closed reads no frame more, and a compressed message waits for room.
-        if (tunnel.phase != .open or room_file.inflater_waits(call)) break;
-        // The connection inflates a compressed message's octets into the room, and leaves a
+        // A call that closed reads no frame more, and a compressed message waits for space.
+        if (tunnel.phase != .open or space_file.inflater_waits(call)) break;
+        // The connection inflates a compressed message's octets into the space, and leaves a
         // plain message's octets in the input.
         const start = offset;
-        const received = call.connection.receive(tunnel.input[offset..tunnel.input_len], call.inbox.room()) catch return connection_failed(call);
+        const received = call.connection.receive(tunnel.input[offset..tunnel.input_len], call.inbox.space()) catch return connection_failed(call);
         offset += received.consumed;
         const event = received.event orelse {
             if (received.consumed == 0) break;
@@ -222,7 +222,7 @@ pub fn refuse_too_large(call: anytype) void {
     send_file.close(call, .message_too_big, "");
 }
 
-/// The server's octets broke a rule of RFC 6455, so the connection failed (§7.1.7): it owes a
+/// The server's octets broke a rule of RFC 6455, so the connection failed (§7.1.7): it must send a
 /// Close frame with the rule's status code.
 fn connection_failed(call: anytype) void {
     fail(call, switch (call.connection.failure.?) {
@@ -252,9 +252,9 @@ fn take_event(call: anytype, event: websocket.Connection.Event, octets: []const 
             inbox.message_len = 0;
             inbox.message_compressed = starts_compressed(octets);
         },
-        .data => |bytes| room_file.keep(call, bytes),
+        .data => |bytes| space_file.keep(call, bytes),
         .end => take_message(call),
-        // RFC 6455 §5.5.2, §5.5.3: the connection owes the Pong of a Ping, and a Pong asks none.
+        // RFC 6455 §5.5.2, §5.5.3: the connection must send the Pong of a Ping, and a Pong asks none.
         .ping, .pong => {},
         .close => |frame| server_closed(call, frame),
     }
@@ -268,7 +268,7 @@ fn starts_compressed(header: []const u8) bool {
     return read.?.header.rsv1;
 }
 
-/// The server's Close frame arrived (RFC 6455 §5.5.1): the connection owes the Close frame that
+/// The server's Close frame arrived (RFC 6455 §5.5.1): the connection must send the Close frame that
 /// answers it.
 fn server_closed(call: anytype, frame: websocket.Close) void {
     const code: ?connect.websocket.CloseCode = if (frame.code) |sent| @enumFromInt(@intFromEnum(sent)) else null;

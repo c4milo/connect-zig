@@ -11,7 +11,7 @@ pub const Error = json.DecodeError || error{ Truncated, NoSpaceLeft, UnexpectedT
 
 /// Decodes base64 in the alphabets `accept` names into the start of `buffer`, with its padding or
 /// without: a decoder accepts both (Connect protocol, "Error End-Stream"; gRPC PROTOCOL-HTTP2.md,
-/// "-bin" headers). The decoder may write past the octets it returns, in `buffer`'s free room. Its
+/// "-bin" headers). The decoder may write past the octets it returns, in `buffer`'s free space. Its
 /// fast paths use what `cpu_features` names, the program's CPU features.
 pub fn decode_base64(accept: base64.Accept, text: []const u8, buffer: []u8, cpu_features: platform.CpuFeatures) error{ InvalidBase64, NoSpaceLeft }![]u8 {
     const len = base64.Decoder.decoded_len(text) catch return error.InvalidBase64;

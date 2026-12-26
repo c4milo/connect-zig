@@ -74,7 +74,7 @@ const State = struct {
     cases: [constants.cases_max]Case,
     ca_pem: [constants.ca_pem_bytes]u8,
     anchor_der: [constants.certificate_bytes]u8,
-    anchor_room: [1]tls.Anchor,
+    anchor_storage: [1]tls.Anchor,
     output: [constants.line_bytes]u8,
     left_out: [constants.left_out_max][]const u8,
     /// The client sends gzip when a scenario asks for it, and reads gzip.
@@ -85,7 +85,7 @@ const State = struct {
     /// The pool and its socket, which every run starts afresh.
     transport: transport.Transport,
     /// The memory of the one call at a time, which every scenario uses.
-    room: scenarios.Room,
+    storage: scenarios.Storage,
 };
 
 /// What the program reports to: stdout, and the server's name.
@@ -126,7 +126,7 @@ pub fn main(init: std.process.Init) !void {
     const state_memory = init.arena.allocator().rawAlloc(@sizeOf(State), .of(State), @returnAddress()) orelse
         return error.OutOfMemory;
     const state: *State = @ptrCast(@alignCast(state_memory));
-    state.room.verdict = .{};
+    state.storage.verdict = .{};
     state.client = .{ .cpu_features = .detect(), .encoders = .{ .gzip = &state.gzip_encoder }, .decoders = .{ .gzip = &state.gzip_decoder } };
     var args = init.minimal.args.iterate();
     _ = args.skip();
@@ -141,7 +141,7 @@ pub fn main(init: std.process.Init) !void {
     state.transport.init(io);
     const trust: ?tls.Client = if (origin.secure) try trust_of(state, io, ca_path) else null;
     var stdout = std.Io.File.stdout().writerStreaming(io, &state.output);
-    var reporter: Reporter = .{ .writer = &stdout.interface, .server = left.server, .left_out = left.left_out, .verdict = &state.room.verdict };
+    var reporter: Reporter = .{ .writer = &stdout.interface, .server = left.server, .left_out = left.left_out, .verdict = &state.storage.verdict };
     for (0..known.len + 1) |_| {
         const name = args.next() orelse break;
         try run_all(state, &reporter, try protocol_named(name), &origin, trust, read);
@@ -189,7 +189,7 @@ const Origin = struct {
 /// The TLS the client speaks: it trusts the CA in the PEM file at `path`, and no other.
 fn trust_of(state: *State, io: std.Io, path: []const u8) !tls.Client {
     const pem = try std.Io.Dir.cwd().readFile(io, path, &state.ca_pem);
-    const anchors = try tls.pem.anchors(pem, &state.anchor_der, &state.anchor_room);
+    const anchors = try tls.pem.anchors(pem, &state.anchor_der, &state.anchor_storage);
     if (anchors.len == 0) return error.NoAnchor;
     return .{ .trust = .{ .web_pki = .{ .anchors = anchors, .server_name = server_name } }, .crypto = state.transport.crypto };
 }
@@ -241,7 +241,7 @@ fn run_all(state: *State, reporter: *Reporter, protocol: *const Protocol, origin
         .options = .{ .protocol = protocol.protocol, .codec = protocol.codec },
         .full_duplex = rpc.full_duplex(protocol.http),
         .transport = &state.transport,
-        .room = &state.room,
+        .storage = &state.storage,
     };
     run_cases(reporter, protocol, &run, all);
     run_calls(reporter, protocol.name, &run, all);

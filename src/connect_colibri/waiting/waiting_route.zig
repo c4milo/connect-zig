@@ -70,7 +70,7 @@ fn reset(comptime CallState: type, state: *CallState) void {
     state.started = false;
     state.kept = 0;
     comptime for (@typeInfo(CallState).@"struct".fields) |field| {
-        const known = .{ "done", "started", "limit", "call", "kept", "request_message", "request_work", "tokens", "storage", "reply_message", "reply_work", "room", "headers", "query", "handler_state", "outgoing", "transcoded" };
+        const known = .{ "done", "started", "limit", "call", "kept", "request_message", "request_work", "tokens", "storage", "reply_message", "reply_work", "memory", "headers", "query", "handler_state", "outgoing", "transcoded" };
         for (known) |name| {
             if (std.mem.eql(u8, field.name, name)) break;
         } else @compileError("waiting_route: no rule for the field " ++ field.name);
@@ -123,7 +123,7 @@ pub fn data(comptime spec: route.RouteSpec, comptime handler: anytype, app: anyt
     return route.serve_gathered(spec, handler, app, state, body);
 }
 
-/// colibri calls it after each `wake`, and while the response memory has room.
+/// colibri calls it after each `wake`, and while the response memory has space.
 pub fn go_on(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, ctx: *server.RequestContext, entry: *Entry, response: *server.Response) !void {
     const state = state_of(spec, handler, app, entry);
     // The body has not arrived whole, or the route refused it.

@@ -23,8 +23,8 @@ const inspected_prefix = "x-interop-";
 const nanoseconds_per_millisecond = std.time.ns_per_ms;
 
 /// The service's part of the interop server's `App`. A reply is encoded before its handler's
-/// call returns, so one room serves every call.
-pub const Room = struct {
+/// call returns, so one storage serves every call.
+pub const Storage = struct {
     lines: [constants.inspected_max][]const u8 = undefined,
     line_octets: [constants.inspected_len]u8 = undefined,
     detail_bytes: [constants.detail_len]u8 = undefined,
@@ -41,7 +41,7 @@ fn repeat(_: *App, _: *rpc.Context, request: *const rpc.Request(interop.RepeatRe
     if (asked.count < 0 or asked.count > constants.repeat_max) return .{ .code = .out_of_range, .message = "count must be between 0 and 16" };
     const message = asked.message orelse coverage.Everything{};
     for (0..@as(usize, @intCast(asked.count))) |_| {
-        response.send(&message) catch return .{ .code = .resource_exhausted, .message = "no room to send" };
+        response.send(&message) catch return .{ .code = .resource_exhausted, .message = "no space to send" };
     }
     return null;
 }
@@ -74,7 +74,7 @@ const Chat = struct {
     pub const State = struct {};
 
     pub fn on_message(_: *App, _: *rpc.Context, _: *State, request: *const rpc.Request(coverage.Everything), response: *rpc.ResponseStream(coverage.Everything)) ?connect.RpcError {
-        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no room to send" };
+        response.send(&request.message) catch return .{ .code = .resource_exhausted, .message = "no space to send" };
         return null;
     }
 
@@ -89,29 +89,29 @@ fn fail(app: *App, _: *rpc.Context, request: *const rpc.Request(interop.FailRequ
     if (asked.code < @intFromEnum(connect.Code.canceled) or asked.code > @intFromEnum(connect.Code.unauthenticated)) {
         return .{ .code = .invalid_argument, .message = "code must be between 1 and 16" };
     }
-    const room = &app.interop;
-    const bytes = protobuf_encoder.encode(interop.FailRequest, asked, &room.detail_bytes, .{ .format = .binary }) catch return .{ .code = .internal };
-    room.details[0] = .{ .type_name = interop.FailRequest.protobuf.full_name, .value = bytes };
-    return .{ .code = @enumFromInt(asked.code), .message = asked.message, .details = &room.details };
+    const storage = &app.interop;
+    const bytes = protobuf_encoder.encode(interop.FailRequest, asked, &storage.detail_bytes, .{ .format = .binary }) catch return .{ .code = .internal };
+    storage.details[0] = .{ .type_name = interop.FailRequest.protobuf.full_name, .value = bytes };
+    return .{ .code = @enumFromInt(asked.code), .message = asked.message, .details = &storage.details };
 }
 
 fn inspect(app: *App, ctx: *rpc.Context, request: *const rpc.Request(interop.InspectRequest), response: *rpc.Response(interop.InspectResponse)) ?connect.RpcError {
-    const room = &app.interop;
+    const storage = &app.interop;
     var count: usize = 0;
     var used: usize = 0;
     for (request.headers()) |header| {
         if (!std.ascii.startsWithIgnoreCase(header.name, inspected_prefix)) continue;
         if (count == constants.inspected_max) return .{ .code = .resource_exhausted, .message = "too many x-interop headers" };
-        const line = std.fmt.bufPrint(room.line_octets[used..], "{s}: {s}", .{ header.name, header.value }) catch
+        const line = std.fmt.bufPrint(storage.line_octets[used..], "{s}: {s}", .{ header.name, header.value }) catch
             return .{ .code = .resource_exhausted, .message = "x-interop headers too long" };
-        room.lines[count] = line;
+        storage.lines[count] = line;
         count += 1;
         used += line.len;
-        response.add_header(header.name, header.value) catch return .{ .code = .internal, .message = "no room for a header" };
-        response.add_trailer(header.name, header.value) catch return .{ .code = .internal, .message = "no room for a trailer" };
+        response.add_header(header.name, header.value) catch return .{ .code = .internal, .message = "no space for a header" };
+        response.add_trailer(header.name, header.value) catch return .{ .code = .internal, .message = "no space for a trailer" };
     }
     const timeout_ms: i64 = if (ctx.timeout_ns()) |timeout| @intCast(timeout / nanoseconds_per_millisecond) else 0;
-    response.message = .{ .timeout_ms = timeout_ms, .headers = .of(room.lines[0..count]) };
+    response.message = .{ .timeout_ms = timeout_ms, .headers = .of(storage.lines[0..count]) };
     return null;
 }
 

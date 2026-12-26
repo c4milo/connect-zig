@@ -59,8 +59,8 @@ fn Machine(comptime spec: route.RouteSpec, comptime handler: anytype) type {
         context: context_file.Context,
         /// The body, which colibri holds during one callback alone. The message points into it.
         body: [body_bytes]u8,
-        /// What `Context.room` gives the handler.
-        room: [spec.options.wait_room_bytes orelse spec.options.message_bytes]u8,
+        /// What `Context.reserve` gives the handler.
+        storage: [spec.options.wait_storage_bytes orelse spec.options.message_bytes]u8,
         request: context_file.Request(spec.method.Request),
         /// Why the request holds no message. The interceptors run first.
         read_failure: ?connect.RpcError,
@@ -114,7 +114,7 @@ pub fn enter(comptime spec: route.RouteSpec, comptime handler: anytype, state: *
     machine.is_running = false;
     machine.outgoing = .{};
     machine.late = deadline_passed;
-    entry.room = &machine.room;
+    entry.storage = &machine.storage;
     const longest_ns = spec.options.wait_ns_max orelse switch (spec.method.stream_type) {
         .server_stream => constants.wait_stream_ns_max_default,
         else => constants.wait_unary_ns_max_default,

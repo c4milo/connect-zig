@@ -14,7 +14,7 @@ const text_len = 1024;
 /// The octets each entry of a map one entry past the check's bound takes at most: `"k":`, a
 /// value of at most three digits and a comma in JSON, and fewer in binary.
 const large_entry_len = 8;
-/// Room for that map's JSON or binary.
+/// Storage for that map's JSON or binary.
 const large_text_len = (entries_checked_max + 1) * large_entry_len + text_len;
 
 /// A map of integer keys, whose check compares the keys themselves.

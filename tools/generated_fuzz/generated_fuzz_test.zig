@@ -26,10 +26,10 @@ const protobuf_encoder: proto.Encoder = .init(.target());
 
 /// The longest input a property decodes.
 const input_len_max = 1024;
-/// Room for what a property writes. An unpacked list writes a tag for each element of a packed
+/// Storage for what a property writes. An unpacked list writes a tag for each element of a packed
 /// input, and JSON writes up to six octets for one.
 const written_len_max = 8192;
-/// Room for a JSON decode's binary form and its token.
+/// Storage for a JSON decode's binary form and its token.
 const tokens_len_max = 1024;
 
 fn decoded(comptime T: type, bytes: []const u8) proto.Error!T {
@@ -45,8 +45,8 @@ fn binary_round_trip(comptime T: type, message: *const T, first: []u8, second: [
     return bytes;
 }
 
-/// Room for one JSON leg: the text, the decode's binary form and token, and the text again.
-const JsonRoom = struct {
+/// Storage for one JSON leg: the text, the decode's binary form and token, and the text again.
+const JsonStorage = struct {
     text: [written_len_max]u8 = @splat(0),
     binary: [written_len_max]u8 = @splat(0),
     tokens: [tokens_len_max]u8 = @splat(0),
@@ -54,16 +54,16 @@ const JsonRoom = struct {
 };
 
 /// The JSON of `message`, or null when a lazy field holds bytes that do not decode.
-fn json_of(comptime T: type, message: *const T, room: []u8) ?[]const u8 {
-    return protobuf_encoder.encode(T, message, room, .{ .format = .json, .any_types = &.{} }) catch null;
+fn json_of(comptime T: type, message: *const T, storage: []u8) ?[]const u8 {
+    return protobuf_encoder.encode(T, message, storage, .{ .format = .json, .any_types = &.{} }) catch null;
 }
 
 /// Requires the JSON of `message` to decode to a message whose JSON is the same text, and returns
 /// the text, or null when the message has no JSON.
-fn json_round_trip(comptime T: type, message: *const T, room: *JsonRoom) !?[]const u8 {
-    const text = json_of(T, message, &room.text) orelse return null;
-    const back = try protobuf_decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &room.binary, .tokens = &room.tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
-    try testing.expectEqualStrings(text, try protobuf_encoder.encode(T, &back, &room.again, .{ .format = .json, .any_types = &.{} }));
+fn json_round_trip(comptime T: type, message: *const T, storage: *JsonStorage) !?[]const u8 {
+    const text = json_of(T, message, &storage.text) orelse return null;
+    const back = try protobuf_decoder.decode(T, text, .{ .format = .json, .json = .{ .binary = &storage.binary, .tokens = &storage.tokens }, .storage = null, .storage_usage = null, .any_types = &.{} });
+    try testing.expectEqualStrings(text, try protobuf_encoder.encode(T, &back, &storage.again, .{ .format = .json, .any_types = &.{} }));
     return text;
 }
 
@@ -72,8 +72,8 @@ fn check_tree(bytes: []const u8) !void {
     var first: [written_len_max]u8 = @splat(0);
     var second: [written_len_max]u8 = @splat(0);
     const encoded = try binary_round_trip(kitchen.Tree, &tree, &first, &second);
-    var room: JsonRoom = .{};
-    const text = try json_round_trip(kitchen.Tree, &tree, &room) orelse return;
+    var storage: JsonStorage = .{};
+    const text = try json_round_trip(kitchen.Tree, &tree, &storage) orelse return;
     // The binary round trip keeps every value, so its message writes the same JSON.
     const back = try decoded(kitchen.Tree, encoded);
     var again: [written_len_max]u8 = @splat(0);

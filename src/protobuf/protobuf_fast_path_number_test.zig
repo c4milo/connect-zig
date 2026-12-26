@@ -30,7 +30,7 @@ const constants = @import("constants.zig");
 /// The integer types the JSON mapping reads: int32, uint32, int64 and uint64, and their fixed and
 /// zigzag kinds, which hold the same values.
 const integer_types = .{ i32, u32, i64, u64 };
-/// Room for any integer text a sweep builds: a sign, 21 digits and an exponent.
+/// Storage for any integer text a sweep builds: a sign, 21 digits and an exponent.
 const integer_text_len_max = 32;
 /// The most digits a sweep writes, one past the 20 that maxInt(u64) takes.
 const digits_len_max = 21;
@@ -42,8 +42,8 @@ const reference_digits_len_max = 64;
 /// The most decimal digits a u128 holds whatever they are: maxInt(u128) has 39.
 const reference_u128_digits_max = 38;
 const decimal_base = 10;
-/// Room for any float's JSON text.
-const float_room_len = 64;
+/// Storage for any float's JSON text.
+const float_space_len = 64;
 /// The bits of a binary fraction the float sweep divides by, and the numerators it divides.
 const fraction_bits_max = 24;
 const numerator_max = 1024;
@@ -74,11 +74,11 @@ fn reference_integer(comptime V: type, octets: []const u8) json_scalar.DecodeErr
     const mantissa = octets[@intFromBool(negative)..exponent_at];
     const point = std.mem.indexOfScalar(u8, mantissa, '.') orelse mantissa.len;
     const fraction = if (point == mantissa.len) "" else mantissa[point + 1 ..];
-    var digits_room: [reference_digits_len_max]u8 = @splat('0');
-    @memcpy(digits_room[0..point], mantissa[0..point]);
-    @memcpy(digits_room[point..][0..fraction.len], fraction);
+    var digits_space: [reference_digits_len_max]u8 = @splat('0');
+    @memcpy(digits_space[0..point], mantissa[0..point]);
+    @memcpy(digits_space[point..][0..fraction.len], fraction);
     const shift = reference_exponent(octets, exponent_at) - @as(i64, @intCast(fraction.len));
-    const magnitude = try reference_magnitude(&digits_room, point + fraction.len, shift);
+    const magnitude = try reference_magnitude(&digits_space, point + fraction.len, shift);
     if (magnitude > @as(u128, std.math.maxInt(u64)) + 1) return error.NumberOutOfRange;
     const value: i128 = if (negative) -@as(i128, @intCast(magnitude)) else @intCast(magnitude);
     return std.math.cast(V, value) orelse error.NumberOutOfRange;
@@ -95,18 +95,18 @@ fn reference_exponent(octets: []const u8, exponent_at: usize) i64 {
     };
 }
 
-/// The value of the first `len` digits of `room` with `shift` places of the point applied:
+/// The value of the first `len` digits of `space` with `shift` places of the point applied:
 /// dropped digits must be 0, and added ones are 0.
-fn reference_magnitude(room: *[reference_digits_len_max]u8, len: usize, shift: i64) json_scalar.DecodeError!u128 {
+fn reference_magnitude(space: *[reference_digits_len_max]u8, len: usize, shift: i64) json_scalar.DecodeError!u128 {
     const dropped: usize = if (shift < 0) @intCast(@min(-shift, @as(i64, @intCast(len)))) else 0;
-    const kept = room[0 .. len - dropped];
-    if (std.mem.indexOfNone(u8, room[kept.len..len], "0") != null) return error.InvalidNumber;
+    const kept = space[0 .. len - dropped];
+    if (std.mem.indexOfNone(u8, space[kept.len..len], "0") != null) return error.InvalidNumber;
     if (std.mem.indexOfNone(u8, kept, "0") == null) return 0;
     const zeros: usize = if (shift > 0) @intCast(@min(shift, reference_digits_len_max)) else 0;
     // A u128 holds 38 digits, far past any 64-bit value.
     if (kept.len + zeros > reference_u128_digits_max) return error.NumberOutOfRange;
-    @memset(room[kept.len..][0..zeros], '0');
-    return std.fmt.parseInt(u128, room[0 .. kept.len + zeros], decimal_base) catch unreachable;
+    @memset(space[kept.len..][0..zeros], '0');
+    return std.fmt.parseInt(u128, space[0 .. kept.len + zeros], decimal_base) catch unreachable;
 }
 
 /// The states of a walk through RFC 8259 §6's number grammar, and the classes of octet it reads.
@@ -240,7 +240,7 @@ test "integers read as the reference reads them, at every length of digits" {
 fn reference_float(comptime V: type, value: V, text: *json.TextWriter) !void {
     if (std.math.isNan(value)) return text.string("NaN");
     if (std.math.isInf(value)) return text.string(if (value > 0) "Infinity" else "-Infinity");
-    var buffer: [float_room_len]u8 = undefined;
+    var buffer: [float_space_len]u8 = undefined;
     const magnitude = @abs(value);
     const plain = magnitude == 0 or (magnitude >= float_exponent_below and magnitude < float_exponent_above);
     const digits = if (plain)
@@ -251,11 +251,11 @@ fn reference_float(comptime V: type, value: V, text: *json.TextWriter) !void {
 }
 
 fn check_float_as(comptime V: type, value: V) !void {
-    var want_room: [float_room_len]u8 = undefined;
-    var want = json.TextWriter.init(&want_room, .text, support.cpu_features);
+    var want_space: [float_space_len]u8 = undefined;
+    var want = json.TextWriter.init(&want_space, .text, support.cpu_features);
     try reference_float(V, value, &want);
-    var got_room: [float_room_len]u8 = undefined;
-    var got = json.TextWriter.init(&got_room, .text, support.cpu_features);
+    var got_space: [float_space_len]u8 = undefined;
+    var got = json.TextWriter.init(&got_space, .text, support.cpu_features);
     try json_scalar.write_float(V, value, &got);
     testing.expectEqualStrings(want.written(), got.written()) catch |failure| {
         std.debug.print("{s} {e}\n", .{ @typeName(V), value });
@@ -314,7 +314,7 @@ test "floats write as Ryu writes them, at the bounds of the digits the fast path
 }
 
 test "the exact-decimal path refuses zero, subnormals, NaN and the infinities" {
-    var buffer: [float_room_len]u8 = undefined;
+    var buffer: [float_space_len]u8 = undefined;
     inline for (.{ f32, f64 }) |V| {
         const refused = [_]V{ 0, -0.0, std.math.floatTrueMin(V), std.math.floatMin(V) / 2, std.math.nan(V), std.math.inf(V), -std.math.inf(V) };
         for (refused) |value| try testing.expectEqual(null, json_float.exact_text(V, value, &buffer));
@@ -358,9 +358,9 @@ fn check_float_text(octets: []const u8) !void {
 /// Checks the digits of `numerator`, with "-" and without, with a point at each place from none
 /// to `fraction_len_max` digits before the end, padded with leading zeros.
 fn check_point_places(numerator: u64) !void {
-    var digits_room: [integer_text_len_max]u8 = undefined;
-    const digits = std.fmt.bufPrint(&digits_room, "{d}", .{numerator}) catch unreachable;
-    var text: [float_room_len]u8 = undefined;
+    var digits_space: [integer_text_len_max]u8 = undefined;
+    const digits = std.fmt.bufPrint(&digits_space, "{d}", .{numerator}) catch unreachable;
+    var text: [float_space_len]u8 = undefined;
     for (0..fraction_len_max + 1) |fraction_len| {
         const padded_len = @max(digits.len, fraction_len + 1);
         const zeros = padded_len - digits.len;

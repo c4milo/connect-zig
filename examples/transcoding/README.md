@@ -18,7 +18,7 @@ cover's content type.
 | --- | --- |
 | [proto/library/v1/library.proto](proto/library/v1/library.proto) | The schema, with a rule on each method |
 | [proto/library/v1/covers.proto](proto/library/v1/covers.proto) | The covers' schema, whose bodies are a `google.api.HttpBody` |
-| [src/service/service.zig](src/service/service.zig) | The handlers, and the room that holds the books |
+| [src/service/service.zig](src/service/service.zig) | The handlers, and the storage that holds the books |
 | [src/service/covers.zig](src/service/covers.zig) | The covers' handlers, which keep a cover in its book's place |
 | [src/app.zig](src/app.zig) | This example's `App` and route table |
 | [src/main.zig](src/main.zig) | The check, over h2 and h3 |

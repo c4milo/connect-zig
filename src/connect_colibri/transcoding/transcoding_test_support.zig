@@ -167,11 +167,11 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
 
 const message_bytes = 256;
 const token_bytes = 64;
-/// The router's room for one response and for one request body.
+/// The router's space for one response and for one request body.
 const router_bytes = 1024;
 pub const options: rpc.RouteOptions = .{ .message_bytes = message_bytes, .token_bytes = token_bytes, .interceptors = &.{Watch} };
 
-/// A router of `routes` over `App`, with room for one request.
+/// A router of `routes` over `App`, with space for one request.
 pub fn RouterOf(comptime routes: anytype) type {
     return server.Router(App, .{ .error_handler = on_error, .routes = routes }, .{ .requests = 1, .response_buffer_bytes = router_bytes, .request_body_bytes = router_bytes, .request_header_bytes = 0 });
 }
@@ -181,10 +181,10 @@ pub const Router = RouterOf(.{rpc.post(App, plain, answer("Plain"), options)} ++
 
 /// The smallest reply a server compresses: `compress_len_min` of `connect`'s `message_codec.zig`.
 pub const compressed_reply_len_min = 1024;
-/// The message room of `long_options`: a reply that the server compresses, with its quotes.
+/// The message space of `long_options`: a reply that the server compresses, with its quotes.
 pub const long_message_bytes = compressed_reply_len_min + router_bytes;
-/// Routes with room for a reply that the server compresses, Connect's and a transcoded route's, and
-/// for a request's string of its length. The router's response room holds the compressed reply.
+/// Routes with space for a reply that the server compresses, Connect's and a transcoded route's, and
+/// for a request's string of its length. The router's response space holds the compressed reply.
 const long_options: rpc.RouteOptions = .{ .message_bytes = long_message_bytes, .token_bytes = long_message_bytes };
 const LongRouter = RouterOf(.{rpc.post(App, plain, answer("Plain"), long_options)} ++ rpc.http(App, methods, long_options));
 
@@ -301,7 +301,7 @@ fn write_lines(call: Call) void {
 }
 
 pub const Fixture = FixtureOf(Router);
-/// A fixture whose routes have room for a reply that the server compresses.
+/// A fixture whose routes have space for a reply that the server compresses.
 pub const LongFixture = FixtureOf(LongRouter);
 
 /// What sends a test's requests to a router of type `Pool`, and keeps its answers.

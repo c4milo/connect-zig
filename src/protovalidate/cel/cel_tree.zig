@@ -86,7 +86,7 @@ pub const Tree = struct {
 /// What a text gives: the place of its tree's root, or what is wrong with it.
 pub const Parsed = union(enum) { root: Index, problem: grammar.Problem };
 
-/// Reads `text` into `tree`, which holds nothing yet and has room for a text of this length.
+/// Reads `text` into `tree`, which holds nothing yet and has space for a text of this length.
 pub fn parse(tree: *Tree, text: []const u8) Parsed {
     assert(tree.holds(text.len));
     assert(tree.item_count == 0 and tree.link_count == 0 and tree.pending_count == 0 and tree.octet_count == 0);
@@ -129,11 +129,11 @@ pub const Builder = struct {
     }
 
     /// A string's or a bytes literal's octets, or null for a wrong escape. A literal states no
-    /// more octets than its own text holds, so the room left takes it.
+    /// more octets than its own text holds, so the space left takes it.
     pub fn text_literal(b: Builder, kind: token_file.Kind, text: []const u8) ?Index {
-        const room = b.tree.octets[b.tree.octet_count..];
-        assert(room.len >= text.len);
-        const octets = literal.unescape(text, room) catch return null;
+        const space = b.tree.octets[b.tree.octet_count..];
+        assert(space.len >= text.len);
+        const octets = literal.unescape(text, space) catch return null;
         b.tree.octet_count += octets.len;
         if (kind == .bytes) return b.tree.put(.{ .bytes = octets });
         return b.tree.put(.{ .string = octets });

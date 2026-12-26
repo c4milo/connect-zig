@@ -7,7 +7,7 @@ pub const books_max = 8;
 pub const text_len_max = 128;
 /// The longest cover of a book, in octets. A cover's content type is a text.
 pub const cover_bytes_max = 2048;
-/// The longest message and JSON token a route reads or writes: room for a list of every book.
+/// The longest message and JSON token a route reads or writes: space for a list of every book.
 pub const message_bytes = 8192;
 
 /// A book the library holds as it starts.

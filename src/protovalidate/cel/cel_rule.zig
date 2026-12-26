@@ -124,7 +124,7 @@ fn verdict(comptime rule: Rule, comptime scope: Scope, values: anytype, walk: *c
     // An expression that `dyn` let through with a mistake of types fails each time it runs.
     if (comptime program.Type(rule.expression, scope) == type_file.Failing) return error.Unevaluable;
     // A rule that does not format holds no text at all, so it stores nothing for one.
-    var text: if (formats(rule)) type_file.Text else void = if (comptime formats(rule)) .{ .room = report_file.room(walk.report), .full = &walk.report.truncated } else {};
+    var text: if (formats(rule)) type_file.Text else void = if (comptime formats(rule)) .{ .space = report_file.space(walk.report), .full = &walk.report.truncated } else {};
     var env: type_file.Env = .{ .cpu_features = &walk.options.cpu_features, .now = walk.options.now, .text = if (comptime formats(rule)) &text else null };
     const result = try program.run(rule.expression, scope, values, &env);
     if (comptime @TypeOf(result) == bool) {

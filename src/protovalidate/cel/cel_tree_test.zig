@@ -230,11 +230,11 @@ fn column(text: []const u8, out: []u8) ![]const u8 {
 /// One line of the vector file: an expression, a tab, and its tree's text or "!".
 fn check_vector(line: []const u8) !void {
     const tab = std.mem.indexOfScalar(u8, line, '\t') orelse return error.NoTab;
-    var expression_room: [written_len_max]u8 = undefined;
-    var expected_room: [written_len_max]u8 = undefined;
+    var expression_space: [written_len_max]u8 = undefined;
+    var expected_space: [written_len_max]u8 = undefined;
     var out: [written_len_max]u8 = undefined;
-    const expression = try column(line[0..tab], &expression_room);
-    const expected = try column(line[tab + 1 ..], &expected_room);
+    const expression = try column(line[0..tab], &expression_space);
+    const expected = try column(line[tab + 1 ..], &expected_space);
     const read = try shown(expression, fills[0], .texts, &out);
     if (std.mem.eql(u8, expected, "!")) {
         try testing.expect(std.mem.startsWith(u8, read, "problem: "));

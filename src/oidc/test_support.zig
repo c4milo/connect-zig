@@ -31,7 +31,7 @@ const no_state: u8 = 0;
 fn refuse_draw(_: *anyopaque, _: []u8) void {
     @panic("the verifier drew random bytes");
 }
-/// Room for a token past the longest the verifier takes, and for a JWK Set of a few keys.
+/// Storage for a token past the longest the verifier takes, and for a JWK Set of a few keys.
 const text_tokens = 3;
 pub const text_bytes = text_tokens * constants.token_bytes_max;
 const seed_bytes = 32;

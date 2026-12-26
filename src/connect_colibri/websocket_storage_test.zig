@@ -30,7 +30,7 @@ fn metadata_of(comptime values: usize) []const u8 {
 }
 
 test "statuscodes.md, RESOURCE_EXHAUSTED: an M message with more values than the call keeps ends the stream with 1009" {
-    // The call keeps the handshake's Host line too, so the M message's values pass its room
+    // The call keeps the handshake's Host line too, so the M message's values pass its space
     // by one.
     var fx = start();
     fx.app.websocket.allowed_metadata = &.{"x-token"};
@@ -49,7 +49,7 @@ test "statuscodes.md, RESOURCE_EXHAUSTED: an M message with more values than the
     fx.send_text("C");
     try fx.expect_text("M[[\"x-seen\",\"v\"]]");
     try testing.expectEqual(@as(usize, 1), fx.app.calls);
-    // One value more passes the room of the M message itself.
+    // One value more passes the space of the M message itself.
     fx = start();
     fx.app.websocket.allowed_metadata = &.{"x-token"};
     fx.shake(.{ .path = gather_path });
@@ -107,7 +107,7 @@ test "decision 60: a function handler's message whose repeated fields pass the s
     try testing.expectEqual(@as(u64, 0), fx.app.messages_past_storage);
 }
 
-test "RFC 6585 §5: a handshake with more headers than the call keeps gets 431, and a query past its room 414" {
+test "RFC 6585 §5: a handshake with more headers than the call keeps gets 431, and a query past its space 414" {
     var fx = start();
     const lines = [_]http.Field{.{ .name = "x-extra", .value = "1" }} ** constants.request_headers_max;
     fx.shake(.{ .path = gather_path, .headers = &lines });
@@ -124,7 +124,7 @@ test "RFC 6585 §5: a handshake with more headers than the call keeps gets 431, 
     try testing.expect(fx.engine.ended);
 }
 
-test "decision 60: a message of one octet more than the room after a full request gets resource_exhausted" {
+test "decision 60: a message of one octet more than the space after a full request gets resource_exhausted" {
     const fx = start();
     fx.shake(.{ .path = sum_path });
     fx.send_text("M[]");
@@ -132,7 +132,7 @@ test "decision 60: a message of one octet more than the room after a full reques
     const text: [support.whole_message_bytes - 16]u8 = @splat('a');
     for (0..4) |_| fx.send_note(.json, &text);
     try fx.expect_quiet();
-    // The room that is left holds a marker and one octet, and this message has two after its
+    // The space that is left holds a marker and one octet, and this message has two after its
     // marker.
     fx.send_text("B{}");
     try fx.expect_text("M[]");

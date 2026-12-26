@@ -305,7 +305,7 @@ test "brotli round-trips through stdx's encoder and decoder" {
     codecs.brotli_window_decoder.init(codecs.cpu_features);
     const whole = try codecs.brotli_window_decoder.decode_all(packed_octets, &output);
     try testing.expectEqualStrings(message, output[0..whole.written]);
-    // A stream the buffer does not hold is the caller's to make room for.
+    // A stream the buffer does not hold is the caller's to make space for.
     try testing.expectError(error.NoSpaceLeft, compress(.br, &encoders, message, compressed[0..4], codecs.cpu_features));
 }
 

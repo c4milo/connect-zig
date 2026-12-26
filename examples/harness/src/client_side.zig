@@ -15,7 +15,7 @@ const datagram_module = @import("link_datagram.zig");
 const DatagramLink = datagram_module.DatagramLink;
 const server_side = @import("server_side.zig");
 
-/// Room for the DER of the CA bundle, and its one anchor.
+/// Storage for the DER of the CA bundle, and its one anchor.
 const anchor_der_len = constants.der_len_max(identity.ca_pem.len);
 const anchors_max = 1;
 /// The server's address, and the address each of its datagrams comes from.
@@ -50,7 +50,7 @@ pub const CallBuffers = struct {
     }
 };
 
-/// Room for one response's reading: its strings, details and metadata. A streamed call keeps one
+/// Storage for one response's reading: its strings, details and metadata. A streamed call keeps one
 /// from its `headers` event to its end.
 pub const ReadBuffers = struct {
     message: [constants.read_len]u8,
@@ -60,12 +60,12 @@ pub const ReadBuffers = struct {
     details: [constants.entries_max]connect.Detail,
     metadata: [constants.entries_max]connect.Header,
 
-    pub fn storage(room: *ReadBuffers) connect.client.Storage {
+    pub fn storage(buffers: *ReadBuffers) connect.client.Storage {
         return .{
-            .scratch = .{ .message = &room.message, .work = &room.work, .tokens = &room.tokens },
-            .octets = &room.octets,
-            .details = &room.details,
-            .metadata = &room.metadata,
+            .scratch = .{ .message = &buffers.message, .work = &buffers.work, .tokens = &buffers.tokens },
+            .octets = &buffers.octets,
+            .details = &buffers.details,
+            .metadata = &buffers.metadata,
         };
     }
 };
@@ -91,7 +91,7 @@ pub const ClientSide = struct {
     datagram_output: [datagram_module.datagram_len_max]u8,
     receive_pool: ReceivePool,
     anchor_der: [anchor_der_len]u8,
-    anchor_room: [anchors_max]tls.Anchor,
+    anchor_storage: [anchors_max]tls.Anchor,
     anchors: []const tls.Anchor,
     output: [client.constants.limits.stream_output_len_min]u8,
     config: client.Config,
@@ -128,7 +128,7 @@ pub const ClientSide = struct {
         self.tcp = .{ .slot = 0, .generation = 0 };
         self.listener_count = 0;
         // The CA the client trusts: its subject Name and SubjectPublicKeyInfo.
-        self.anchors = try tls.pem.anchors(identity.ca_pem, &self.anchor_der, &self.anchor_room);
+        self.anchors = try tls.pem.anchors(identity.ca_pem, &self.anchor_der, &self.anchor_storage);
     }
 
     /// Starts a round whose pool speaks `protocols`: h3 alone over QUIC, or h11 and h2 over TCP.
@@ -239,7 +239,7 @@ pub const ClientSide = struct {
     fn report(self: *Self, event: client.Event, now_ns: u64) !void {
         switch (event) {
             .open => |open| try self.open_transport(open, now_ns),
-            .send => |connection| try self.send_owed(connection, now_ns),
+            .send => |connection| try self.send_pending(connection, now_ns),
             .connected => |connected| self.spoken = connected.protocol,
             .finished => |ended| {
                 if (self.find(ended.id)) |listener| try listener.on_event(listener.context, event);
@@ -290,7 +290,7 @@ pub const ClientSide = struct {
         }
     }
 
-    fn send_owed(self: *Self, connection: client.ConnectionHandle, now_ns: u64) !void {
+    fn send_pending(self: *Self, connection: client.ConnectionHandle, now_ns: u64) !void {
         for (0..constants.client_sends_per_event_max) |_| {
             const written = self.pool.send_stream(connection, &self.output, now_ns);
             try self.link.send(.client, self.output[0..written]);

@@ -77,21 +77,21 @@ test "a handler's kept error reaches the client, and another error keeps its nam
     }
 }
 
-test "a handler's room holds items of each alignment, until it is full" {
+test "a handler's space holds items of each alignment, until it is full" {
     var octets: [support.note_len]u8 align(waiting_calls.memory_alignment) = undefined;
-    var entry: waiting_calls.Entry = .{ .room = &octets };
+    var entry: waiting_calls.Entry = .{ .storage = &octets };
     const ctx: rpc.Context = .{ .call = undefined, .entry = &entry };
     const text = try ctx.copy("a");
-    const numbers = try ctx.room(u64, 1);
+    const numbers = try ctx.reserve(u64, 1);
     numbers[0] = 1;
     try testing.expectEqualStrings("a", text);
-    try testing.expectEqual(octets.len - @sizeOf([2]u64), entry.room.len);
-    try testing.expectError(error.RoomFull, ctx.room(u64, entry.room.len / @sizeOf(u64) + 1));
-    try testing.expectError(error.RoomFull, ctx.room(u64, std.math.maxInt(usize)));
-    _ = try ctx.room(u8, entry.room.len);
-    try testing.expectError(error.RoomFull, ctx.room(u8, 1));
-    try testing.expectError(error.RoomFull, ctx.copy("a"));
-    try testing.expectEqual(0, (try ctx.room(u8, 0)).len);
+    try testing.expectEqual(octets.len - @sizeOf([2]u64), entry.storage.len);
+    try testing.expectError(error.NoSpaceLeft, ctx.reserve(u64, entry.storage.len / @sizeOf(u64) + 1));
+    try testing.expectError(error.NoSpaceLeft, ctx.reserve(u64, std.math.maxInt(usize)));
+    _ = try ctx.reserve(u8, entry.storage.len);
+    try testing.expectError(error.NoSpaceLeft, ctx.reserve(u8, 1));
+    try testing.expectError(error.NoSpaceLeft, ctx.copy("a"));
+    try testing.expectEqual(0, (try ctx.reserve(u8, 0)).len);
 }
 
 test "at the deadline the client reads the error, and the handler cleans up after the request" {
@@ -217,7 +217,7 @@ test "a stream that passes its deadline ends after the messages that it sent" {
     try testing.expectEqual(1, fixture.app.work.ended);
     try fixture.drain(support.note_len);
     var notes = fixture.notes();
-    // The message that waited for room was written before the stop, so it goes out too.
+    // The message that waited for space was written before the stop, so it goes out too.
     try notes.expect_count(sent + 1);
     try testing.expect(notes.at_end());
     try testing.expectEqualStrings(code(.deadline_exceeded), fixture.engine.status());

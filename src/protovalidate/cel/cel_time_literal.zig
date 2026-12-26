@@ -21,8 +21,8 @@ pub fn Text(comptime operand: anytype) type {
     return struct {
         pub const value: []const u8 = text: {
             @setEvalBranchQuota(constants.cel_branches_per_octet * text_len_max);
-            var room: [text_len_max]u8 = undefined;
-            var written: type_file.Text = .{ .room = &room };
+            var space: [text_len_max]u8 = undefined;
+            var written: type_file.Text = .{ .space = &space };
             // A literal's text calls no `matches`, so it searches with no feature.
             const features: platform.CpuFeatures = .none();
             var env: type_file.Env = .{ .cpu_features = &features, .text = &written };

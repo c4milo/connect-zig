@@ -1,5 +1,5 @@
 //! The `App` and the route table of the socket server: every example's service under one router,
-//! each with its room in the field it names (decision 41).
+//! each with its storage in the field it names (decision 41).
 const server = @import("connect_zig").colibri.server;
 const CpuFeatures = @import("connect_zig").CpuFeatures;
 const rpc = @import("connect_zig").connect_colibri;
@@ -15,21 +15,21 @@ const otlp_service = @import("otlp_service");
 const library_service = @import("library_service");
 const constants = @import("constants.zig");
 
-/// What the routes read: each service's room, the verifier of the account service's tokens, and
+/// What the routes read: each service's storage, the verifier of the account service's tokens, and
 /// the codings connect_colibri reads and writes messages in.
 pub const App = struct {
     /// The CPU features the routes read and write each message with, stdx's type. The program
     /// detects them once, as it starts.
     cpu_features: CpuFeatures,
     codings: rpc.Codings = .{},
-    eliza: eliza_service.Room = .{},
-    streaming: streaming_service.Room = .{},
-    whoami: interceptors_service.Room = .{},
-    calculator: errors_service.Room = .{},
-    github: github_service.Room = .{},
+    eliza: eliza_service.Storage = .{},
+    streaming: streaming_service.Storage = .{},
+    whoami: interceptors_service.Storage = .{},
+    calculator: errors_service.Storage = .{},
+    github: github_service.Storage = .{},
     oidc: oidc.Verifier = undefined,
-    otlp: otlp_service.Room = .{},
-    library: library_service.Room = .{},
+    otlp: otlp_service.Storage = .{},
+    library: library_service.Storage = .{},
 };
 
 fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: anyerror, response: *server.Response) void {

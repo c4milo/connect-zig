@@ -33,17 +33,17 @@ const varint_continue: u8 = 0x80;
 const varint_payload_mask: u64 = 0x7f;
 const varint_len_max = 10;
 
-fn write_varint(value: u64, room: []u8) proto.EncodeError!usize {
+fn write_varint(value: u64, space: []u8) proto.EncodeError!usize {
     var rest = value;
     for (0..varint_len_max) |index| {
-        if (index == room.len) return error.NoSpaceLeft;
+        if (index == space.len) return error.NoSpaceLeft;
         const low: u8 = @intCast(rest & varint_payload_mask);
         rest >>= varint_payload_bits;
         if (rest == 0) {
-            room[index] = low;
+            space[index] = low;
             return index + 1;
         }
-        room[index] = low | varint_continue;
+        space[index] = low | varint_continue;
     }
     unreachable;
 }
@@ -144,14 +144,14 @@ pub const Result = struct {
 
 pub const Section = enum { headers, trailers };
 
-/// The type URL of the message `type_name` names, written into `room`; cut short when it does
+/// The type URL of the message `type_name` names, written into `space`; cut short when it does
 /// not fit.
-fn type_url_of(type_name: []const u8, room: []u8) []const u8 {
-    assert(room.len > type_url_prefix.len);
-    @memcpy(room[0..type_url_prefix.len], type_url_prefix);
-    const name_len = @min(type_name.len, room.len - type_url_prefix.len);
-    @memcpy(room[type_url_prefix.len..][0..name_len], type_name[0..name_len]);
-    return room[0 .. type_url_prefix.len + name_len];
+fn type_url_of(type_name: []const u8, space: []u8) []const u8 {
+    assert(space.len > type_url_prefix.len);
+    @memcpy(space[0..type_url_prefix.len], type_url_prefix);
+    const name_len = @min(type_name.len, space.len - type_url_prefix.len);
+    @memcpy(space[type_url_prefix.len..][0..name_len], type_name[0..name_len]);
+    return space[0 .. type_url_prefix.len + name_len];
 }
 
 /// The ClientCompatResponse of a call the client could not make, named `test_name`, with the
@@ -169,11 +169,11 @@ const protobuf_decoder: proto.Decoder = .init(.target());
 const protobuf_encoder: proto.Encoder = .init(.target());
 
 test "payloads, metadata and an error merge into one result, with the test's name" {
-    var room: [1024]u8 = undefined;
+    var space: [1024]u8 = undefined;
     var output: [1024]u8 = undefined;
     const lists = try testing.allocator.create(Lists);
     defer testing.allocator.destroy(lists);
-    var result: Result = .{ .bytes = &room, .lists = lists };
+    var result: Result = .{ .bytes = &space, .lists = lists };
     try result.add_payload(.{ .data = "a" });
     try result.add_payload(null);
     try result.add_metadata(.trailers, &.{ .{ .name = "x-t", .value = "1" }, .{ .name = "X-T", .value = "2" } });
@@ -201,10 +201,10 @@ test "a call the client cannot make reports its reason" {
 }
 
 test "a varint takes seven bits an octet, low first, with the high bit on each but the last" {
-    var room: [varint_len_max]u8 = undefined;
+    var space: [varint_len_max]u8 = undefined;
     // Encoding guide, "Base 128 Varints": 150 is 0x96 0x01.
     const one_fifty = 150;
-    try testing.expectEqualSlices(u8, &.{ 0x96, 0x01 }, room[0..try write_varint(one_fifty, &room)]);
-    try testing.expectEqualSlices(u8, &.{0x01}, room[0..try write_varint(1, &room)]);
-    try testing.expectError(error.NoSpaceLeft, write_varint(one_fifty, room[0..1]));
+    try testing.expectEqualSlices(u8, &.{ 0x96, 0x01 }, space[0..try write_varint(one_fifty, &space)]);
+    try testing.expectEqualSlices(u8, &.{0x01}, space[0..try write_varint(1, &space)]);
+    try testing.expectError(error.NoSpaceLeft, write_varint(one_fifty, space[0..1]));
 }

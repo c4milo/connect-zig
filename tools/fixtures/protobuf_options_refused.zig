@@ -7,7 +7,7 @@ const std = @import("std");
 const proto = @import("protobuf");
 const case = @import("options_case").case;
 
-/// Room for the bytes of each call: none of them runs.
+/// Storage for the bytes of each call: none of them runs.
 const buffer_len = 16;
 const Message = proto.wkt.Timestamp;
 

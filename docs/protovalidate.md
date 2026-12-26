@@ -29,7 +29,7 @@ nothing: your program passes the report's storage. [examples/validate](../exampl
 holds it in its state:
 
 ```zig
-/// Room for the violations of one message, which `check_before_sending` reports.
+/// Storage for the violations of one message, which `check_before_sending` reports.
 report_storage: [protovalidate.constants.report_bytes_default]u8 align(@alignOf(protovalidate.Violation)),
 ```
 
@@ -74,20 +74,20 @@ A server checks each request with `protovalidate.Interceptor`. A route calls an 
 call's one message, and each message of a stream. From [examples/validate](../examples/validate):
 
 ```zig
-/// The interceptor's sizes: room for about 16 violations of a message.
+/// The interceptor's sizes: space for about 16 violations of a message.
 const validation: protovalidate.InterceptorOptions = .{};
 
 /// What each call keeps for itself (decision 35): what the error of a refused message points
 /// to, until the reply is written. `protovalidate.Interceptor` reads it by this name.
 pub const Values = struct {
-    protovalidate: protovalidate.InterceptorRoom(connect, validation) = .{},
+    protovalidate: protovalidate.InterceptorStorage(connect, validation) = .{},
 };
 
 /// Checks each request message of the service. It takes the `connect` module the program builds
 /// with, since `protovalidate` imports none.
 const Validate = protovalidate.Interceptor(connect, Values, validation);
 
-/// The route options of each method: room for a message and a JSON token of the longest text,
+/// The route options of each method: space for a message and a JSON token of the longest text,
 /// and `Validate` around the handler.
 pub const route_options: rpc.RouteOptions = .{
     .message_bytes = constants.message_len_max,
@@ -109,7 +109,7 @@ program sets once as it starts, and the time from a field `protovalidate_now`. A
 The interceptor reads every list of a request, so give its route the storage the decoded
 request takes. A route decodes a binary request's lists into `storage_bytes` of
 `connect_colibri.RouteOptions`, which defaults to 4 times `message_bytes` (decision 37). A
-decoded list takes more room than its octets. A list that does not fit stays in the message,
+decoded list takes more space than its octets. A list that does not fit stays in the message,
 and the interceptor decodes it a second time. An OTLP export of 512 spans, 233 KB, takes about
 850 KB decoded. In 256 KiB, validation cost the OTLP sink 0.96 µs a span; in 1 MiB, it cost
 0.16 µs. Give your context a field `messages_past_storage: u64` to count the requests that did
@@ -183,7 +183,7 @@ build.
 
 A rule's message may come from CEL's `format`, as in `'not a valid path: %s'.format([this])`.
 The text and the list are literals, and the conversions `%s`, `%d`, `%x`, and `%X` are read.
-The text is written into the report's storage, so a report needs room for it.
+The text is written into the report's storage, so a report needs space for it.
 
 ## What stops the build
 
@@ -194,7 +194,7 @@ function of a timestamp. The module reads `UTC` and fixed offsets such as `+05:3
 time zone database.
 
 `+` of two strings and `string(number)` write their text into the report's storage, as
-`format` does, so a report needs room for it. Text that the expression no longer needs is
+`format` does, so a report needs space for it. Text that the expression no longer needs is
 given back as it runs.
 
 `filter` and `map` work on any list or map. The list they give is computed as you read it,
