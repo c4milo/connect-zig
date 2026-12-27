@@ -50,6 +50,8 @@ change the public API, and the entry marks each change that does.
   the event loop: `.private`, the default, `.attached`, or `.hosted`.
 - A client of colibri now ends a TCP connection whose TLS handshake takes more than 10 s. The pool's
   `timeouts.handshake_ns` changes the limit.
+- A client of colibri now accepts a server that sends more than four certificates. It still checks at
+  most three of them.
 - `connect_zig.colibri` now holds `s3`, which signs requests to an S3 store.
 
 ### Fixed
