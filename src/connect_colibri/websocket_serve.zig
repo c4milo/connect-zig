@@ -17,7 +17,9 @@ const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const route = @import("route.zig");
 const route_app = @import("route_app.zig");
+const websocket_close = @import("websocket_close.zig");
 const websocket_headers = @import("websocket_headers.zig");
+const websocket_pull = @import("websocket_pull.zig");
 const websocket_tunnel = @import("websocket_tunnel.zig");
 
 const prefix_len = connect.constants.protocol.envelope_prefix_len;
@@ -36,22 +38,24 @@ pub fn serve(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
         const piece = body.next() orelse break;
         // Connect protocol, "Deadlines and Keepalive": a frame of any kind keeps the call from
         // its idle timeout. The route sees no frame's instant, so each octet counts.
-        state.tunnel.timing.received = true;
+        state.tunnel.timing.is_active = true;
         try take_piece(spec, handler, app, state, piece);
     }
     // The handler's end runs once, after each octet that arrived with the client's C message,
-    // unless one of them ended the call first. The build compiles no handler's call for a
-    // method that WebSocket does not carry.
+    // unless one of them ended the call first. A handler with `next` is then asked for messages.
+    // The build compiles no handler's call for a method that WebSocket does not carry.
     if (comptime connect.websocket.carries(spec.method.stream_type)) {
         if (state.end_pending and state.tunnel.phase == .open) {
             // Connect protocol, "End of Stream and Cancellation": until its S message the
-            // server still answers a Ping. The Pong leaves before the handler's end makes the
-            // server's Close frame, after which the connection writes none.
+            // server still answers a Ping. The Pong leaves before the handler's end, which can
+            // make the server's Close frame, after which the connection writes none.
             websocket_tunnel.write_pending(&state.call, &state.tunnel);
+            state.end_pending = false;
             try end_input(spec, handler, app, state);
         }
+        try websocket_pull.ask_next(spec, handler, app, state);
     }
-    return settle(state);
+    return websocket_close.settle(state);
 }
 
 /// Gives the call colibri's response and context of this callback. The first callback after the
@@ -66,23 +70,6 @@ pub fn enter(state: anytype, ctx: *server.RequestContext, response: *server.Resp
     state.entered = true;
 }
 
-/// Writes each frame the tunnel has to send, and ends the response once the tunnel closed: both Close
-/// frames passed, or the route read `websocket_drain_bytes_max` octets after its own.
-pub fn settle(state: anytype) !void {
-    const tunnel = &state.tunnel;
-    // colibri calls a route no more once its response ended (colibri decisions 163 and 192).
-    assert(tunnel.phase != .ended);
-    websocket_tunnel.write_pending(&state.call, tunnel);
-    if (tunnel.phase != .closing) return;
-    time_close(state);
-    // A frame that found no space leaves first, at colibri's next call. `write_pending` leaves a
-    // frame there whenever a message or a frame waits behind it.
-    if (tunnel.frame_len != 0) return;
-    if (waits_for_close(tunnel)) return;
-    tunnel.phase = .ended;
-    return state.call.response.end();
-}
-
 /// Sets the request's timer while the call runs: the soonest of what is left of its deadline, of
 /// the next Ping, and of the next check of its idle timeout (Connect protocol, "Deadlines and
 /// Keepalive"). The span counts from the instant of the event that colibri's callback handles
@@ -92,16 +79,6 @@ pub fn time_call(state: anytype) void {
     assert(state.tunnel.phase == .open);
     timing.span_ns = timing.span();
     state.call.response.set_timer(timing.span_ns);
-}
-
-/// Sets the request's timer once, when the tunnel closes: the time limit of the wait for the
-/// client's Close frame (Connect protocol, "Connection Closure"). It replaces the call's timer.
-pub fn time_close(state: anytype) void {
-    const tunnel = &state.tunnel;
-    assert(tunnel.phase == .closing);
-    if (tunnel.timing.close_timed) return;
-    tunnel.timing.close_timed = true;
-    state.call.response.set_timer(tunnel.timing.close_wait_ns);
 }
 
 /// The request's timer passed. While the call runs, it is the call's deadline, the instant of a
@@ -124,11 +101,13 @@ pub fn timed(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
         // colibri runs no `on_timer` after the response ended.
         .ended => unreachable,
     }
-    return settle(state);
+    // A frame that waited may leave here, and colibri then reports no `writable` for it.
+    if (comptime connect.websocket.carries(spec.method.stream_type)) try websocket_pull.ask_next(spec, handler, app, state);
+    return websocket_close.settle(state);
 }
 
 /// A timer of the call that runs passed: its deadline when nothing is left of it, its idle
-/// timeout when the client sent nothing for that long, and else the instant of a Ping or a check.
+/// timeout when the call was not active for that long (`Timing.is_active`), and else the instant of a Ping or a check.
 fn tick(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype, state: anytype) !void {
     switch (state.tunnel.timing.pass()) {
         // Connect protocol, "Deadlines and Keepalive": when the server's deadline expires, the
@@ -140,6 +119,8 @@ fn tick(comptime spec: route.RouteSpec, comptime handler: anytype, app: anytype,
         .limit => return stop(spec, handler, app, state, state.call.time_limit.?.failure),
         // Connect protocol, "Deadlines and Keepalive": when no frame arrives within its idle
         // timeout, a server cancels the RPC and closes with 1011 ("Connection Closure": no S).
+        // A frame that waited for space and then left also keeps the call from it (decision 60 as
+        // amended on 2026-12-27).
         // The handler's end does not run, as for a connection that closes before S.
         .idle => {
             finish_unended(spec, app, state, idle_passed);
@@ -203,17 +184,6 @@ fn connection_failed(failure: websocket.Connection.Failure) connect.RpcError {
         error.MessageTooBig => .{ .code = .resource_exhausted, .message = "request larger than the server reads" },
         else => .{ .code = .internal, .message = "the websocket connection failed" },
     };
-}
-
-/// Whether a tunnel whose own Close frame left still reads. Connect protocol, "Connection
-/// Closure": after its Close frame a server reads and discards until the client's Close frame or
-/// a byte limit, and then closes the TCP connection first (RFC 6455 §7.1.1).
-fn waits_for_close(tunnel: *const websocket_tunnel.Tunnel) bool {
-    // RFC 6455 §7.1.7: an endpoint that failed the connection processes no more of the peer's
-    // data, a Close frame included, so it closes at once.
-    if (tunnel.connection.failure != null) return false;
-    if (tunnel.connection.closed()) return false;
-    return tunnel.drained <= constants.websocket_drain_bytes_max;
 }
 
 /// Copies `piece` into the tunnel's input, as much as fits at a time, and reads its frames.
@@ -359,8 +329,8 @@ fn take_message(comptime spec: route.RouteSpec, comptime handler: anytype, app: 
         .metadata => |text| return take_metadata(spec, handler, app, state, text),
         .body => |payload| return take_body(spec, handler, app, state, payload.len),
         // Connect protocol, "End of Stream and Cancellation": until its S message the server
-        // reads on, and a data message is a protocol error. The handler's end makes the S
-        // message, so `serve` runs it after the octets that arrived with this message.
+        // reads on, and a data message is a protocol error. The handler's end can make the
+        // S message, so `serve` runs it after the octets that arrived with this message.
         .client_end => state.end_pending = true,
         // `read` refuses an S message from a client.
         .server_end => unreachable,
@@ -435,6 +405,10 @@ fn end_input(comptime spec: route.RouteSpec, comptime handler: anytype, app: any
     const I = dispatch.Interceptors(spec.options.interceptors);
     const call = &state.call;
     assert(state.tunnel.phase == .open);
+    if (comptime dispatch.pulls(handler)) {
+        const failure = dispatch.end_input(spec.method, handler, app, call, &state.handler_state) orelse return;
+        return stop(spec, handler, app, state, failure);
+    }
     if (comptime dispatch.is_streaming(handler)) return dispatch.end_stream(spec.method, handler, I, app, call, &state.handler_state);
     var messages = connect.server.Messages.init(&call.reply.accepted, state.gathered[0..state.gathered_len], &request_scratch(spec, handler, app, state), &.{});
     // The interceptors' `on_call` let the call in at its M message.

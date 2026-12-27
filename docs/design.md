@@ -4741,6 +4741,13 @@ ran on Linux x86-64 with Zig 0.16.0.
     memory over h2 and h3 in the three protocols; and `tools/interop_check.sh`, where `buf curl`
     holds its stream open and must read each note before it ends the stream.
 
+- **Step 86, a server sends at any time over WebSocket** (decision 60 as amended on 2026-12-27). It
+  adds no public name: `rpc.websocket` now takes a handler with `next`.
+  - Checks: `websocket_wake_test.zig`, and `tools/interop_check.sh`, where
+    `tools/websocket_follow_notes.py` reads the notes of `FollowNotes` over TLS. That
+    client is written in Python from RFC 6455 and the Connect protocol, and shares no code with the
+    server.
+
 ### Work not done yet
 - A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about
   4,800 more instructions (5%) and 1 µs (14%) of the 1 KiB echo, measured as an upper bound
@@ -4760,8 +4767,7 @@ ran on Linux x86-64 with Zig 0.16.0.
   that sets the open loops' tail (step 81).
 - For Connect over WebSocket (decisions 59, 60 and 61): the interop with connect-go, and a
   check of `tools/ci.sh` that runs connect-es. Step 70's page calls `Chat` from Chrome with
-  connect-es's `@connectrpc/connect-web`, and no check runs it. Not built for a server: a
-  handler with `next`.
+  connect-es's `@connectrpc/connect-web`, and no check runs it.
   Not built for a server or a client: the bound on a compressed message's octets that the owner
   ruled on 2026-12-20, which waits for colibri's `websocket` module (decision 61).
 - Why the Go servers, ASP.NET Core and Envoy serve about half their EPYC peaks on the

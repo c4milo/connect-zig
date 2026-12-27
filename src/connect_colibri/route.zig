@@ -55,7 +55,8 @@ pub const Options = struct {
     /// The longest that a call that waits runs, in nanoseconds, or null for
     /// `constants.wait_unary_ns_max_default` or `constants.wait_stream_ns_max_default` (decision
     /// 63). A client's shorter timeout stands. For a type handler with `next`, it counts from the
-    /// first `.wait` after the request ended (decision 33 as amended on 2026-12-27).
+    /// first `.wait` after the request ended (decision 33 as amended on 2026-12-27). A call over
+    /// WebSocket does not read it: `WebSocket.deadline_ns` bounds that call.
     wait_ns_max: ?u64 = null,
     /// The octets that `Context.reserve` and `Context.copy` give a call that waits, or null for
     /// `message_bytes`.

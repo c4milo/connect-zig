@@ -741,7 +741,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       token is an index into the program's pool of calls, and a stream with `next` is not in that
       pool: colibri's request holds its state. Also beaten: a message that the program pushes from
       outside, which needs a queue for each stream, and a rule for a full one.
-    - Not built: a handler with `next` over WebSocket (decision 60).
+    - Over WebSocket, decision 60 as amended on the same day holds the rules.
 
 34. **OpenID Connect tokens are checked in a module of their own, `oidc`, on chapulin.** Ruled
     by the owner on 2026-11-11. A server that takes bearer tokens from an OpenID provider is
@@ -1506,8 +1506,9 @@ first. Cite an entry by number in code and commits ("decision 6").
     - The handler's end runs after each octet that arrived with the client's `C` message. A
       message among them is a protocol error: `S` with `internal`, and a Close frame with 1002.
       A Ping among them gets its Pong first. A message that arrives after the server's `S` is
-      discarded, as decision 59 states. A handler runs to its end on the loop, so the server's
-      `S` follows the client's `C` in the same callback.
+      discarded, as decision 59 states. A handler with no `next` runs to its end on the loop, so
+      the server's `S` follows the client's `C` in the same callback. A handler with `next` may
+      send after `C` (the amendment of 2026-12-27 below).
     - A connection that closes before the server's `S` ends the call, and the route sends no
       `S`.
     - A limit of the route's storage ends the stream with `S` and `resource_exhausted`, and a
@@ -1519,7 +1520,7 @@ first. Cite an entry by number in code and commits ("decision 6").
     - A method that is served as a GET keeps its path for that request, and its route answers
       a handshake with 400. A table with no WebSocket route answers a handshake as it answers
       any GET of that path: 405.
-    - Not built: a handler with `next`, which the build refuses for a WebSocket route. The
+    - Not built at first: a handler with `next`, which the amendment of 2026-12-27 below adds. The
       client, which waited for colibri's, is decision 61.
     - Beaten: a second handler shape for WebSocket, which would make each service twice.
       Beaten: a whole message in the response memory, written with one call. It was built
@@ -1676,6 +1677,25 @@ first. Cite an entry by number in code and commits ("decision 6").
         deadline, the Pings and the idle check pass late by that part, about a round trip after
         the 101. The owner ruled on 2026-12-20 to keep it. Beaten: a limit counted from the
         running timer, which ends the call early by the same part.
+    - Amended on 2026-12-27, on the owner's request: a bidirectional stream's handler with `next`
+      runs over WebSocket too, so its server can send at any time (design §8 step 86).
+      - The route asks `next` at the end of each callback that gives it octets of the tunnel, when
+        the response memory has space, at its timer, and at the program's `wake` (decision 33 as
+        amended on 2026-12-27). It never asks before the interceptors let the call in at the
+        client's `M`.
+      - The route asks for a message only when no frame and no message waits for space, because a
+        message that waits keeps the reply's storage.
+      - After the client's `C`, `on_end` runs once. An error that it returns ends the call. Without
+        one, the call stays open until `next` answers `.end` or `.failure`, or until a time limit of
+        the tunnel passes. `deadline_ns` bounds the wait, so the route's `wait_ns_max` does not
+        apply.
+      - A frame that waited for space and then left counts as activity for the idle timeout, for
+        each handler. colibri reads nothing of a tunnel whose response waits (colibri decision 196),
+        so without this rule a stream that always has a message would end at `idle_ns`, although its client
+        reads. What it does not solve: while such a stream waits, the client's `C`, Close frame, and Pings
+        wait too.
+      - Beaten: `pull.zig` for both routes. It writes envelopes and trailers into the response
+        memory, and a tunnel writes frames that share one buffer with Pongs and the Close frame.
 
 61. **A client call over WebSocket
 : a call type of its own, driven as a streamed `ClientCall`

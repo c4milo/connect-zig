@@ -1,10 +1,11 @@
 //! The waiting example's limits (decision 42).
 
 /// Calls the router answers at once, and space for one call's request body and for one reply with
-/// its headers.
+/// its headers. Over WebSocket, the reply's memory holds the header lines of the 101 and one frame of
+/// 4 KiB at least.
 pub const requests = 16;
 pub const body_bytes = 4 * 1024;
-pub const response_bytes = 4 * 1024;
+pub const response_bytes = 8 * 1024;
 /// Octets of a message, and of the text of a note.
 pub const message_bytes = 256;
 pub const note_text_len_max = 128;

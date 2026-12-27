@@ -21,7 +21,9 @@ const call_file = @import("call.zig");
 const dispatch = @import("dispatch.zig");
 const route = @import("route.zig");
 const route_app = @import("route_app.zig");
+const websocket_close = @import("websocket_close.zig");
 const websocket_headers = @import("websocket_headers.zig");
+const websocket_pull = @import("websocket_pull.zig");
 const websocket_serve = @import("websocket_serve.zig");
 const websocket_tunnel = @import("websocket_tunnel.zig");
 
@@ -98,7 +100,6 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     const spec: route.RouteSpec = .{ .method = method, .options = options };
     comptime if (connect.websocket.carries(method.stream_type)) {
         dispatch.check(method, handler);
-        if (dispatch.pulls(handler)) @compileError("a handler with `next` is not served over WebSocket yet (decision 60)");
         // It fails the build for each stream that WebSocket carries, when something of it waits.
         assert(!dispatch.call_waits(method, handler, options.interceptors));
     };
@@ -113,13 +114,15 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
             return websocket_serve.serve(spec, handler, app, ctx, state, body, response);
         }
 
-        /// colibri calls it while the response memory has space: a frame that found none leaves.
-        pub fn next(_: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
+        /// colibri calls it while the response memory has space, and after the program's `wake`: a
+        /// frame that found no space leaves, and a handler with `next` sends.
+        pub fn next(app: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
             // colibri calls `next` while the response is open, and a handshake that the route
             // refused ended its response in `on_request`.
             assert(state.upgraded);
             try websocket_serve.enter(state, ctx, response);
-            return websocket_serve.settle(state);
+            if (comptime connect.websocket.carries(method.stream_type)) try websocket_pull.ask_next(spec, handler, app, state);
+            return websocket_close.settle(state);
         }
 
         /// The request's timer passed (colibri decision 192): the call's deadline, the instant
@@ -235,7 +238,7 @@ fn begin(comptime spec: route.RouteSpec, app: anytype, ctx: *server.RequestConte
     // upgrade and reports the error in band, with no handler and no wait for the client's M.
     if (accepted.rejection) |rejection| {
         websocket_tunnel.reject(&state.call, &state.tunnel, rejection);
-        return websocket_serve.time_close(state);
+        return websocket_close.time_close(state);
     }
     websocket_serve.time_call(state);
 }

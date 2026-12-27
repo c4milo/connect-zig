@@ -82,6 +82,8 @@ pub const App = struct {
     /// The handler adds a header, or a trailer, that a server never sends over WebSocket.
     reserved_header: bool = false,
     reserved_trailer: bool = false,
+    /// The handler's `next` gives a message that is longer than the route's `message_bytes`.
+    is_note_too_long: bool = false,
     /// The handler adds a header that no M message holds, or fails with a message that no S
     /// message holds.
     long_header: bool = false,
@@ -99,6 +101,12 @@ pub const App = struct {
     /// The handlers' calls.
     handled: usize = 0,
     ends: usize = 0,
+    /// What the calls of `websocket_wake_test.zig` send, and the handle of the last one that waited.
+    published: u32 = 0,
+    is_closed: bool = false,
+    failure: ?connect.RpcError = null,
+    handle: server.RequestHandle = .none,
+    next_calls: usize = 0,
 };
 
 /// The error of a call that ends at the time that the interceptor left it.
@@ -284,6 +292,8 @@ pub const Engine = struct {
     /// calls that set one.
     timer_ns: ?u64 = null,
     timers: usize = 0,
+    /// The program or the router asked for a wake (colibri decision 199).
+    woken: bool = false,
 
     pub fn respond(engine: *Engine, _: server.RequestId, response: server.ResponseHeader) server.SendError!void {
         engine.heads += 1;
@@ -326,6 +336,10 @@ pub const Engine = struct {
     pub fn set_timer(engine: *Engine, _: server.RequestId, after_ns: ?u64) error{RequestUnknown}!void {
         engine.timer_ns = after_ns;
         engine.timers += @intFromBool(after_ns != null);
+    }
+
+    pub fn wake(engine: *Engine, _: server.RequestId) error{RequestUnknown}!void {
+        engine.woken = true;
     }
 
     pub fn expect_body(_: *Engine, _: server.RequestId, _: u64) void {}

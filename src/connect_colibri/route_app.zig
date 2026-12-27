@@ -44,9 +44,10 @@ pub const WebSocket = struct {
     ping_interval_ns: ?u64 = constants.websocket_ping_interval_ns_default,
     /// The idle timeout of a call, in nanoseconds and above 0, or null for none (Connect
     /// protocol, "Deadlines and Keepalive": a peer MAY configure one). 90 seconds by default,
-    /// three Ping intervals. When no octet of the client's arrives for that long, the route
-    /// cancels the call and closes with 1011, with no S, and the interceptors' `on_finish` sees
-    /// `unavailable`. The route reads no clock, so it checks `websocket_idle_checks` times in
+    /// three Ping intervals. When no octet of the client's arrives for that long, and no
+    /// frame that waited for space leaves, the route cancels the call and closes with 1011, with
+    /// no S. The interceptors' `on_finish` then sees `unavailable`. The route reads no clock, so it
+    /// checks `websocket_idle_checks` times in
     /// each timeout: it closes after `idle_ns` at least, and at most a quarter of `idle_ns` past
     /// it, rounded up to a nanosecond, plus the time by which colibri reports each timer late.
     /// A Ping interval under it keeps a client that answers each Ping open.

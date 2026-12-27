@@ -208,7 +208,8 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   gRPC-Web, over h2 and h3, with curl over h11 and h2, and with OpenTelemetry's Go SDK, which
   exports spans to the OTLP receiver and reads them back (decision 40), all over TLS with the test
   CA, and checks that Chat answers full-duplex. It also starts the server of `examples/waiting`,
-  and checks that `FollowNotes` sends while its client sends nothing. curl also calls the
+  and checks that `FollowNotes` sends while its client sends nothing, over WebSocket too, with
+  `tools/websocket_follow_notes.py` as the client. curl also calls the
   transcoded routes of the library service of `examples/transcoding` over h11 and h2 (decision
   57). It needs buf, curl, python3, and go.
 - Transcoding differential: `tools/transcoding_differential_check.sh` starts the socket server and
