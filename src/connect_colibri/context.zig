@@ -12,6 +12,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
+const server = @import("colibri").server;
 const call_file = @import("call.zig");
 const Call = call_file.Call;
 const waiting_calls = @import("waiting/waiting_calls.zig");
@@ -65,6 +66,14 @@ pub const Context = struct {
     pub fn now_ns(ctx: *const Context) u64 {
         if (ctx.entry) |entry| return entry.now_ns;
         return ctx.call.context.now_ns();
+    }
+
+    /// The handle of the call's request, which the program keeps past the callback (colibri
+    /// decision 199). Its `wake`, such as `colibri.Server.wake`, makes the route ask a type
+    /// handler's `next` again, so a server sends on an open stream at any time. A handle of a call
+    /// that ended wakes nothing. A handler that uses `await` calls `wait_token` instead.
+    pub fn handle(ctx: *const Context) server.RequestHandle {
+        return ctx.call.context.handle();
     }
 
     /// The instant at which the route ends this call, for a call that waits: the client's

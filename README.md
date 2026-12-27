@@ -433,8 +433,6 @@ call, validation, HTTP transcoding, and the receivers with protovalidate and wit
 - The library does not report a missing `required` field.
 - HTTP transcoding serves unary methods alone, and connect-zig has no client for it. A path with
   `%2F` in a segment matches no route.
-- A server stream cannot yet wait for your program's own events once its request has ended
-  ([colibri issue 130](https://github.com/c4milo/colibri/issues/130)).
 
 ## Contributing
 

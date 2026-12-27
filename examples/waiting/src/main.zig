@@ -6,7 +6,9 @@
 //! 1. WaitForNote, a unary call that asks for a note that is not there yet, so its handler waits;
 //! 2. WatchNotes, a server stream, whose handler waits for each note and for space to send it;
 //! 3. WaitForNote for a note that nobody publishes, with a timeout of 50 ms;
-//! 4. three calls of Publish, whose handler wakes the calls that wait.
+//! 4. FollowNotes, a bidirectional stream, in each protocol: its client sends one message and keeps
+//!    the stream open, and the server sends each note later (`follow.zig`);
+//! 5. three calls of Publish, whose handler wakes the calls that wait.
 //!
 //! The first call answers with the first note. The stream sends the three, and its timeout ends
 //! it. The third call fails with `deadline_exceeded`. Each `defer` of a handler ran, so the board
@@ -21,6 +23,7 @@ const harness = @import("harness");
 const waiting = @import("waiting");
 const board = @import("board");
 const Router = @import("routes.zig").Router;
+const follow = @import("follow.zig");
 const platform = @import("stdx").platform;
 const constants = board.constants;
 
@@ -35,6 +38,9 @@ const Rounds = harness.Rounds(board.App, Router);
 
 pub const Error = error{CallWrong};
 
+/// The protocols that the FollowNotes calls of a round speak, one call each.
+const follow_protocols = [_]connect.Protocol{ .connect, .grpc, .grpc_web };
+
 const texts = [constants.watched_notes][]const u8{ "one", "two", "three" };
 
 /// All the program holds, which `main` allocates once (decision 42). colibri reads and writes
@@ -47,6 +53,7 @@ const State = struct {
     first: harness.Call(BoardService.wait_for_note, .{}),
     never: harness.Call(BoardService.wait_for_note, .{}),
     watch: harness.Call(BoardService.watch_notes, .{}),
+    followers: [follow_protocols.len]follow.Follower,
     publish: [texts.len]harness.Call(BoardService.publish, .{}),
 
     /// Wakes a request of the in-memory server, as `colibri.Server.wake` does for a real one.
@@ -85,6 +92,7 @@ fn round(state: *State, protocols: client.Protocols, expected: client.Protocol) 
         const call = &@field(state, field).call;
         try rounds.request(&call.request, &call.response);
     }
+    for (&state.followers, follow_protocols) |*follower, protocol| try follower.begin(&state.client, rounds, protocol, &texts);
     for (&state.publish, texts) |*publish, text| {
         try publish.init(&state.client, {}, &.{}, &.{.{ .text = text }});
         try rounds.request(&publish.call.request, &publish.call.response);
@@ -93,12 +101,14 @@ fn round(state: *State, protocols: client.Protocols, expected: client.Protocol) 
 
     try check_first(state);
     try check_watch(state);
+    for (&state.followers) |*follower| try follower.check();
     var never = state.never.call.read(rounds.storage());
     if (try never.next(waiting.WaitForNoteResponse) != null) return error.CallWrong;
     try expect_late(&never);
     // Each of the three calls waited once at least, and each ended.
     if (state.app.waits < constants.watched_notes or state.app.readers != 0 or state.app.waiting.count() != 0) return error.CallWrong;
     std.debug.print("waiting: over {s}, 3 calls waited for the notes of {d} others\n", .{ @tagName(expected), texts.len });
+    std.debug.print("waiting: over {s}, {d} open streams sent each note while their clients sent nothing\n", .{ @tagName(expected), follow_protocols.len });
 }
 
 fn check_first(state: *State) !void {

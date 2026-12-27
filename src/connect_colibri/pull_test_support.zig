@@ -87,6 +87,13 @@ pub const App = struct {
     /// What `on_call` adds to the count of sent messages, so a test starts it at a u32's largest
     /// value.
     count_start: u64 = 0,
+    /// What the streams of `pull_wake_test.zig` send, and the handle of the last one that waited.
+    published: u32 = 0,
+    messages: usize = 0,
+    /// The error that ends the stream in place of success.
+    failure: ?connect.RpcError = null,
+    is_closed: bool = false,
+    handle: server.RequestHandle = .none,
     /// The calls that wait, for the routes of `waiting/waiting_test_support.zig`.
     waiting: rpc.WaitingCalls(.{ .calls = waiting_calls_max, .call_bytes = waiting_call_bytes }) = .{},
     /// What those routes' handlers wait for, and what they did.

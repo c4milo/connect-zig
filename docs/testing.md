@@ -43,7 +43,7 @@ pull request. The benchmarks run on each tag instead (decision 44), and
 - `tools/interop_languages_check.sh` calls the server from [clients in Go, TypeScript, Python,
   and Rust](../interop), 758 calls. `tools/interop_servers_check.sh` calls their servers with
   connect-zig's client, 831 calls. Each covers every protocol, codec, stream shape, and error.
-- `tools/interop_check.sh` calls the example server with `buf curl` and curl, and with
+- `tools/interop_check.sh` calls the example servers with `buf curl` and curl, and with
   OpenTelemetry's Go SDK, which exports spans to the example trace receiver. curl also calls the
   transcoded routes of the library service over h11 and h2.
 - `tools/transcoding_differential_check.sh` sends the 73 requests of
@@ -98,7 +98,7 @@ tools/ci.sh               # every check below, as CI runs them
 zig build test            # the lint, every module's tests and the examples
 tools/package_check.sh    # a project that fetches connect-zig builds against it
 tools/generate_check.sh   # buf generate still writes each gen/
-tools/interop_check.sh    # buf curl, curl and OpenTelemetry's SDK against the example server
+tools/interop_check.sh    # buf curl, curl and OpenTelemetry's SDK against the example servers
 tools/transcoding_differential_check.sh  # the transcoding example's requests on connect-zig and on vanguard-go
 tools/transcoding_showcase_check.sh      # Google's compliance suite, with Google's Go REST client
 tools/coverage_check.sh   # every protobuf type against Go's runtime

@@ -119,6 +119,38 @@ pub const WatchNotesResponse = struct {
     };
 };
 
+pub const FollowNotesRequest = struct {
+    after_id: i64 = 0,
+    _unknown: proto.Unknown = .{},
+
+    pub const FieldNumber = enum(u29) {
+        after_id = 1,
+    };
+
+    pub const protobuf: proto.Descriptor = .{
+        .full_name = "waiting.v1.FollowNotesRequest",
+        .fields = &.{
+            .{ .name = "after_id", .number = @intFromEnum(@This().FieldNumber.after_id), .kind = .int64, .json_name = "afterId", .proto_name = "after_id" },
+        },
+    };
+};
+
+pub const FollowNotesResponse = struct {
+    note: ?Note = null,
+    _unknown: proto.Unknown = .{},
+
+    pub const FieldNumber = enum(u29) {
+        note = 1,
+    };
+
+    pub const protobuf: proto.Descriptor = .{
+        .full_name = "waiting.v1.FollowNotesResponse",
+        .fields = &.{
+            .{ .name = "note", .number = @intFromEnum(@This().FieldNumber.note), .kind = .message, .json_name = "note", .proto_name = "note" },
+        },
+    };
+};
+
 pub const BoardService = struct {
     pub const service_name = "waiting.v1.BoardService";
 
@@ -149,6 +181,15 @@ pub const BoardService = struct {
         .idempotency = .unknown,
     };
 
+    pub const follow_notes: connect.Method = .{
+        .service = service_name,
+        .name = "FollowNotes",
+        .Request = FollowNotesRequest,
+        .Response = FollowNotesResponse,
+        .stream_type = .bidi_stream,
+        .idempotency = .unknown,
+    };
+
     /// Every method as a route of `transport`, such as `connect_colibri`, in `routes`. Each
     /// handler is the declaration of `Handlers` the method names, so one a service lacks fails
     /// to compile.
@@ -158,6 +199,7 @@ pub const BoardService = struct {
                 transport.post(App, publish, Handlers.publish, options),
                 transport.post(App, wait_for_note, Handlers.wait_for_note, options),
                 transport.post(App, watch_notes, Handlers.watch_notes, options),
+                transport.post(App, follow_notes, Handlers.follow_notes, options),
             };
             /// Each method once more over WebSocket, on the GET of its path, for a browser,
             /// whose `fetch` sends no request stream. A program that serves WebSocket joins
@@ -167,6 +209,7 @@ pub const BoardService = struct {
                 transport.websocket(App, publish, Handlers.publish, options),
                 transport.websocket(App, wait_for_note, Handlers.wait_for_note, options),
                 transport.websocket(App, watch_notes, Handlers.watch_notes, options),
+                transport.websocket(App, follow_notes, Handlers.follow_notes, options),
             };
         };
     }

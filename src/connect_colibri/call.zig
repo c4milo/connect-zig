@@ -144,8 +144,8 @@ pub const Call = struct {
     websocket: ?*websocket_tunnel.Tunnel = null,
     /// Which of the interceptors' hooks ran for the call (`dispatch.Interceptors`).
     stage: Stage = .waiting,
-    /// The time that an interceptor's `on_call` left the call, and the error it ends with then,
-    /// or null (`Context.end_after`, decision 35 as amended on 2026-12-20).
+    /// When `on_call` ran, and the call's limit from then on (`end_after`, `route_end.limit_wait`).
+    started_ns: u64 = 0,
     time_limit: ?TimeLimit = null,
 
     /// The program's values for the call, of the type the route table's `.Values` names (decision

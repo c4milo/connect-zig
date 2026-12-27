@@ -59,7 +59,7 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run the example and its server, which fail on a wrong answer");
     test_step.dependOn(&run.step);
     test_step.dependOn(&check.step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("src/notes.zig"), .target = target, .optimize = optimize }) })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module(b, common, b.path("src/notes.zig")) })).step);
 }
 
 fn module(b: *std.Build, common: std.Build.Module.CreateOptions, source: std.Build.LazyPath) *std.Build.Module {

@@ -21,7 +21,16 @@ change the public API, and the entry marks each change that does.
   - Your `App` needs a field `waiting`, a pool that you size, only when a handler waits.
   - A call ends after 60 s, and a stream after 1 hour, unless you set the route's `wait_ns_max`
     or the client's timeout is shorter. The handler's `defer` and `errdefer` still run.
-  - Client streams, bidirectional streams, type handlers, and WebSocket calls cannot wait yet.
+  - Client streams, bidirectional streams, type handlers, and WebSocket calls cannot use `await`.
+- **A server can send on an open stream at any time.** The client does not have to send a message
+  first. In a type handler, `next` keeps `ctx.handle()` in your program and answers `.wait`. When there
+  is something to send, call `wake(handle)` of your `colibri.Server`, and `next` runs again. "Send on an
+  open stream at any time" in [docs/guide.md](docs/guide.md) shows it.
+  - Once the request has ended, a stream that waits ends after 1 hour with `deadline_exceeded`, unless
+    you set the route's `wait_ns_max` or the client's timeout is shorter. Before, a `.wait` there ended
+    the call with `internal`.
+  - colibri ends an open request after about 20 s when its client sends almost nothing, and after
+    300 s in any case. The guide shows how to turn both limits off.
 - **`oidc` takes the tokens of SPIFFE.** Start a `Verifier` with `.tokens = .jwt_svid` and no
   `issuer`, and give `set_keys` the bundle of the trust domain. `claims.subject()` is then the
   SPIFFE ID of the program that calls, up to 255 octets. Compare it, because the keys verify each
@@ -35,6 +44,9 @@ change the public API, and the entry marks each change that does.
 
 ### Changed
 
+- On a bidirectional stream, a type handler's `next` now also runs when the call starts, before the
+  client's first message. An interceptor's `on_call` runs before it. A `next` that needs the first
+  message answers `.wait` until then.
 - **Breaking.** `oidc.VerifierOptions` takes `crypto`, your program's one `stdx.crypto` context, in
   place of `cpu_features`. Make it with `stdx.crypto.init(cpu_features, secure.random())`, and pass
   the same value to your server or client. [docs/guide.md](docs/guide.md) shows where the secure
@@ -59,6 +71,8 @@ change the public API, and the entry marks each change that does.
 
 ### Fixed
 
+- A `next` that answered `.wait` runs again after the client's next message. Before, it ran again only
+  if the handler had also written something, or once the client ended its stream.
 - A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on
   connect-zig. Its build no longer fails.
 - A static musl program that exports stdx's `memset` starts. With stdx v0.13.0, it stopped before

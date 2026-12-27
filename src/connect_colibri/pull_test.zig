@@ -210,17 +210,6 @@ test "decision 33: a held note of message_bytes octets keeps space for its envel
     try testing.expectEqualStrings("0", fixture.engine.status());
 }
 
-test "decision 33: a server stream that waits ends with internal, since colibri cannot wake it" {
-    var fixture: Fixture = .{ .engine = .{}, .app = .{ .wait_after = 2 } };
-    fixture.call("/test.Svc/Count", "application/grpc+proto", notes_long, true);
-    try fixture.drain(window);
-    var notes = fixture.notes();
-    try notes.expect_count(2);
-    // statuscodes.md: INTERNAL is 13.
-    try testing.expectEqualStrings("13", fixture.engine.status());
-    try testing.expectEqual(@as(usize, 0), fixture.engine.cancelled);
-}
-
 test "decision 33: a bidirectional stream answers each note at once, then streams from next" {
     var fixture: Fixture = .{ .engine = .{ .window = support.response_bytes } };
     // The first request note arrives and the client still sends: the handler echoes it through
@@ -252,7 +241,8 @@ test "decision 33: a note a response stream sends goes out after the note the ca
     fixture.call("/test.Svc/Chat", "application/grpc+proto", 12, false);
     fixture.writable();
     try testing.expectEqual(@as(usize, window_echo), fixture.engine.taken);
-    const given = fixture.app.next_calls;
+    // The call of `next` at the head gave no note.
+    const given = fixture.app.next_calls - 1;
     try testing.expect(given > 1 and given < 12);
     // The engine takes again, and a second request note arrives: its echo follows the held note.
     fixture.engine.window = support.response_bytes * 2;
@@ -346,7 +336,8 @@ test "decision 33: an error from on_message ends the stream after the note the c
     var fixture: Fixture = .{ .engine = .{ .window = window_echo }, .app = .{ .early = true } };
     fixture.call("/test.Svc/Chat", "application/grpc+proto", 12, false);
     fixture.writable();
-    const given = fixture.app.next_calls;
+    // The call of `next` at the head gave no note.
+    const given = fixture.app.next_calls - 1;
     // A note that names no count: the handler answers `invalid_argument` while the route holds
     // a note and the memory is full.
     fixture.send("x", false);
