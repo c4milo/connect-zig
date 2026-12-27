@@ -57,7 +57,7 @@ pub const Reader = struct {
                 // The whole text is here, so a token that needs more input never ends.
                 .needs_input => return error.Malformed,
                 // The storage is full inside a token: the next call writes over it.
-                .needs_room => long = true,
+                .needs_space => long = true,
             }
         }
         unreachable;
