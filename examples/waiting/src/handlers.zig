@@ -6,6 +6,7 @@ const rpc = @import("connect_zig").connect_colibri;
 const waiting = @import("waiting");
 const board = @import("board");
 const await = @import("oruga").await;
+const Note = board.Note;
 const App = board.App;
 
 /// It never waits, so it returns its error as each handler does.
@@ -38,3 +39,38 @@ pub fn watch_notes(app: *App, ctx: *rpc.Context, request: *const rpc.Request(wai
         after_id = note.id;
     }
 }
+
+/// A bidirectional stream, as a type with no `await`. It sends each note as soon as `Publish` puts
+/// it on the board, while the client sends nothing: `next` answers `.wait`, and the board keeps
+/// the handle that wakes the stream.
+pub const follow_notes = struct {
+    pub const State = struct {
+        /// Null until the client named its last note.
+        after_id: ?i64 = null,
+        is_input_ended: bool = false,
+        /// The note that the stream sends, which the reply points into.
+        note: Note = .{},
+    };
+
+    pub fn on_message(_: *App, _: *rpc.Context, state: *State, request: *const rpc.Request(waiting.FollowNotesRequest), _: *rpc.ResponseStream(waiting.FollowNotesResponse)) ?connect.RpcError {
+        state.after_id = request.message.after_id;
+        return null;
+    }
+
+    pub fn on_end(_: *App, _: *rpc.Context, state: *State, _: *const rpc.AnyRequest, _: *rpc.ResponseStream(waiting.FollowNotesResponse)) ?connect.RpcError {
+        state.is_input_ended = true;
+        return null;
+    }
+
+    pub fn next(app: *App, ctx: *rpc.Context, state: *State, response: *rpc.Response(waiting.FollowNotesResponse)) rpc.Next {
+        if (state.is_input_ended) return .end;
+        const after_id = state.after_id orelse return .wait;
+        state.note = app.board.after(after_id) orelse {
+            app.board.follow(ctx.handle());
+            return .wait;
+        };
+        state.after_id = state.note.id;
+        response.message = .{ .note = .{ .id = state.note.id, .text = state.note.text() } };
+        return .message;
+    }
+};

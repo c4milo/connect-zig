@@ -6,7 +6,7 @@ const CpuFeatures = @import("connect_zig").CpuFeatures;
 const rpc = @import("connect_zig").connect_colibri;
 const notes = @import("notes.zig");
 pub const constants = @import("constants.zig");
-const Note = notes.Note;
+pub const Note = notes.Note;
 
 /// What the routes read.
 pub const App = struct {
@@ -31,6 +31,11 @@ pub const App = struct {
             reader.* = null;
             // False when the call ended. colibri runs each call later, and not inside `wake`.
             _ = app.waiting.wake(app, app.host, token, 0);
+        }
+        for (&app.board.followers) |*follower| {
+            // The stream's `next` runs again. A handle of a stream that ended wakes nothing.
+            _ = app.host.wake(follower.*);
+            follower.* = .none;
         }
         return note;
     }

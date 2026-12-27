@@ -715,14 +715,33 @@ first. Cite an entry by number in code and commits ("decision 6").
       leave the response as it was. The route then returns, and makes the call again at the
       next `on_writable`.
 
-    Limits. `.wait` is for a bidirectional stream whose client still sends: colibri cannot yet
-    wake a route whose request ended (colibri issue 130), so the route answers `internal` there.
-    An envelope longer than the response memory never fits, and colibri then cancels its call,
+    Limits. An envelope longer than the response memory never fits, and colibri then cancels its call,
     so a route table that streams sets `response_buffer_bytes` above `message_bytes`. Beaten: a
     handler with `on_writable` and a `Sender` whose `send` fails when the writer is full, which
     makes each handler keep its own position, and which colibri cancels when a call sends nothing;
     and a function handler that blocks in `send`, which needs a thread or a coroutine the library
     does not have (decision 18).
+
+    Amended on 2026-12-27, by the owner's approval of a server that sends on an open two-way stream
+    at any time. colibri's `wake` (its decision 199) closed colibri issue 130.
+    - `Context.handle` gives colibri's `RequestHandle` of the call. The program passes it to the
+      `wake` of its server or its router, and the route asks `next` again.
+    - A server stream may also answer `.wait`, and so may a bidirectional stream after its request
+      ended. The stream then has a time limit, because colibri cancels a response that waits with no
+      timer. The limit is the route's `wait_ns_max` from the first `.wait`, 1 hour by default, the
+      client's timeout from the start of the call, or an interceptor's `end_after`: the earliest one
+      stands. The first two end the stream with `deadline_exceeded`.
+    - A message too long for the response memory then stays in the call until that limit, or until
+      the client ends its request, since colibri cancels only a call that has no timer.
+    - The route asks `next` at the head of a bidirectional stream and after each piece of its
+      body. colibri calls `next` at neither, so before this change a handler that answered `.wait`
+      got no call after the client's next message, although this decision said so.
+    - A stream that the handler ended takes no more messages of its client.
+    - Beaten: a wake of connect-zig's own, with a token, as a waiting call has (decision 63). That
+      token is an index into the program's pool of calls, and a stream with `next` is not in that
+      pool: colibri's request holds its state. Also beaten: a message that the program pushes from
+      outside, which needs a queue for each stream, and a rule for a full one.
+    - Not built: a handler with `next` over WebSocket (decision 60).
 
 34. **OpenID Connect tokens are checked in a module of their own, `oidc`, on chapulin.** Ruled
     by the owner on 2026-11-11. A server that takes bearer tokens from an OpenID provider is
@@ -2716,9 +2735,9 @@ first. Cite an entry by number in code and commits ("decision 6").
       program with one loop for each core; a type handler with an `on_event`, which splits each
       handler by hand; and a wait in the request's entry of the router, which has no room for a
       rollback after the request.
-    - Not built: a client stream or a bidirectional stream that waits, a type handler that waits,
-      a wait in `on_finish` or `on_message`, and a wait over WebSocket. Each stops the build with
-      a message.
+    - Not built: `await` in a client stream, in a bidirectional stream or in a type handler, whose
+      `next` waits in another way (decision 33 as amended on 2026-12-27), a wait in `on_finish` or
+      `on_message`, and a wait over WebSocket. Each stops the build with a message.
 64. **A verifier of `oidc` also takes the tokens of a SPIFFE trust domain, and its audience can
     change.** SPIFFE gives each program of a company an identity, and its JWT-SVID is a JWT that
     states it. A service that lets such programs in needs both.

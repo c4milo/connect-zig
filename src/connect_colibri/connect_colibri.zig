@@ -91,7 +91,7 @@ test "the root exports the names a program calls" {
         "ClientWebSocketCall",   "ClientWebSocketBuffers", "ClientWebSocketRandom", "ClientWebSocketOptions", "WaitingCalls",      "WaitingCallsOptions",
         "WaitingResponseStream",
     });
-    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after", "now_ns", "deadline_ns", "wait_token", "fail", "reserve", "copy" });
+    try @import("public_names").expect(Context, &.{ "path", "protocol", "codec", "timeout_ns", "received", "sent", "values", "end_after", "now_ns", "handle", "deadline_ns", "wait_token", "fail", "reserve", "copy" });
 }
 
 test {
@@ -104,6 +104,9 @@ test {
     _ = @import("client_websocket_timer_test.zig");
     _ = @import("client_websocket_deflate_test.zig");
     _ = @import("pull_test.zig");
+    _ = @import("pull_wake_test.zig");
+    _ = @import("route_end.zig");
+    _ = @import("pull_engine_test.zig");
     _ = @import("waiting/waiting_protocol_test.zig");
     _ = @import("waiting/waiting_engine_test.zig");
     _ = @import("waiting/waiting_test.zig");

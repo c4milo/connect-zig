@@ -26,17 +26,23 @@ ca=examples/harness/tls/ca.pem
 schemas="--schema examples/eliza/proto --schema examples/streaming/proto --schema examples/interceptors/proto --schema examples/errors/proto --schema examples/github/proto --schema examples/oidc/proto"
 zig build
 log="$(mktemp)"
-trap 'kill "${server}" 2>/dev/null || true; rm -f "${log}" "${log}.body" "${log}.fifo" "${log}.chat"' EXIT
+board=""
+trap 'kill "${server}" ${board} 2>/dev/null || true; rm -f "${log}" "${log}.body" "${log}.fifo" "${log}.chat" "${log}.board"' EXIT
 # Port 0: the kernel picks a free port, which the server prints, so two runs never collide.
 zig-out/bin/eliza-server 0 >"${log}" 2>&1 &
 server=$!
-port=""
-for _ in $(seq 1 50); do
-    port="$(sed -n 's/^listening on port \([0-9]*\)$/\1/p' "${log}")"
-    [ -n "${port}" ] && break
-    sleep 0.1
-done
-[ -n "${port}" ] || { echo "the server printed no port" >&2; cat "${log}" >&2; exit 1; }
+# Prints the port that the server of the log $1 listens on, once the log holds it.
+wait_port() {
+    for _ in $(seq 1 50); do
+        found="$(sed -n 's/^listening on port \([0-9]*\)$/\1/p' "$1")"
+        [ -n "${found}" ] && { echo "${found}"; return; }
+        sleep 0.1
+    done
+    echo "the server printed no port" >&2
+    cat "$1" >&2
+    return 1
+}
+port="$(wait_port "${log}")"
 base="https://127.0.0.1:${port}/connectrpc.eliza.v1.ElizaService"
 failures=0
 expect() {
@@ -284,6 +290,35 @@ wait "${chat}" || true
 expect "grpc Chat answers before the client ends" 'yes' "${answered}"
 expect "grpc Chat" '{"text":"echo:first"}{"text":"echo:second"}{"text":"byeafter2"}' "$(unlogged <"${log}.chat" | tr -d ' \n')"
 rm -f "${fifo}" "${log}.chat"
+# A server sends on an open stream while its client sends nothing (decision 33 as amended on
+# 2026-12-27): each note that another call publishes must arrive before the client ends its stream.
+(cd examples/waiting && zig build --system ../../zig-pkg --cache-dir ../../.zig-cache)
+examples/waiting/zig-out/bin/waiting-server 0 >"${log}.board" 2>&1 &
+board=$!
+board_port="$(wait_port "${log}.board")"
+board_base="https://127.0.0.1:${board_port}/waiting.v1.BoardService"
+after_id=0
+for protocol in connect grpc grpcweb; do
+    mkfifo "${fifo}"
+    timeout "${call_seconds}" "${buf}" curl --cacert "${ca}" --schema examples/waiting/proto --protocol "${protocol}" -d @- "${board_base}/FollowNotes" <"${fifo}" >"${log}.chat" 2>&1 &
+    follower=$!
+    exec 3>"${fifo}"
+    echo "{\"afterId\":${after_id}}" >&3
+    arrived=""
+    for text in first second; do
+        after_id=$((after_id + 1))
+        curl -sS --max-time "${call_seconds}" --cacert "${ca}" --json "{\"text\":\"${protocol} ${text}\"}" "${board_base}/Publish" >/dev/null
+        for _ in $(seq 1 50); do
+            grep -q "${protocol} ${text}" "${log}.chat" && { arrived="${arrived} ${text}"; break; }
+            sleep 0.1
+        done
+    done
+    exec 3>&-
+    ended=no
+    wait "${follower}" && ended=yes
+    expect "${protocol} FollowNotes sends while its client sends nothing" ' first second, ended: yes' "${arrived}, ended: ${ended}"
+    rm -f "${fifo}" "${log}.chat"
+done
 # OpenTelemetry's Go SDK exports spans to the OTLP receiver of examples/otlp, then reads them back
 # and compares each one (decision 40). Each of its lines is a check.
 otel_lines="$(sh interop/otel/run.sh "https://127.0.0.1:${port}" "$(pwd)/${ca}" 2>&1 || true)"

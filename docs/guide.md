@@ -244,7 +244,56 @@ pub fn wait_for_note(app: *App, ctx: *rpc.Context, request: *const rpc.Request(w
   in a call that waits.
 - **Interceptors.** `on_call` may wait too, as for a session in a database.
 
-A client stream, a bidirectional stream, a type handler, and a call over WebSocket do not wait.
+A handler of a client stream or a bidirectional stream, a type handler, and a call over WebSocket
+do not use `await`. A type handler with `next` waits as the next section shows.
+
+### Send on an open stream at any time
+
+A server can send on a stream while its client sends nothing, such as when a row changes. Write the
+handler as a type with `next`, which gives one message at a time ([decision 33](decisions.md)):
+
+- `State` holds the fields of one call.
+- A bidirectional stream declares `on_message` and `on_end`, which run for each message of the client
+  and at the end of its request. A server stream declares `on_request`, which takes its one request.
+- `next` gives the stream's next message.
+
+This `next` is from [examples/waiting](../examples/waiting), where `board.follow` keeps the handle:
+
+```zig
+pub fn next(app: *App, ctx: *rpc.Context, state: *State, response: *rpc.Response(waiting.FollowNotesResponse)) rpc.Next {
+    if (state.is_input_ended) return .end;
+    const after_id = state.after_id orelse return .wait;
+    state.note = app.board.after(after_id) orelse {
+        app.board.follow(ctx.handle());
+        return .wait;
+    };
+    state.after_id = state.note.id;
+    response.message = .{ .note = .{ .id = state.note.id, .text = state.note.text() } };
+    return .message;
+}
+```
+
+1. Answer `.message` when the response holds a message, `.wait` when there is none yet, `.end` to end
+   the stream with success, and `.failure` for an error.
+2. Before you answer `.wait`, keep `ctx.handle()` in your program.
+3. When there is something to send, call `wake(handle)` of your `colibri.Server`, on the server's
+   thread. Another call's handler may do so. The route then calls `next` again, once even after
+   several wakes. `wake` returns false when the call has ended.
+
+The route of a bidirectional stream also calls `next` when the call starts, before the client's
+first message, and after each message of the client. So a `next` that needs that message answers
+`.wait` until `on_message` has run.
+
+- **Time limit.** Once the request has ended, the stream ends with `deadline_exceeded` 1 hour after its
+  first `.wait`. The route's `wait_ns_max` replaces the hour. A client's timeout that ends sooner
+  stands, and so does an interceptor's `end_after`. While the client can still send, only `end_after`
+  applies.
+- **Idle client.** While the request is open, colibri ends it after about 20 s when the client sends
+  less than 1,024 octets a second, and after 300 s in any case. To turn both limits off, set
+  `.timeouts = .{ .body_rate_min = null, .body_ns = null }` in your server's `engine` configuration.
+  Over h3, a connection with no packets also closes after 30 s, unless the client sends PING frames
+  or you raise `idle_timeout_ms`.
+- **WebSocket.** A handler with `next` has no WebSocket route yet.
 
 ## 4. Route it
 
@@ -641,7 +690,8 @@ curl https://localhost:8443/v1/shelves/1/books/dune
 > [!IMPORTANT]
 > A function handler writes its whole stream in one call, so the router's response memory bounds
 > it ([decision 12](decisions.md)). A long stream takes a type handler with `next`, which gives one message at a
-> time ([decision 33](decisions.md)). Over h11 both sides of a stream are half-duplex.
+> time ([decision 33](decisions.md)). It can also
+> [send while the client sends nothing](#send-on-an-open-stream-at-any-time). Over h11 both sides of a stream are half-duplex.
 
 ### From a browser, over WebSocket
 

@@ -24,7 +24,7 @@ const context_file = @import("context.zig");
 const dispatch = @import("dispatch.zig");
 const pull = @import("pull.zig");
 const transcoding_fields = @import("transcoding/transcoding_fields.zig");
-const request_end = @import("request_end.zig");
+const route_end = @import("route_end.zig");
 const route_app = @import("route_app.zig");
 const waiting_call = @import("waiting/waiting_call.zig");
 const waiting_route = @import("waiting/waiting_route.zig");
@@ -54,7 +54,8 @@ pub const Options = struct {
     request_bytes: ?usize = null,
     /// The longest that a call that waits runs, in nanoseconds, or null for
     /// `constants.wait_unary_ns_max_default` or `constants.wait_stream_ns_max_default` (decision
-    /// 63). A client's shorter timeout stands.
+    /// 63). A client's shorter timeout stands. For a type handler with `next`, it counts from the
+    /// first `.wait` after the request ended (decision 33 as amended on 2026-12-27).
     wait_ns_max: ?u64 = null,
     /// The octets that `Context.reserve` and `Context.copy` give a call that waits, or null for
     /// `message_bytes`.
@@ -171,10 +172,9 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     // its route needs no hook of its own at the request's end.
     if (comptime !dispatch.is_streaming(handler)) return Stream;
     const Ending = struct {
-        /// The request's timer passed (colibri decision 192): the time that an interceptor's
-        /// `on_call` left the call (`Context.end_after`).
+        /// The request's timer passed (colibri decision 192): the call is at its time limit.
         pub fn on_timer(app: *App, ctx: *server.RequestContext, state: *Stream.State, response: *server.Response) !void {
-            return end_at_time_limit(dispatch.Interceptors(options.interceptors), app, ctx, state, response);
+            return route_end.at_time_limit(dispatch.Interceptors(options.interceptors), app, ctx, state, response);
         }
 
         /// The request finished (colibri decision 163). A call that its route did not end ran
@@ -182,7 +182,7 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
         /// wrote: colibri's error handler answered the route's error, the client went away or
         /// reset the stream, or a timeout of colibri ended it. `result` says which.
         pub fn on_finished(app: *App, _: *server.RequestContext, state: *Stream.State, result: server.Result) void {
-            finish_unended(dispatch.Interceptors(options.interceptors), app, state, result);
+            route_end.finish_unended(dispatch.Interceptors(options.interceptors), app, state, result);
         }
     };
     // colibri ends the response of a route with no `next` once its body ended and `on_data` ran
@@ -196,10 +196,16 @@ pub fn Route(comptime App: type, comptime method: connect.Method, comptime handl
     };
     return struct {
         pub const State = Stream.State;
-        pub const on_request = Stream.on_request;
         pub const on_data = Stream.on_data;
         pub const on_timer = Ending.on_timer;
         pub const on_finished = Ending.on_finished;
+
+        /// A server may send before its client does, and colibri calls no `next` at the head. A
+        /// server stream sends nothing yet (`serve_writable`).
+        pub fn on_request(app: *App, ctx: *server.RequestContext, state: *State, request: *const server.Request, response: *server.Response) !void {
+            try Stream.on_request(app, ctx, state, request, response);
+            return serve_writable(spec, handler, app, ctx, state, response);
+        }
 
         pub fn next(app: *App, ctx: *server.RequestContext, state: *State, response: *server.Response) !void {
             return serve_writable(spec, handler, app, ctx, state, response);
@@ -321,7 +327,7 @@ fn serve_whole(comptime spec: RouteSpec, comptime handler: anytype, app: anytype
     // A Connect unary body is the message itself, and an uncompressed one is read in place, so
     // its length is checked here; every other message is read into storage of `limit` octets.
     if (read_in_place(state.call.reply.accepted) and body.len > state.limit) {
-        return stop(dispatch.Interceptors(spec.options.interceptors), app, state, too_large);
+        return route_end.stop(dispatch.Interceptors(spec.options.interceptors), app, state, too_large);
     }
     if (comptime spec.waits) return waiting_call.start(spec, handler, app, state, body);
     var messages = connect.server.Messages.init(&state.call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
@@ -346,14 +352,19 @@ fn serve_streaming(comptime spec: RouteSpec, comptime handler: anytype, app: any
         state.kept = piece.len - whole_len;
         body.keep(state.kept);
     } else return stop_reading(I, app, state, body, too_many_pieces);
-    if (!body.ended()) return;
+    if (!body.ended()) {
+        // colibri calls no `next` after a piece while the body is open, and a message of the client may
+        // be what the handler waited for. A write that finds no space brings colibri's `next`.
+        if (comptime dispatch.pulls(handler)) return ask_next(spec, handler, app, state);
+        return;
+    }
     // Connect protocol, "Streaming-Request", and gRPC's "Length-Prefixed-Message": a body ends
     // between envelopes. One that stops inside an envelope fails the call.
-    if (state.kept != 0) return stop(I, app, state, .{ .code = .invalid_argument, .message = "truncated message" });
+    if (state.kept != 0) return route_end.stop(I, app, state, .{ .code = .invalid_argument, .message = "truncated message" });
     state.done = true;
     if (comptime !dispatch.pulls(handler)) return dispatch.end_stream(spec.method, handler, I, app, call, &state.handler_state);
     // The handler's `next` ends the stream, at colibri's `next` that follows this call.
-    if (dispatch.end_input(spec.method, handler, app, call, &state.handler_state)) |rpc_failure| return stop(I, app, state, rpc_failure);
+    if (dispatch.end_input(spec.method, handler, app, call, &state.handler_state)) |rpc_failure| return route_end.stop(I, app, state, rpc_failure);
 }
 
 /// Reads the one request of a server stream whose handler declares `next`, and passes it to the
@@ -364,16 +375,16 @@ fn serve_request(comptime spec: RouteSpec, comptime handler: anytype, app: anyty
     state.done = true;
     const I = dispatch.Interceptors(spec.options.interceptors);
     const call = &state.call;
-    if (start_once(I, app, state)) |refusal| return stop(I, app, state, refusal);
+    if (start_once(I, app, state)) |refusal| return route_end.stop(I, app, state, refusal);
     var messages = connect.server.Messages.init(&call.reply.accepted, body, &scratch_of(spec, handler, app, state, .request), &route_app.codings_of(app).decoders);
     var request: context_file.Request(spec.method.Request) = .{ .message = .{}, .any = .{ .call = call } };
     switch (call_file.read_one(spec.method.Request, call, &messages, {}, &request.message)) {
-        .failure => |failure| return stop(I, app, state, failure),
+        .failure => |failure| return route_end.stop(I, app, state, failure),
         .message => {},
     }
-    if (I.on_message(app, call, spec.method.Request, &request.message)) |refusal| return stop(I, app, state, refusal);
+    if (I.on_message(app, call, spec.method.Request, &request.message)) |refusal| return route_end.stop(I, app, state, refusal);
     var ctx: context_file.Context = .{ .call = call };
-    if (handler.on_request(app, &ctx, &state.handler_state, &request)) |failure| return stop(I, app, state, failure);
+    if (handler.on_request(app, &ctx, &state.handler_state, &request)) |failure| return route_end.stop(I, app, state, failure);
 }
 
 /// Sends what a stream with `next` has, while the response memory takes it (`pull.zig`).
@@ -385,8 +396,17 @@ fn serve_writable(comptime spec: RouteSpec, comptime handler: anytype, app: anyt
     // A server stream sends nothing before its request arrived whole.
     if (comptime !dispatch.reads_pieces(spec.method, handler)) {
         if (!state.started) return;
-    } else if (start_once(I, app, state)) |refusal| return stop(I, app, state, refusal);
-    return pull.serve(spec.method, handler, I, app, &state.call, &state.outgoing, &state.handler_state, !state.done);
+    } else if (start_once(I, app, state)) |refusal| return route_end.stop(I, app, state, refusal);
+    return ask_next(spec, handler, app, state);
+}
+
+/// Asks the handler's `next` for messages, once the interceptors let the call in.
+fn ask_next(comptime spec: RouteSpec, comptime handler: anytype, app: anytype, state: *CallState(spec, handler)) !void {
+    const I = dispatch.Interceptors(spec.options.interceptors);
+    const waits = try pull.serve(spec.method, handler, I, app, &state.call, &state.outgoing, &state.handler_state);
+    if (waits and state.done) route_end.limit_wait(&state.call, spec.options.wait_ns_max orelse constants.wait_stream_ns_max_default);
+    // The handler may end the stream while the client still sends. It takes no message after that.
+    if (state.outgoing.phase != .messages) state.done = true;
 }
 
 /// Runs the interceptors' `on_call` before the handler first runs, and returns their refusal.
@@ -395,51 +415,16 @@ fn serve_writable(comptime spec: RouteSpec, comptime handler: anytype, app: anyt
 fn start_once(comptime I: type, app: anytype, state: anytype) ?connect.RpcError {
     if (state.started) return null;
     state.started = true;
+    state.call.started_ns = state.call.context.now_ns();
     if (I.on_call(app, &state.call)) |refusal| return refusal;
     if (state.call.time_limit) |limit| state.call.response.set_timer(limit.span_ns);
     return null;
 }
 
-/// Ends the call at the time that an interceptor's `on_call` left it, with the interceptor's
-/// error, unless the call ended first: its end then waits for space, and the timer changes
-/// nothing (decision 35 as amended on 2026-12-20).
-fn end_at_time_limit(comptime I: type, app: anytype, ctx: *server.RequestContext, state: anytype, response: *server.Response) !void {
-    // The route sets a timer only once `on_call` let the call in with a time limit.
-    assert(state.started);
-    const limit = state.call.time_limit.?;
-    if (state.call.stage == .finished) return;
-    state.call.response = response;
-    state.call.context = ctx;
-    return stop(I, app, state, limit.failure);
-}
-
-/// Ends the call with `failure`. A route with `next` may hold a message, and may have no space
-/// for the end, so its stream writes the end (`pull.end`).
-fn stop(comptime I: type, app: anytype, state: anytype, failure: connect.RpcError) !void {
-    state.done = true;
-    if (comptime @TypeOf(state.*).pulls) return pull.end(I, app, &state.call, &state.outgoing, failure);
-    return call_file.finish(&state.call, I.on_finish(app, &state.call, failure));
-}
-
-/// Runs the interceptors' `on_finish` for a call whose request ended before the route ended
-/// the call, when their `on_call` ran. Each end of a call that the route writes runs `on_finish`
-/// first, so `on_finish` runs once for each call. No end leaves, so the outcome that `on_finish`
-/// returns, and a trailer that it adds, are dropped. The protocols name no such call: connect-zig
-/// runs it so that an interceptor sees how each call that it let in ended, as the WebSocket
-/// route does (decision 60 as amended on 2026-12-20).
-fn finish_unended(comptime I: type, app: anytype, state: anytype, result: server.Result) void {
-    // A request that the route refused at its head has no call, and the call of one whose
-    // `on_call` did not run has no interceptor that let it in.
-    if (!state.started) return;
-    if (state.call.stage == .finished) return;
-    assert(state.call.stage == .running);
-    _ = I.on_finish(app, &state.call, request_end.unended_failure(result));
-}
-
 /// Ends the call with `failure`, and drops the rest of the body.
 fn stop_reading(comptime I: type, app: anytype, state: anytype, body: *server.RequestBodyStream, failure: connect.RpcError) !void {
     drain(body);
-    return stop(I, app, state, failure);
+    return route_end.stop(I, app, state, failure);
 }
 
 /// Reads and drops each piece that arrived, so colibri holds none of a body the call reads no

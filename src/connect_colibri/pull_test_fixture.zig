@@ -53,6 +53,8 @@ pub const Fixture = struct {
     routed: ?Routed = null,
     /// The envelope of the note that `send` sends.
     envelope: [request_envelope_len]u8 = undefined,
+    /// The value of the request's grpc-timeout header, or null for none.
+    timeout: ?[]const u8 = null,
 
     /// Sends a request to `path` whose first note names `total`, and ends the request when `end`.
     pub fn call(fixture: *Fixture, path: []const u8, content_type: []const u8, total: u32, end: bool) void {
@@ -70,6 +72,7 @@ pub const Fixture = struct {
     pub fn open_coded(fixture: *Fixture, path: []const u8, content_type: []const u8, coding: ?[]const u8) void {
         test_section.init();
         test_section.append("content-type", content_type) catch unreachable;
+        if (fixture.timeout) |value| test_section.append("grpc-timeout", value) catch unreachable;
         if (coding) |name| test_section.append("grpc-encoding", name) catch unreachable;
         // colibri's `Headers` reads the lines through this slice while the router handles the head.
         const lines = test_section.slice();

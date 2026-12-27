@@ -4731,6 +4731,16 @@ ran on Linux x86-64 with Zig 0.16.0.
   examples share the harness's `SecureRandom`. Check: `zig build test-oidc`, whose random source
   stops the test at a draw, and `zig build examples`.
 
+- **Step 85, a server sends on an open stream at any time** (decision 33 as amended on 2026-12-27).
+  `Context.handle` is the one new public name. A `next` that answered `.wait` runs again at the
+  program's `wake`, and a stream may wait after its request ended, for a limited time.
+  - The example found that `next` did not run after a message of the client. The unit tests had
+    hidden it, because they report a `writable` that colibri does not. `pull_engine_test.zig` now
+    runs a stream over colibri's own engine.
+  - Checks: `pull_wake_test.zig` and `pull_engine_test.zig`; `FollowNotes` of `examples/waiting`, in
+    memory over h2 and h3 in the three protocols; and `tools/interop_check.sh`, where `buf curl`
+    holds its stream open and must read each note before it ends the stream.
+
 ### Work not done yet
 - A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about
   4,800 more instructions (5%) and 1 µs (14%) of the 1 KiB echo, measured as an upper bound
@@ -4769,9 +4779,6 @@ ran on Linux x86-64 with Zig 0.16.0.
   parameter such as `$alt` or `$fields`, which the query refuses as an unknown field; and a
   timeout. http.proto names no header for a timeout, and
   vanguard-go reads `X-Server-Timeout`.
-- A stream that waits for an event of the program once its request ended (colibri issue 130).
-  colibri v0.16.0 left it out, as ruled on 2026-11-10. No release up to v0.17.0 holds it, and
-  the issue is still open.
 - For `oidc`, a faster check of each token. One check costs 120 to 450 routed unary calls, and
   the signature is almost all of it ("oidc's check measured"). The owner ruled on 2026-12-01
   that a verifier keeps no token it took, so each call's token is checked whole. Since

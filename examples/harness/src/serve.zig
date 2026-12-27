@@ -28,13 +28,18 @@ pub fn Served(comptime App: type, comptime Router: type) type {
 
         /// Serves `app` on the port the command line names, until the program is killed.
         pub fn run(self: *Self, init: std.process.Init, app: *App) !void {
+            return self.run_with(init, app, .{});
+        }
+
+        /// `run`, for a service that changes colibri's timeouts.
+        pub fn run_with(self: *Self, init: std.process.Init, app: *App, timeouts: server.Timeouts) !void {
             self.router.init();
-            try serve(&self.http_server, &self.router, app, &self.tls_buffer, init);
+            try serve(&self.http_server, &self.router, app, &self.tls_buffer, init, timeouts);
         }
     };
 }
 
-fn serve(http_server: *Server, router: anytype, app: anytype, tls_buffer: []u8, init: std.process.Init) !void {
+fn serve(http_server: *Server, router: anytype, app: anytype, tls_buffer: []u8, init: std.process.Init, timeouts: server.Timeouts) !void {
     const port = try port_of(init);
     // The Unix time when the server starts, which its TLS session tickets carry.
     const unix_seconds: u64 = @intCast(@max(std.Io.Clock.real.now(init.io).toSeconds(), 0));
@@ -46,7 +51,7 @@ fn serve(http_server: *Server, router: anytype, app: anytype, tls_buffer: []u8, 
         .identity = .{ .chain = identity.chain_pem, .key = identity.key_pem },
         .crypto = stdx.crypto.init(.none(), secure.random()),
         .unix_seconds = unix_seconds,
-        .engine = .{ .tls_buffer = tls_buffer, .cpu_features = app.cpu_features },
+        .engine = .{ .tls_buffer = tls_buffer, .cpu_features = app.cpu_features, .timeouts = timeouts },
     }, router, app);
     defer http_server.deinit();
     // A script that asked for port 0 reads the port from this line.

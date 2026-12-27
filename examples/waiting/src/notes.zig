@@ -1,5 +1,6 @@
 //! The notes of the board, in memory, and the calls that wait for the next one.
 const std = @import("std");
+const server = @import("connect_zig").colibri.server;
 const constants = @import("constants.zig");
 
 pub const Note = struct {
@@ -18,6 +19,9 @@ pub const Board = struct {
     last_id: i64 = 0,
     /// The tokens of the calls that wait for the next note.
     readers: [constants.waiting_calls]?u64 = @splat(null),
+    /// The open streams that wait for the next note, indexed by the entry of the request in the
+    /// router. A later stream with the same entry overwrites one that ended.
+    followers: [constants.requests]server.RequestHandle = @splat(.none),
 
     pub fn add(board: *Board, text: []const u8) error{NoteTooLong}!Note {
         if (text.len > constants.note_text_len_max) return error.NoteTooLong;
@@ -26,6 +30,11 @@ pub const Board = struct {
         note.* = .{ .id = board.last_id, .text_len = text.len };
         @memcpy(note.text_octets[0..text.len], text);
         return note.*;
+    }
+
+    /// Keeps the stream that the next note wakes.
+    pub fn follow(board: *Board, stream: server.RequestHandle) void {
+        board.followers[stream.entry] = stream;
     }
 
     fn place_of(board: *Board, id: i64) *Note {

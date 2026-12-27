@@ -206,10 +206,11 @@ confirm a test fails. Report `CAUGHT` or `NOT CAUGHT` per mutation in the commit
   `tools/fullstack/validate/proto`. Every other buf module stands alone.
 - Interop: `tools/interop_check.sh` calls the socket server with `buf curl` in Connect, gRPC, and
   gRPC-Web, over h2 and h3, with curl over h11 and h2, and with OpenTelemetry's Go SDK, which
-  exports spans to the OTLP receiver and reads them back (decision 40), all over TLS with the
-  test CA, and checks that Chat answers full-duplex. curl also calls the transcoded routes of the
-  library service of `examples/transcoding` over h11 and h2 (decision 57). It needs buf, curl,
-  python3, and go.
+  exports spans to the OTLP receiver and reads them back (decision 40), all over TLS with the test
+  CA, and checks that Chat answers full-duplex. It also starts the server of `examples/waiting`,
+  and checks that `FollowNotes` sends while its client sends nothing. curl also calls the
+  transcoded routes of the library service of `examples/transcoding` over h11 and h2 (decision
+  57). It needs buf, curl, python3, and go.
 - Transcoding differential: `tools/transcoding_differential_check.sh` starts the socket server and
   `tools/transcoding_differential/reference`, the library service of `examples/transcoding` on
   vanguard-go v0.6.0. `tools/transcoding_differential/transcoding_compare.py` sends each request of

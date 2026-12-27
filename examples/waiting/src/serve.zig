@@ -27,5 +27,7 @@ pub fn main(init: std.process.Init) !void {
     const state: *State = @ptrCast(@alignCast(state_memory));
     // The program detects the CPU's features once, as it starts. colibri's server wakes a request.
     state.app = .{ .cpu_features = .detect(), .host = .of(&state.served.http_server) };
-    try state.served.run(init, &state.app);
+    // The client of an open stream may send nothing for a long time, so the server sets no limit on
+    // how long a request's body takes. A public server also limits the streams of each client.
+    try state.served.run_with(init, &state.app, .{ .body_rate_min = null, .body_ns = null });
 }

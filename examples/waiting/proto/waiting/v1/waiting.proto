@@ -36,6 +36,15 @@ message WatchNotesResponse {
   Note note = 1;
 }
 
+message FollowNotesRequest {
+  // The last note that the caller read, or 0.
+  int64 after_id = 1;
+}
+
+message FollowNotesResponse {
+  Note note = 1;
+}
+
 service BoardService {
   // Publish puts a note on the board, and wakes each call that waits for one.
   rpc Publish(PublishRequest) returns (PublishResponse) {}
@@ -43,4 +52,7 @@ service BoardService {
   rpc WaitForNote(WaitForNoteRequest) returns (WaitForNoteResponse) {}
   // WatchNotes sends each note after the caller's last one, until the call's deadline.
   rpc WatchNotes(WatchNotesRequest) returns (stream WatchNotesResponse) {}
+  // FollowNotes sends each note after the one that the caller named last, as soon as it is there.
+  // The caller may name another note at any time, and ends the stream when it ends its own.
+  rpc FollowNotes(stream FollowNotesRequest) returns (stream FollowNotesResponse) {}
 }
