@@ -29,6 +29,9 @@ change the public API, and the entry marks each change that does.
 - **`verifier.set_audience(audience)`** replaces the audience that a token must name, and keeps
   the keys. A service can so have an audience for each customer.
 - **`ctx.now_ns()`** gives the instant of the event that a handler runs in, on your loop's clock.
+- **A streamed call runs on a `colibri.Client`.** Name the client's type as `.pool` in the options of a
+  `ClientCall`, and pass its events on from your handler. After the client's `shutdown`, `start` returns
+  `error.ShutDown`. See [docs/guide.md](docs/guide.md#5-call-it).
 
 ### Changed
 
