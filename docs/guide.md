@@ -293,7 +293,15 @@ first message, and after each message of the client. So a `next` that needs that
   `.timeouts = .{ .body_rate_min = null, .body_ns = null }` in your server's `engine` configuration.
   Over h3, a connection with no packets also closes after 30 s, unless the client sends PING frames
   or you raise `idle_timeout_ms`.
-- **WebSocket.** A handler with `next` has no WebSocket route yet.
+- **WebSocket.** The handler of a bidirectional stream also works with `rpc.websocket`, with no change.
+  The route does not call `next` before the client's metadata message arrives. The call ends at the
+  `deadline_ns` of [`rpc.WebSocket`](#from-a-browser-over-websocket), 1 hour by default, or at the
+  client's timeout or an interceptor's `end_after` when that is sooner. `wait_ns_max` and the two
+  limits of an idle client above do not apply. When no byte arrives from the client for `idle_ns`, 90
+  seconds by default, and no frame that waited for space leaves, the route cancels the call. The
+  answer to a Ping counts. While a message waits because the client reads slowly, the server reads
+  nothing from that client. So a `next` that always has a message can delay the client's messages,
+  and the end of its stream, until the call ends.
 
 ## 4. Route it
 
@@ -742,9 +750,9 @@ An `App` may hold a field `websocket: rpc.WebSocket`, whose fields each have a d
 - `ping_interval_ns` is the interval of the Ping frames that keep an idle connection open, 30
   seconds by default, or null for none.
 - `idle_ns` is a call's idle timeout, 90 seconds by default, three Ping intervals, or null for
-  none. When no byte of the client's arrives for that long, the route cancels the call and
-  closes with 1011, with no end of the stream. The route reads no clock, so it closes a quarter
-  of `idle_ns` late at most. A `ping_interval_ns` under it keeps a client that answers each Ping
+  none. When no byte of the client's arrives for that long, and no frame that waited for space
+  leaves, the route cancels the call and closes with 1011, with no end of the stream. The route
+  reads no clock, so it closes a quarter of `idle_ns` late at most. A `ping_interval_ns` under it keeps a client that answers each Ping
   open. A route with no Pings and the default closes a quiet client after 90 seconds, so set
   both to null for a call whose client may say nothing for longer.
 - `close_wait_ns` is how long a route waits for the client's Close frame after its own, 5
@@ -758,8 +766,7 @@ are dropped.
 
 > [!IMPORTANT]
 > A WebSocket connection opens over h11 alone, and carries one call. The router's
-> `response_buffer_bytes` holds the header lines of the 101 and 4,096 bytes at least. A handler
-> with `next` is not served over WebSocket yet.
+> `response_buffer_bytes` holds the header lines of the 101 and 4,096 bytes at least.
 
 ### Calling over WebSocket
 

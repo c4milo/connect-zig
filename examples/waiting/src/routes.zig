@@ -14,8 +14,13 @@ fn on_error(_: *App, _: *server.RequestContext, _: *const server.Request, _: any
     response.status = .internal_server_error;
 }
 
-/// The board's routes. A method Connect does not serve gets 405, on every path of the table.
+const websocket_routes = .{
+    rpc.websocket(App, waiting.BoardService.follow_notes, handlers.follow_notes, options),
+};
+
+/// The board's routes, with FollowNotes over WebSocket too. A method that Connect does not serve
+/// gets 405, on every path of the table.
 pub const Router = server.Router(App, .{
     .error_handler = on_error,
-    .routes = waiting.BoardService.Routes(rpc, App, handlers, options).routes ++ rpc.Refusals(App, waiting.BoardService.publish).routes,
+    .routes = waiting.BoardService.Routes(rpc, App, handlers, options).routes ++ websocket_routes ++ rpc.Refusals(App, waiting.BoardService.publish).routes,
 }, .{ .requests = constants.requests, .response_buffer_bytes = constants.response_bytes, .request_body_bytes = constants.body_bytes, .request_header_bytes = 0 });

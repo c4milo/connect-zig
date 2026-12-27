@@ -298,27 +298,39 @@ board=$!
 board_port="$(wait_port "${log}.board")"
 board_base="https://127.0.0.1:${board_port}/waiting.v1.BoardService"
 after_id=0
+# Publishes two notes named after $1, each after the one before arrived, and sets `arrived` to the ones
+# that did.
+publish_notes() {
+    arrived=""
+    for text in first second; do
+        after_id=$((after_id + 1))
+        curl -sS --max-time "${call_seconds}" --cacert "${ca}" --json "{\"text\":\"$1 ${text}\"}" "${board_base}/Publish" >/dev/null
+        for _ in $(seq 1 50); do
+            grep -q "$1 ${text}" "${log}.chat" && { arrived="${arrived} ${text}"; break; }
+            sleep 0.1
+        done
+    done
+}
 for protocol in connect grpc grpcweb; do
     mkfifo "${fifo}"
     timeout "${call_seconds}" "${buf}" curl --cacert "${ca}" --schema examples/waiting/proto --protocol "${protocol}" -d @- "${board_base}/FollowNotes" <"${fifo}" >"${log}.chat" 2>&1 &
     follower=$!
     exec 3>"${fifo}"
     echo "{\"afterId\":${after_id}}" >&3
-    arrived=""
-    for text in first second; do
-        after_id=$((after_id + 1))
-        curl -sS --max-time "${call_seconds}" --cacert "${ca}" --json "{\"text\":\"${protocol} ${text}\"}" "${board_base}/Publish" >/dev/null
-        for _ in $(seq 1 50); do
-            grep -q "${protocol} ${text}" "${log}.chat" && { arrived="${arrived} ${text}"; break; }
-            sleep 0.1
-        done
-    done
+    publish_notes "${protocol}"
     exec 3>&-
     ended=no
     wait "${follower}" && ended=yes
     expect "${protocol} FollowNotes sends while its client sends nothing" ' first second, ended: yes' "${arrived}, ended: ${ended}"
     rm -f "${fifo}" "${log}.chat"
 done
+# The same over WebSocket (decision 60): the client reads each note before the next one is published.
+python3 -I tools/websocket_follow_notes.py "${board_port}" "${ca}" "${after_id}" 2 >"${log}.chat" 2>&1 &
+websocket_client=$!
+publish_notes websocket
+wait "${websocket_client}" || true
+expect "FollowNotes sends over WebSocket while its client sends nothing" ' first second, S{} close 1000' "${arrived}, $(tail -n 2 "${log}.chat" | tr '\n' ' ' | sed 's/ $//')"
+rm -f "${log}.chat"
 # OpenTelemetry's Go SDK exports spans to the OTLP receiver of examples/otlp, then reads them back
 # and compares each one (decision 40). Each of its lines is a check.
 otel_lines="$(sh interop/otel/run.sh "https://127.0.0.1:${port}" "$(pwd)/${ca}" 2>&1 || true)"

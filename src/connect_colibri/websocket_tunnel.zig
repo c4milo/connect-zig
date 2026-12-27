@@ -55,6 +55,8 @@ pub const Tunnel = struct {
     /// The frame that the connection wrote last, until the response memory takes it whole.
     frame: [constants.websocket_frame_bytes]u8,
     frame_len: usize,
+    /// The frame found no space in the response memory.
+    is_blocked: bool,
     /// The error that the S message carries in place of the handler's outcome: the response
     /// held a key that a server never sends (Connect protocol, "Response Metadata").
     override: ?connect.RpcError,
@@ -90,7 +92,7 @@ pub const Tunnel = struct {
         // A Ping at an interval of 0 would pass at each of colibri's polls, and an idle timeout
         // of 0 would close each call at its 101.
         assert(timing.ping_interval_ns != 0 and timing.idle_ns != 0);
-        assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.idle_elapsed_ns == 0 and !timing.received and !timing.close_timed);
+        assert(timing.span_ns == 0 and timing.ping_elapsed_ns == 0 and timing.idle_elapsed_ns == 0 and !timing.is_active and !timing.close_timed);
         assert(timing.limit_left_ns == null);
         // An agreed extension compresses with the program's encoder.
         assert((options.deflate == null) == (encoder == null));
@@ -105,6 +107,7 @@ pub const Tunnel = struct {
         tunnel.body_compressed = false;
         tunnel.close_unsent = false;
         tunnel.frame_len = 0;
+        tunnel.is_blocked = false;
         tunnel.override = null;
         tunnel.encoder = encoder;
         tunnel.input_len = 0;
@@ -246,8 +249,15 @@ pub fn write_pending(call: *Call, tunnel: *Tunnel) void {
 /// nothing and brings a later callback once the memory has space.
 fn release(body: *std.Io.Writer, tunnel: *Tunnel) bool {
     if (tunnel.frame_len == 0) return true;
-    body.writeAll(tunnel.frame[0..tunnel.frame_len]) catch return false;
+    body.writeAll(tunnel.frame[0..tunnel.frame_len]) catch {
+        tunnel.is_blocked = true;
+        return false;
+    };
     tunnel.frame_len = 0;
+    // colibri sent octets, which freed the space, so the call is active. No octet of the client's can
+    // show it, because colibri reads nothing of a tunnel whose response waits (colibri decision 196).
+    if (tunnel.is_blocked) tunnel.timing.is_active = true;
+    tunnel.is_blocked = false;
     return true;
 }
 

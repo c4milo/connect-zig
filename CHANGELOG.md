@@ -31,6 +31,10 @@ change the public API, and the entry marks each change that does.
     the call with `internal`.
   - colibri ends an open request after about 20 s when its client sends almost nothing, and after
     300 s in any case. The guide shows how to turn both limits off.
+  - Pass the handler of a bidirectional stream to `rpc.websocket`, and the server can send at any time
+    over WebSocket too. Before, a handler with `next` did not compile there. Such a call ends at the
+    `deadline_ns` of `rpc.WebSocket`, 1 hour by default, or at the client's timeout when that is
+    shorter. The route's `wait_ns_max` and colibri's limits of 20 s and 300 s do not apply.
 - **`oidc` takes the tokens of SPIFFE.** Start a `Verifier` with `.tokens = .jwt_svid` and no
   `issuer`, and give `set_keys` the bundle of the trust domain. `claims.subject()` is then the
   SPIFFE ID of the program that calls, up to 255 octets. Compare it, because the keys verify each
@@ -71,6 +75,8 @@ change the public API, and the entry marks each change that does.
 
 ### Fixed
 
+- A WebSocket call whose client reads slowly no longer ends at `idle_ns` while its messages still
+  leave. Before, only bytes from the client counted, and the server reads none while a message waits.
 - A `next` that answered `.wait` runs again after the client's next message. Before, it ran again only
   if the handler had also written something, or once the client ended its stream.
 - A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on

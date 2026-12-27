@@ -7,11 +7,13 @@ event loop, with no thread and no fiber. Two use `await` (connect-zig decision 6
 - `WaitForNote` is a unary call that answers once a note is there.
 - `WatchNotes` is a server stream that sends each note as it arrives.
 - `FollowNotes` is a bidirectional stream. The server sends each note while the client sends nothing. It
-  is a type handler, whose `next` answers `.wait` until `Publish` wakes the stream (decision 33).
+  is a type handler, whose `next` answers `.wait` until `Publish` wakes the stream (decision 33). The
+  server also serves it over WebSocket.
 - `Publish` puts a note on the board, and wakes the calls and the streams that wait. It never waits.
 
 The check runs them over h2 and h3 in memory. `check.sh` then calls the server with curl over TLS.
-Both also end calls at their deadline.
+Both also end calls at their deadline. `tools/interop_check.sh`, at the root of the repository, reads
+`FollowNotes` over WebSocket.
 
 ## Files
 
@@ -64,4 +66,11 @@ terminal. Each one appears at once. End the stream with Ctrl-D:
 ```sh
 buf curl --cacert ../harness/tls/ca.pem --schema proto -d @- \
   https://127.0.0.1:8443/waiting.v1.BoardService/FollowNotes
+```
+
+To read the same stream over WebSocket, run the next command. It prints the first two notes of the
+board, and then ends the stream. If the board holds fewer than two, publish another one:
+
+```sh
+python3 ../../tools/websocket_follow_notes.py 8443 ../harness/tls/ca.pem 0 2
 ```

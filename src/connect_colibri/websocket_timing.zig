@@ -23,11 +23,12 @@ pub const Timing = struct {
     ping_elapsed_ns: u64 = 0,
     /// The call's idle timeout, or null for none.
     idle_ns: ?u64,
-    /// The spans of the timers that passed with no octet of the client's, since the last timer
-    /// in whose span an octet arrived, or since the 101.
+    /// The spans of the timers that passed since the last timer in whose span the call was active
+    /// (`is_active`), or since the 101.
     idle_elapsed_ns: u64 = 0,
-    /// An octet of the client's arrived while the timer that the route set last ran.
-    received: bool = false,
+    /// Since the route last set its timer, an octet arrived from the client, or the response memory
+    /// took a frame that had waited for space.
+    is_active: bool = false,
     /// The time limit of the wait for the client's Close frame after this side's.
     close_wait_ns: u64,
     /// The route set the timer of that wait.
@@ -66,8 +67,8 @@ pub const Timing = struct {
 };
 
 /// The longest span of the route's timer while the call has an idle timeout: `idle_ns` over
-/// `websocket_idle_checks`, rounded up. The route sees whether an octet of the client's arrived
-/// while a timer ran, and not when. So it closes a silent call after `idle_ns` at least, and
+/// `websocket_idle_checks`, rounded up. The route sees whether the call was active while a
+/// timer ran, and not when. So it closes an idle call after `idle_ns` at least, and
 /// at most one such span past it.
 pub fn idle_check_ns(idle_ns: u64) u64 {
     // An idle timeout of 0 would close each call at its 101.
@@ -76,15 +77,16 @@ pub fn idle_check_ns(idle_ns: u64) u64 {
     return idle_ns / checks + @intFromBool(idle_ns % checks != 0);
 }
 
-/// Adds the span of the timer that passed to the idle time, or restarts the idle time when an octet
-/// of the client's arrived in it, and returns whether the idle time reached `idle_ns`.
+/// Adds the span of the timer that passed to the idle time, or restarts the idle time when the call
+/// was active in it, and returns whether the idle time reached `idle_ns`.
 fn count_idle(timing: *Timing, idle_ns: u64) bool {
-    timing.idle_elapsed_ns = if (timing.received) 0 else timing.idle_elapsed_ns + timing.span_ns;
-    timing.received = false;
+    timing.idle_elapsed_ns = if (timing.is_active) 0 else timing.idle_elapsed_ns + timing.span_ns;
+    timing.is_active = false;
     // `span` keeps each timer within what is left of the idle timeout.
     assert(timing.idle_elapsed_ns <= idle_ns);
     // Connect protocol, "Deadlines and Keepalive": no frame of any kind, data message, Ping or
-    // Pong, arrived within the idle timeout.
+    // Pong, arrived within the idle timeout. A frame that waited for space and then left counts too
+    // (decision 60 as amended on 2026-12-27).
     return timing.idle_elapsed_ns == idle_ns;
 }
 
@@ -119,11 +121,10 @@ const test_idle_ns = 200;
 /// An idle timeout that `websocket_idle_checks` does not divide.
 const test_idle_odd_ns = 201;
 
-/// Passes one timer of the span that `timing` asks for, with an octet of the client's in it or
-/// not.
-fn pass_span(timing: *Timing, received: bool) Timing.Passed {
+/// Passes one timer of the span that `timing` asks for, in which the call was active or not.
+fn pass_span(timing: *Timing, is_active: bool) Timing.Passed {
     timing.span_ns = timing.span();
-    timing.received = received;
+    timing.is_active = is_active;
     return timing.pass();
 }
 

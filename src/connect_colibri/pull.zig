@@ -17,8 +17,9 @@ pub const Next = union(enum) {
     message,
     /// The handler has no message yet. The route asks again after the client's next message, and
     /// after the program passes `Context.handle` to the `wake` of its server (colibri decision
-    /// 199). Once the request ended, the stream waits for the route's `wait_ns_max` at most, and
-    /// then ends with `deadline_exceeded`.
+    /// 199). Once the request ended, a stream over HTTP waits for the route's `wait_ns_max` at
+    /// most, and then ends with `deadline_exceeded`. A call over WebSocket ends at
+    /// `WebSocket.deadline_ns`.
     wait,
     /// The stream ends with success.
     end,
@@ -114,7 +115,7 @@ pub fn write_or_hold(comptime T: type, call: *Call, message: *const T) connect.s
 }
 
 /// The error that ends a stream whose message the route could not encode.
-fn failure_of(failure: connect.server.ReplyError) connect.RpcError {
+pub fn failure_of(failure: connect.server.ReplyError) connect.RpcError {
     return switch (failure) {
         // statuscodes.md, RESOURCE_EXHAUSTED: a message over the server's limit.
         error.NoSpaceLeft => .{ .code = .resource_exhausted, .message = "message larger than the server writes" },
