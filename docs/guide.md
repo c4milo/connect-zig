@@ -472,6 +472,20 @@ A client or bidirectional stream can stream both ways: `init_stream` builds the 
 `Sender` sends each message while the program reads each answer as it arrives.
 [examples/streaming](../examples/streaming) shows the pool's events for such a call.
 
+To run such a call on a Rotor reactor that your program owns, use an attached `colibri.Client`:
+`const HttpClient = colibri.Client(.{ .reactor = .attached });`. Name it in the options of the call,
+as `.pool = HttpClient`. The client's handler then declares these four functions:
+
+| Function | What it calls |
+| --- | --- |
+| `on_headers` | `call.on_headers(storage)` |
+| `on_body` | `call.on_body(piece.len)`, then `call.reader.next(Message)` until it returns null |
+| `on_body_taken` | `call.on_body_taken()`, which can fail when the call has ended |
+| `on_finished` | `call.read(storage)`, then `next(Message)` on that response until it returns null. Its `failure` is then the call's error, or null |
+
+`call.on_body` gives the piece back to the client, so your handler does not call `release_body`.
+`call.start(&http_client)` starts the call. After the client's `shutdown`, it returns `error.ShutDown`.
+
 A client call lists interceptors of its own in its options. `on_request(context, request)` may
 add headers, and `on_response(context, response)` sees each response's head. `context` is the
 value that `init` takes, of the type the options name as `Context` ([decision 44](decisions.md)). A `*State`

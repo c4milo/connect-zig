@@ -280,3 +280,17 @@ test "a response envelope longer than the call gathers fails the call resource_e
     // Every piece still went back to the pool.
     try testing.expectEqual(@as(u32, (long.len + piece_len - 1) / piece_len), fixture.pool.released);
 }
+
+/// A pool that takes no more calls, as a `colibri.Client` after its `shutdown`.
+const StoppedPool = struct {
+    pub fn request(_: *StoppedPool, _: *const client.Request, _: *client.Response) (client.RequestError || error{ShutDown})!client.RequestId {
+        return error.ShutDown;
+    }
+};
+
+test "start returns each error that the pool's request names, also one that no ConnectionPool has" {
+    const StoppedCall = rpc.ClientCall(chat, .{ .pool = StoppedPool });
+    var call: StoppedCall = undefined;
+    var pool: StoppedPool = .{};
+    try testing.expectError(error.ShutDown, call.start(&pool));
+}

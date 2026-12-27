@@ -51,7 +51,8 @@ pub const Options = struct {
     /// `init_stream` take, as `std.sort` takes a context (decision 44). A pointer, such as
     /// `*State`, lets an interceptor count what it sees. With `void`, a call passes `{}`.
     Context: type = void,
-    /// The pool a call's `start` hands it to, which a streamed call hands its pieces to.
+    /// The pool a call's `start` hands it to, which a streamed call hands its pieces to. It is a
+    /// `client.ConnectionPool` or a `colibri.Client`, whose handler then passes the call its events.
     pool: type = client.ConnectionPool(.{}),
 };
 
@@ -146,8 +147,9 @@ pub fn ClientCall(comptime method: connect.Method, comptime call_options: Option
         }
 
         /// Hands the call to `pool`, and keeps the id it gives. The call stays in place until
-        /// the pool reports it `finished`.
-        pub fn start(self: *Self, pool: *call_options.pool) client.RequestError!void {
+        /// the pool reports it `finished`. The errors are those of the pool's `request`: a
+        /// `colibri.Client` has one more than a `ConnectionPool`.
+        pub fn start(self: *Self, pool: *call_options.pool) !void {
             self.id = try pool.request(&self.request, &self.response);
             self.pool = pool;
         }

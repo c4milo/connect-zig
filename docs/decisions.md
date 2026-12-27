@@ -687,6 +687,13 @@ first. Cite an entry by number in code and commits ("decision 6").
     they run the engine and the pool on Zig 0.16's `std.Io` alone, with no Rotor. Beaten:
     building on `colibri.Client` and `colibri.Server`, which is shorter for a Rotor program and
     makes every program adopt Rotor and its task model.
+    Amended on 2026-12-27, by the plan that the owner approved for a two-way gRPC call of a program
+    on Rotor:
+    - `ClientCallOptions.pool` may name a `colibri.Client`, which has the pool's calls and, since
+      colibri decision 208, its events for a body in pieces. The library still names no such
+      type: `start` returns the errors that `request` of the given pool names, such as the
+      client's own error after its `shutdown`.
+    - Beaten: a fixed `client.RequestError`, which no `colibri.Client` compiles with.
 
 33. **A long stream's handler gives one message at a time.** Ruled by the owner on 2026-11-09.
     A type handler of a server or bidirectional stream may declare `next`, which fills one
