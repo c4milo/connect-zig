@@ -8,8 +8,9 @@ pub const token_bytes_max = 4096;
 /// octets (RFC 4648 §5), and the three parts together hold at most `token_bytes_max` characters.
 pub const decoded_bytes_max = token_bytes_max / 4 * 3;
 /// The keys a verifier holds, at most. An issuer publishes the key it signs with and the keys it
-/// retires or brings in: two to four in practice.
-pub const keys_max = 8;
+/// retires or brings in: two to four in practice. An issuer that signs with several algorithms, or
+/// from several servers, publishes as many for each.
+pub const keys_max = 16;
 /// The longest key identifier, a JWK's "kid" (RFC 7517 §4.5), that the verifier keeps. A key with
 /// a longer one is not kept, and a token with a longer one names no key.
 pub const key_id_bytes_max = 128;
