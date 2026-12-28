@@ -22,5 +22,10 @@ pub fn Call(comptime method: connect.Method, comptime options: rpc.ClientCallOpt
         pub fn init_stream(self: *Self, client: *const connect.Client, context: options.Context, call_options: *const connect.client.Options) !void {
             try self.call.init_stream(client, context, call_options, &CallBuffers.of(&self.buffers));
         }
+
+        /// Builds a server stream that sends `message`, and reads each answer as it arrives.
+        pub fn init_server_stream(self: *Self, client: *const connect.Client, context: options.Context, call_options: *const connect.client.Options, message: *const method.Request) !void {
+            try self.call.init_server_stream(client, context, call_options, message, &CallBuffers.of(&self.buffers));
+        }
     };
 }

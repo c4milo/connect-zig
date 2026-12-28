@@ -1,8 +1,8 @@
 //! A client call on any response (decision 54 as amended). A fuzz input names the call's stream
 //! type, protocol, and codec, and the response: its status, headers, trailers, and body, and how
 //! its exchange ended. The call reads the response whole, as colibri gives a finished call. The
-//! call of a client or bidirectional stream reads it a second time in the pieces that the input
-//! cuts, as colibri gives a streamed response. The program reads between pieces or not.
+//! call of a stream reads it a second time in the pieces that the input cuts, as colibri gives a
+//! streamed response. The program reads between pieces or not.
 //!
 //! - Each read ends: `next` gives null or an error within a bound, and the outcome is known.
 //! - A unary or client-stream call that succeeds read exactly one message.
@@ -270,7 +270,12 @@ fn read_streamed(comptime method: connect.Method, exchange: *const Exchange, rec
     var pool: Pool = .{};
     var call: rpc.ClientCall(method, .{ .pool = Pool }) = undefined;
     const shared = shared_client();
-    try call.init_stream(&shared, {}, &.{ .protocol = exchange.protocol, .codec = exchange.codec }, &memory.buffers(true));
+    const options: connect.client.Options = .{ .protocol = exchange.protocol, .codec = exchange.codec };
+    if (comptime method.stream_type == .server_stream) {
+        try call.init_server_stream(&shared, {}, &options, &.{}, &memory.buffers(true));
+    } else {
+        try call.init_stream(&shared, {}, &options, &memory.buffers(true));
+    }
     try call.start(&pool);
     fill_head(&call.response, exchange);
     call.on_headers(memory.storage());
@@ -299,7 +304,7 @@ fn check(comptime stream_type: connect.StreamType, exchange: *const Exchange) !v
     var whole: Record = .{};
     try read_whole(method, exchange, &whole);
     if (whole.outcome == null and single(stream_type)) try testing.expectEqual(@as(usize, 1), whole.count);
-    if (comptime stream_type == .unary or stream_type == .server_stream) return;
+    if (comptime stream_type == .unary) return;
     var streamed: Record = .{};
     try read_streamed(method, exchange, &streamed);
     if (exchange.ending != .arrived) return;

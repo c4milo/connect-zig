@@ -21,6 +21,7 @@ const Note = struct {
 };
 
 const chat: connect.Method = .{ .service = "test.Svc", .name = "Chat", .Request = Note, .Response = Note, .stream_type = .bidi_stream };
+const watch: connect.Method = .{ .service = "test.Svc", .name = "Watch", .Request = Note, .Response = Note, .stream_type = .server_stream };
 
 /// The pieces a test pool records, at most, and the octets of all of them.
 const pieces_max = 8;
@@ -29,9 +30,10 @@ const log_len = 256;
 const test_id_number = 7;
 const test_id: client.RequestId = @enumFromInt(test_id_number);
 
-/// A pool that takes one call, and records each piece and each release.
+/// A pool that takes one call, and records its request's body, each piece, and each release.
 const RecordingPool = struct {
     streamed: client.Streamed = .{},
+    body: []const u8 = "",
     log: [log_len]u8 = undefined,
     log_len: usize = 0,
     ends: [pieces_max]client.PieceEnd = undefined,
@@ -41,6 +43,7 @@ const RecordingPool = struct {
 
     pub fn request(pool: *RecordingPool, message: *const client.Request, _: *client.Response) client.RequestError!client.RequestId {
         pool.streamed = message.streamed;
+        pool.body = message.body;
         return test_id;
     }
 
@@ -80,7 +83,9 @@ const Watch = struct {
     }
 };
 
-const Call = rpc.ClientCall(chat, .{ .interceptors = &.{Watch}, .Context = *Seen, .pool = RecordingPool });
+fn CallOf(comptime method: connect.Method) type {
+    return rpc.ClientCall(method, .{ .interceptors = &.{Watch}, .Context = *Seen, .pool = RecordingPool });
+}
 /// The octets of a piece of the response, fewer than an envelope, and of the gathered response.
 const piece_len = 3;
 const gathered_len = 16;
@@ -92,69 +97,88 @@ const entries_max = 4;
 /// A buffer of a test call.
 const Buffer = [buffer_len]u8;
 
-const Fixture = struct {
-    call: Call = undefined,
-    pool: RecordingPool = .{},
-    seen: Seen = .{},
-    request_body: Buffer = undefined,
-    request_message: Buffer = undefined,
-    request_work: Buffer = undefined,
-    values: Buffer = undefined,
-    headers: Buffer = undefined,
-    trailers: Buffer = undefined,
-    piece: [piece_len]u8 = undefined,
-    gathered: [gathered_len]u8 = undefined,
-    message: Buffer = undefined,
-    work: Buffer = undefined,
-    tokens: Buffer = undefined,
-    octets: Buffer = undefined,
-    details: [entries_max]connect.Detail = undefined,
-    metadata: [entries_max]connect.Header = undefined,
+/// A call of `method` on a `RecordingPool`, with its buffers.
+fn FixtureOf(comptime method: connect.Method) type {
+    return struct {
+        const Self = @This();
 
-    fn start(fixture: *Fixture, options: *const connect.client.Options) !void {
-        try fixture.call.init_stream(&support.client, &fixture.seen, options, &.{
-            .request = .{
-                .body = &fixture.request_body,
-                .scratch = .{ .message = &fixture.request_message, .work = &fixture.request_work, .tokens = &.{} },
-                .values = &fixture.values,
-            },
-            .headers = &fixture.headers,
-            .trailers = &fixture.trailers,
-            .body = &fixture.gathered,
-            .piece = &fixture.piece,
-        });
-        try fixture.call.start(&fixture.pool);
-    }
+        call: CallOf(method) = undefined,
+        pool: RecordingPool = .{},
+        seen: Seen = .{},
+        request_body: Buffer = undefined,
+        request_message: Buffer = undefined,
+        request_work: Buffer = undefined,
+        values: Buffer = undefined,
+        headers: Buffer = undefined,
+        trailers: Buffer = undefined,
+        piece: [piece_len]u8 = undefined,
+        gathered: [gathered_len]u8 = undefined,
+        message: Buffer = undefined,
+        work: Buffer = undefined,
+        tokens: Buffer = undefined,
+        octets: Buffer = undefined,
+        details: [entries_max]connect.Detail = undefined,
+        metadata: [entries_max]connect.Header = undefined,
 
-    fn storage(fixture: *Fixture) connect.client.Storage {
-        return .{
-            .scratch = .{ .message = &fixture.message, .work = &fixture.work, .tokens = &fixture.tokens },
-            .octets = &fixture.octets,
-            .details = &fixture.details,
-            .metadata = &fixture.metadata,
-        };
-    }
-
-    /// Passes `body` to the call in pieces of `piece_len`, as colibri's `body` events do, and
-    /// returns the texts of the messages the reader read meanwhile, one after another.
-    fn arrive(fixture: *Fixture, body: []const u8, texts: []u8) ![]const u8 {
-        var texts_len: usize = 0;
-        var offset: usize = 0;
-        for (0..body.len) |_| {
-            if (offset == body.len) break;
-            const len = @min(piece_len, body.len - offset);
-            @memcpy(fixture.call.response.body[0..len], body[offset..][0..len]);
-            offset += len;
-            fixture.call.on_body(len);
-            for (0..pieces_max) |_| {
-                const note = try fixture.call.reader.next(Note) orelse break;
-                @memcpy(texts[texts_len..][0..note.text.len], note.text);
-                texts_len += note.text.len;
-            }
+        fn start(fixture: *Self, options: *const connect.client.Options) !void {
+            const buffers = fixture.call_buffers();
+            try fixture.call.init_stream(&support.client, &fixture.seen, options, &buffers);
+            try fixture.call.start(&fixture.pool);
         }
-        return texts[0..texts_len];
-    }
-};
+
+        /// Starts a server stream that sends `message`.
+        fn start_server_stream(fixture: *Self, options: *const connect.client.Options, message: *const Note) !void {
+            const buffers = fixture.call_buffers();
+            try fixture.call.init_server_stream(&support.client, &fixture.seen, options, message, &buffers);
+            try fixture.call.start(&fixture.pool);
+        }
+
+        fn call_buffers(fixture: *Self) rpc.ClientCallBuffers {
+            return .{
+                .request = .{
+                    .body = &fixture.request_body,
+                    .scratch = .{ .message = &fixture.request_message, .work = &fixture.request_work, .tokens = &.{} },
+                    .values = &fixture.values,
+                },
+                .headers = &fixture.headers,
+                .trailers = &fixture.trailers,
+                .body = &fixture.gathered,
+                .piece = &fixture.piece,
+            };
+        }
+
+        fn storage(fixture: *Self) connect.client.Storage {
+            return .{
+                .scratch = .{ .message = &fixture.message, .work = &fixture.work, .tokens = &fixture.tokens },
+                .octets = &fixture.octets,
+                .details = &fixture.details,
+                .metadata = &fixture.metadata,
+            };
+        }
+
+        /// Passes `body` to the call in pieces of `piece_len`, as colibri's `body` events do, and
+        /// returns the texts of the messages the reader read meanwhile, one after another.
+        fn arrive(fixture: *Self, body: []const u8, texts: []u8) ![]const u8 {
+            var texts_len: usize = 0;
+            var offset: usize = 0;
+            for (0..body.len) |_| {
+                if (offset == body.len) break;
+                const len = @min(piece_len, body.len - offset);
+                @memcpy(fixture.call.response.body[0..len], body[offset..][0..len]);
+                offset += len;
+                fixture.call.on_body(len);
+                for (0..pieces_max) |_| {
+                    const note = try fixture.call.reader.next(Note) orelse break;
+                    @memcpy(texts[texts_len..][0..note.text.len], note.text);
+                    texts_len += note.text.len;
+                }
+            }
+            return texts[0..texts_len];
+        }
+    };
+}
+const Fixture = FixtureOf(chat);
+const WatchFixture = FixtureOf(watch);
 
 test "a streamed call hands each message as a piece, and the next waits for body_taken" {
     var fixture: Fixture = .{};
@@ -279,6 +303,43 @@ test "a response envelope longer than the call gathers fails the call resource_e
     try testing.expectEqual(connect.Code.resource_exhausted, fixture.call.reader.failure.?.code);
     // Every piece still went back to the pool.
     try testing.expectEqual(@as(u32, (long.len + piece_len - 1) / piece_len), fixture.pool.released);
+}
+
+test "a server stream sends its one message whole, and reads each answer as its pieces arrive" {
+    var fixture: WatchFixture = .{};
+    try fixture.start_server_stream(&.{ .protocol = .grpc }, &.{ .text = "go" });
+    // Colibri decision 153 ruling 7: the response alone goes in pieces.
+    try testing.expect(!fixture.pool.streamed.request and fixture.pool.streamed.response);
+    const sent = [_]u8{ 0, 0, 0, 0, 4, 0x0a, 2, 'g', 'o' };
+    try testing.expectEqualSlices(u8, &sent, fixture.pool.body);
+    // The interceptors saw the request with its message.
+    try testing.expectEqual(sent.len, fixture.seen.request_body_len);
+    fixture.call.response.status = .ok;
+    write_lines(&fixture.call.response.headers, &.{.{ .name = "content-type", .value = "application/grpc+proto" }});
+    fixture.call.on_headers(fixture.storage());
+    var texts: [8]u8 = undefined;
+    try testing.expectEqualStrings("a", try fixture.arrive(&.{ 0, 0, 0, 0, 3, 0x0a, 1, 'a' }, &texts));
+    // The stream stays open, and the next message arrives later.
+    try testing.expect(!fixture.call.reader.done);
+    try testing.expectEqualStrings("bc", try fixture.arrive(&.{ 0, 0, 0, 0, 4, 0x0a, 2, 'b', 'c' }, &texts));
+    // The call wrote no piece of its request.
+    try testing.expectEqual(@as(usize, 0), fixture.pool.count);
+    write_lines(&fixture.call.response.trailers, &.{.{ .name = "grpc-status", .value = "14" }});
+    fixture.call.response.result = .response;
+    var response = fixture.call.read(fixture.storage());
+    try testing.expectEqual(@as(?Note, null), try response.next(Note));
+    try testing.expectEqual(connect.Code.unavailable, response.failure.?.code);
+    try testing.expectEqual(@as(u32, 1), fixture.seen.responses);
+}
+
+test "a server stream that ends before its response's head fails, and runs on_response once" {
+    var fixture: WatchFixture = .{};
+    try fixture.start_server_stream(&.{ .protocol = .grpc }, &.{});
+    fixture.call.response.result = .closed;
+    var response = fixture.call.read(fixture.storage());
+    try testing.expectEqual(@as(?Note, null), try response.next(Note));
+    try testing.expectEqual(connect.Code.unavailable, response.failure.?.code);
+    try testing.expectEqual(@as(u32, 1), fixture.seen.responses);
 }
 
 /// A pool that takes no more calls, as a `colibri.Client` after its `shutdown`.

@@ -25,6 +25,7 @@ Both also end calls at their deadline. `tools/interop_check.sh`, at the root of 
 | [src/notes.zig](src/notes.zig) | The notes, the tokens of the calls that wait, and the handles of the open streams |
 | [src/routes.zig](src/routes.zig) | The route table |
 | [src/main.zig](src/main.zig) | The check, over h2 and h3 |
+| [src/watch.zig](src/watch.zig) | The check's client of `WatchNotes`, which reads each note as it arrives |
 | [src/follow.zig](src/follow.zig) | The check's client of `FollowNotes` |
 | [src/serve.zig](src/serve.zig) | The same routes on a socket |
 | [check.sh](check.sh) | The check on real sockets, with curl |

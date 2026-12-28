@@ -6,7 +6,9 @@
 //! A call `init` builds sends its messages in one body. A client or bidirectional stream that
 //! `init_stream` builds streams both bodies through the pool (colibri decision 153): its `Sender`
 //! writes each message as a piece, and the program reads each answer as its piece arrives, over
-//! h2 and h3 while it still sends (decision 18 as amended).
+//! h2 and h3 while it still sends (decision 18 as amended). A server stream that
+//! `init_server_stream` builds sends its one message in one body, and the program reads each
+//! answer as its piece arrives.
 const std = @import("std");
 const assert = std.debug.assert;
 const connect = @import("connect");
@@ -43,12 +45,12 @@ pub const Options = struct {
     ///   its messages, so `failure` is set here only when the head alone carries it.
     ///
     /// `on_request` runs in the order the list names the interceptors, and `on_response` in the
-    /// reverse. A streamed call runs `on_request` in `init_stream`, before any message, so the
-    /// request it sees has an empty body. It runs `on_response` once, in `on_headers`, or in
-    /// `read` when the call ended before its response's head.
+    /// reverse. A call that `init_stream` builds runs `on_request` before any message, so the
+    /// request it sees has an empty body. A streamed call runs `on_response` once, in
+    /// `on_headers`, or in `read` when the call ended before its response's head.
     interceptors: []const type = &.{},
-    /// What each interceptor's hook gets first: a value of this type, which `init` and
-    /// `init_stream` take, as `std.sort` takes a context (decision 44). A pointer, such as
+    /// What each interceptor's hook gets first: a value of this type, which each `init` function
+    /// takes, as `std.sort` takes a context (decision 44). A pointer, such as
     /// `*State`, lets an interceptor count what it sees. With `void`, a call passes `{}`.
     Context: type = void,
     /// The pool a call's `start` hands it to, which a streamed call hands its pieces to. It is a
@@ -146,6 +148,20 @@ pub fn ClientCall(comptime method: connect.Method, comptime call_options: Option
             self.work = buffers.request.scratch.work;
         }
 
+        /// Builds the request of a server stream, which sends `message` whole, and whose response
+        /// arrives in pieces in `buffers.piece`. `init` builds one whose response comes whole.
+        pub fn init_server_stream(self: *Self, shared: *const connect.Client, context: call_options.Context, options: *const connect.client.Options, message: *const method.Request, buffers: *const Buffers) connect.client.RequestError!void {
+            comptime assert(method.stream_type == .server_stream);
+            assert(buffers.piece.len > 0);
+            try self.init(shared, context, options, message[0..1], buffers);
+            self.streamed = true;
+            // Colibri decision 153 ruling 7: the response alone goes in pieces.
+            self.request.streamed = .{ .request = false, .response = true };
+            self.response.body = buffers.piece;
+            self.outgoing = .{};
+            self.incoming = .{ .body = buffers.body };
+        }
+
         /// Hands the call to `pool`, and keeps the id it gives. The call stays in place until
         /// the pool reports it `finished`. The errors are those of the pool's `request`: a
         /// `colibri.Client` has one more than a `ConnectionPool`.
@@ -154,8 +170,9 @@ pub fn ClientCall(comptime method: connect.Method, comptime call_options: Option
             self.pool = pool;
         }
 
-        /// The writer of a streamed call's request messages.
+        /// The writer of the request messages of a call that `init_stream` built.
         pub fn sender(self: *Self) Sender {
+            comptime assert(method.stream_type == .client_stream or method.stream_type == .bidi_stream);
             assert(self.streamed);
             return .{ .call = self };
         }
