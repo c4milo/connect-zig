@@ -813,7 +813,7 @@ first. Cite an entry by number in code and commits ("decision 6").
       §3's `WWW-Authenticate: Bearer` challenge, with `error="invalid_token"` when the call
       carried a token.
 
-    Limits. One issuer and one audience for each verifier, and 8 keys. An RSA key holds 2048
+    Limits. One issuer and one audience for each verifier, and 16 keys. An RSA key holds 2048
     to 4096 bits. A token holds 4096 characters at most, which is what a route copies of a
     request's headers. A string a lookup returns holds `claim_bytes_max` octets at most. A
     `Claims` takes about 4.4 KB of each call's values. A NumericDate with an exponent

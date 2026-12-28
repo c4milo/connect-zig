@@ -62,6 +62,8 @@ change the public API, and the entry marks each change that does.
   place of `cpu_features`. Make it with `stdx.crypto.init(cpu_features, secure.random())`, and pass
   the same value to your server or client. [docs/guide.md](docs/guide.md) shows where the secure
   random source comes from.
+- **An `oidc.Verifier` holds up to 16 keys.** Before, `set_keys` answered `error.TooManyKeys` for a set
+  with more than 8 keys that it can use. Each `Verifier` takes about 10 KB more memory, 28 KB in all.
 - **Breaking: `connect.Speaks` is now `connect.WireFormat`**, and the field `speaks` of a request, a
   response, and an accepted call is now `wire_format`. Replace the two names in your program. What
   they hold is the same.

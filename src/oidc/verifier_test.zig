@@ -368,6 +368,7 @@ test "set_keys replaces the keys, and keeps the old ones after an error" {
         try testing.expectError(each[1], fixture.verifier.set_keys(each[0]));
         _ = try fixture.check(support.good_claims);
     }
+    const last_header = std.fmt.comptimePrint("{{\"alg\":\"EdDSA\",\"kid\":\"k{d}\"}}", .{constants.keys_max - 1});
     // More keys than the verifier holds, after as many as it holds.
     for ([_]usize{ constants.keys_max, constants.keys_max + 1 }) |count| {
         jwks.len = 0;
@@ -379,7 +380,7 @@ test "set_keys replaces the keys, and keeps the old ones after an error" {
         }
         jwks.raw("]}");
         var text: support.Text = .{ .buffer = &fixture.buffer };
-        const last = support.mint(&text, &second, "{\"alg\":\"EdDSA\",\"kid\":\"k7\"}", support.good_claims);
+        const last = support.mint(&text, &second, last_header, support.good_claims);
         if (count > constants.keys_max) {
             try testing.expectError(error.TooManyKeys, fixture.verifier.set_keys(jwks.written()));
             _ = try fixture.verify(last);
