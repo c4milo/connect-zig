@@ -23,6 +23,8 @@ const wake_ns = 2_000;
 const client_octets = "\xc0\x00\x02\x01";
 const client_port = 50_001;
 const client: server.Address = .init(client_octets, client_port);
+/// The program's number for the connection (colibri decision 209).
+const connection_number = 5;
 
 const request_text = "POST /test.Asks/Ask HTTP/1.1\r\nHost: a.example\r\nContent-Type: application/proto\r\nContent-Length: 0\r\n\r\n";
 
@@ -42,7 +44,7 @@ const App = struct {
     }
 };
 
-const Seen = struct { client: ?server.Address, now_ns: u64, has_span: bool };
+const Seen = struct { client: ?server.Address, number: ?u64, now_ns: u64, has_span: bool };
 
 /// It waits for the test. Stopped, it cleans up until the test says that it is done.
 const Ask = struct {
@@ -56,7 +58,7 @@ const Ask = struct {
         const app = frame.app;
         const request_context = frame.ctx.call.context;
         app.token = frame.ctx.wait_token();
-        app.seen = .{ .client = request_context.client_address(), .now_ns = request_context.now_ns(), .has_span = request_context.trace_context() != null };
+        app.seen = .{ .client = request_context.client_address(), .number = request_context.connection_user_data(), .now_ns = request_context.now_ns(), .has_span = request_context.trace_context() != null };
         if (frame.is_stopped) return if (app.is_cleaned) error.Stopped else null;
         return if (app.is_answered) {} else null;
     }
@@ -99,7 +101,7 @@ const Fixture = struct {
         self.router = .{};
         self.config = .{ .cpu_features = support.cpu_features };
         try self.engine.init(&self.config, .{ .unix_seconds = 0, .monotonic_ns = request_ns });
-        self.connection = self.engine.accept(.{ .tls = false, .client_address = client }, request_ns).?;
+        self.connection = self.engine.accept(.{ .tls = false, .client_address = client, .user_data = connection_number }, request_ns).?;
         self.request = request_text.*;
         try self.receive(&self.request, request_ns);
     }
@@ -127,16 +129,16 @@ const Fixture = struct {
 };
 threadlocal var fixture: Fixture align(@alignOf(Fixture)) = undefined;
 
-test "a handler that waits reads its client's address, the event's instant and its span" {
+test "a handler that waits reads its client's address and number, the event's instant, and its span" {
     try fixture.start();
-    try testing.expectEqualDeep(Seen{ .client = client, .now_ns = request_ns, .has_span = true }, fixture.app.seen.?);
+    try testing.expectEqualDeep(Seen{ .client = client, .number = connection_number, .now_ns = request_ns, .has_span = true }, fixture.app.seen.?);
     fixture.app.is_answered = true;
     try fixture.wake_call();
     try fixture.receive(&.{}, wake_ns);
-    try testing.expectEqualDeep(Seen{ .client = client, .now_ns = wake_ns, .has_span = true }, fixture.app.seen.?);
+    try testing.expectEqualDeep(Seen{ .client = client, .number = connection_number, .now_ns = wake_ns, .has_span = true }, fixture.app.seen.?);
 }
 
-test "a handler that cleans up after its client left has no address and no span" {
+test "a handler that cleans up after its client left has no address, number, or span" {
     try fixture.start();
     fixture.engine.transport_closed(fixture.connection);
     try fixture.receive(&.{}, wake_ns);
@@ -144,5 +146,6 @@ test "a handler that cleans up after its client left has no address and no span"
     fixture.app.is_cleaned = true;
     try fixture.wake_call();
     try testing.expectEqual(null, fixture.app.seen.?.client);
+    try testing.expectEqual(null, fixture.app.seen.?.number);
     try testing.expect(!fixture.app.seen.?.has_span);
 }
