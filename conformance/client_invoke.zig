@@ -1,8 +1,9 @@
 //! One call of the conformance client, as docs/testing_clients.md in the conformance suite lays
 //! out each stream type's steps ("Stream types"). A unary or server-stream call sends its one
-//! message in one body, and reads its response whole once it finished (decision 18 as amended).
-//! A client or bidirectional stream writes each message with its `Sender` and reads each answer
-//! as its piece arrives; a full-duplex one reads an answer before it sends the next message.
+//! message in one body. A unary call reads its response whole once it finished, and each stream
+//! reads each answer as its piece arrives (decision 18 as amended). A client or bidirectional
+//! stream writes each message with its `Sender`; a full-duplex one reads an answer before it sends
+//! the next message.
 //!
 //! The steps run in order, and each wait turns the transport until what it waits for happened.
 //! The client keeps its own deadline: when the call's timeout passes first, it cancels the call
@@ -46,7 +47,9 @@ pub fn Invocation(comptime method: connect.Method, comptime carrier: Carrier) ty
         const Self = @This();
         pub const rpc_method = method;
         pub const websocket = carrier == .websocket;
-        pub const streamed = method.stream_type == .client_stream or method.stream_type == .bidi_stream;
+        /// The response arrives in pieces.
+        pub const streamed = method.stream_type != .unary;
+        const sends_stream = method.stream_type == .client_stream or method.stream_type == .bidi_stream;
         /// docs/testing_clients.md, "Interacting with the test runner": a unary or client-stream
         /// call that fails has no payload, so its response is read once it ended.
         pub const single_response = method.stream_type == .unary or method.stream_type == .client_stream;
@@ -86,7 +89,7 @@ pub fn Invocation(comptime method: connect.Method, comptime carrier: Carrier) ty
                 .deadline_ns = if (plan.timeout_ns) |timeout_ns| now + timeout_ns else null,
                 .give_up_ns = now + (plan.timeout_ns orelse 0) + constants.client_call_ns_max,
             };
-            if (websocket) try run_websocket(self) else if (streamed) try run_stream(self) else try run_whole(self);
+            if (websocket) try run_websocket(self) else if (sends_stream) try run_stream(self) else try run_whole(self);
             reading.record_metadata(self);
         }
 
@@ -203,8 +206,14 @@ fn outcome_at(failure: ?connect.RpcError, deadline_ns: ?u64, now_ns: u64) ?conne
 /// The steps of a unary or server-stream call (docs/testing_clients.md, "Unary" and "Server
 /// stream").
 fn run_whole(self: anytype) StartError!void {
+    const Self = @TypeOf(self.*);
     if (self.messages.len != 1) return error.WrongMessageCount;
-    try self.call.init(&self.plan.client, {}, &self.plan.options, self.messages, &self.buffers.call(false));
+    const buffers = self.buffers.call(Self.streamed);
+    if (Self.streamed) {
+        try self.call.init_server_stream(&self.plan.client, {}, &self.plan.options, &self.messages[0], &buffers);
+    } else {
+        try self.call.init(&self.plan.client, {}, &self.plan.options, self.messages, &buffers);
+    }
     try self.call.start(self.transport.pool_of());
     listen(self);
     cancel_after_close(self);

@@ -45,6 +45,13 @@ change the public API, and the entry marks each change that does.
 - **A streamed call runs on a `colibri.Client`.** Name the client's type as `.pool` in the options of a
   `ClientCall`, and pass its events on from your handler. After the client's `shutdown`, `start` returns
   `error.ShutDown`. See [docs/guide.md](docs/guide.md#5-call-it).
+- **A client can read a server stream as it arrives.** Build the call with `init_server_stream` in place
+  of `init`, and `call.reader.next` gives each message while the stream is open. Before, the client read
+  the messages only after the stream ended. See [docs/guide.md](docs/guide.md#5-call-it).
+- **Calls run over Unix sockets.** The colibri of this version connects a client to a path, and serves the
+  connections that your program accepted, each with a number of yours. A handler reads the number with
+  `ctx.call.context.connection_user_data()`. "Unix sockets" in
+  [colibri's guide](https://github.com/c4milo/colibri/blob/main/docs/usage.md#unix-sockets) shows both.
 
 ### Changed
 

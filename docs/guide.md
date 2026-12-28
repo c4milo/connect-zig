@@ -529,7 +529,18 @@ A client or bidirectional stream can stream both ways: `init_stream` builds the 
 `Sender` sends each message while the program reads each answer as it arrives.
 [examples/streaming](../examples/streaming) shows the pool's events for such a call.
 
-To run such a call on a Rotor reactor that your program owns, use an attached `colibri.Client`:
+A server stream sends one message. `init` builds a call that reads the whole response at the end. To
+read each answer as it arrives, build the call with `init_server_stream`, which takes the message:
+
+```zig
+try watcher.call.init_server_stream(shared, {}, &.{ .protocol = .grpc, .timeout_ns = timeout_ns }, &.{});
+```
+
+The line is from [examples/waiting](../examples/waiting), whose `Call` adds the call's buffers as the last
+argument. `Buffers.piece` must not be empty. The call then gets the same events as the streams above, but
+no `body_taken`, because it has no `Sender`.
+
+To run a streamed call on a Rotor reactor that your program owns, use an attached `colibri.Client`:
 `const HttpClient = colibri.Client(.{ .reactor = .attached });`. Name it in the options of the call,
 as `.pool = HttpClient`. The client's handler then declares these four functions:
 
@@ -537,7 +548,7 @@ as `.pool = HttpClient`. The client's handler then declares these four functions
 | --- | --- |
 | `on_headers` | `call.on_headers(storage)` |
 | `on_body` | `call.on_body(piece.len)`, then `call.reader.next(Message)` until it returns null |
-| `on_body_taken` | `call.on_body_taken()`, which can fail when the call has ended |
+| `on_body_taken` | `call.on_body_taken()`, which can fail when the call has ended. A server stream does not need it |
 | `on_finished` | `call.read(storage)`, then `next(Message)` on that response until it returns null. Its `failure` is then the call's error, or null |
 
 `call.on_body` gives the piece back to the client, so your handler does not call `release_body`.

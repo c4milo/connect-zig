@@ -130,7 +130,8 @@ once, full-duplex over h2 (decision 18). A type handler with `next` gives one me
 at colibri's `next`, so its stream may be longer than the router's response memory (decision
 33). A client's streamed call writes each
 message with its `Sender` and reads each answer as its piece arrives, full-duplex over h2 and h3
-(decision 18 as amended). Interceptors wrap a route's handler and a client's exchange (decision
+(decision 18 as amended). A client of a server stream sends its one message whole, and may read
+each answer as its piece arrives too. Interceptors wrap a route's handler and a client's exchange (decision
 19). The client speaks Connect, gRPC-Web, and gRPC (decision 11).
 
 `http` maps the `google.api.http` rules of a service's unary methods onto routes of the same
@@ -4747,6 +4748,17 @@ ran on Linux x86-64 with Zig 0.16.0.
     `tools/websocket_follow_notes.py` reads the notes of `FollowNotes` over TLS. That
     client is written in Python from RFC 6455 and the Connect protocol, and shares no code with the
     server.
+
+- **Step 87, a client reads a server stream as it arrives** (decision 18 as amended on 2026-12-28).
+  `ClientCall.init_server_stream` is the one new public name.
+  - The conformance client reads each server stream this way now. `examples/`, the interop client, and
+    the fuzz property still read some of them whole, with `init`.
+  - The pin of colibri moves to the commit of its Unix sockets (colibri decision 209). A handler reads
+    the number that a program gave a connection with `ctx.call.context.connection_user_data()`.
+  - Checks: `zig build test`; `tools/conformance_check.sh`, which printed 3989 passed for the server and
+    11329 passed for the client, with 0 failed in each; `client_stream_test.zig`; the fuzz property of
+    `client_fuzz_test.zig`, which now compares the two reads of a server stream; and `WatchNotes` of
+    `examples/waiting`, whose second client reads each note before the deadline ends the stream.
 
 ### Work not done yet
 - A start of the stdx DEFLATE encoder with no clear of its hash heads. It would save about

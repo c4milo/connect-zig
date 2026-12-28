@@ -500,11 +500,21 @@ first. Cite an entry by number in code and commits ("decision 6").
     - Interceptors see a streamed call as they see any: `on_request` before the first message,
       with an empty body, and `on_response` once, at the response's head.
     - Unary and server-stream calls keep `init` with every message.
+    Amended on 2026-12-28: a client reads a server stream as it arrives too. A stream such as a list
+    of commands stays open for as long as its client runs, so a client that waits for the whole
+    response never reads a message. The owner approved a design that needs this, and has not ruled
+    the name.
+    - `ClientCall.init_server_stream` takes the one message, which goes in one body. The response
+      arrives in pieces, and the call takes the same events and has the same `reader` as a call of
+      `init_stream`. Interceptors see the request with its message.
+    - `sender` does not compile for a server stream, whose request is whole from the start.
+    - `init` still builds a server stream whose response comes whole.
     Beaten: pointing colibri's `Response.body` at the free end of the gathering buffer, which
     changes a slice the pool reads during the exchange (colibri decision 124); a pool behind
     function pointers, which decision 19 beat for interceptors, where `ClientCallOptions.pool`
-    names its type; and a `Sender` that refuses a message while the pool holds a piece, which
-    makes every program keep its own queue.
+    names its type; a `Sender` that refuses a message while the pool holds a piece, which
+    makes every program keep its own queue; and `init_stream` for a server stream, whose program
+    would send one message and close the request by hand.
 
 19. **Interceptors are types, chosen at compile time.** A route lists its interceptors in its
     options. Each may define `on_call`, which runs in list order and may refuse the call, and
