@@ -10,6 +10,8 @@ It follows the conventions of the libraries it builds on: colibri, stdx, and pep
 
 ## Read before changing behaviour
 
+- `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
+  a merge.
 - `docs/design.md`: the module graph, the formats, and the numbered build plan (§8). Cite
   sections by number in commits and comments ("§8 step 4").
 - `docs/decisions.md`: numbered decisions, each with what it beat.
