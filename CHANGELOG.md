@@ -81,6 +81,8 @@ change the public API, and the entry marks each change that does.
 - A client of colibri now accepts a server that sends more than four certificates. It still checks at
   most three of them.
 - `connect_zig.colibri` now holds `s3`, which signs requests to an S3 store.
+- `connect_zig.colibri` now holds `sigv4`, which signs requests to the services of AWS. `s3` signs with
+  it, and takes a session token too.
 
 ### Fixed
 
@@ -90,6 +92,8 @@ change the public API, and the entry marks each change that does.
   if the handler had also written something, or once the client ended its stream.
 - A project whose own `build.zig.zon` has a dependency named `pepegrillo` can depend on
   connect-zig. Its build no longer fails.
+- A `.private` client of colibri that waited longer than `timeouts.read_ns` between two requests no
+  longer ends the second one at once. Before, the wait counted as a read timeout.
 - A static musl program that exports stdx's `memset` starts. With stdx v0.13.0, it stopped before
   `main`.
 
