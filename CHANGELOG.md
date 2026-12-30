@@ -72,6 +72,9 @@ change the public API, and the entry marks each change that does.
 - connect-zig pins newer commits of colibri, stdx, and Rotor. A program links one of each. So if
   your `build.zig.zon` also names one of them, pin the commit that connect-zig's `build.zig.zon`
   names.
+- **Breaking, in stdx.** If your program calls stdx's JSON encoder itself, its
+  `json.ValueEncoderOptions` need one more field, `escapes`. Write `.escapes = .required` to get the
+  same bytes as before.
 - **Breaking, in colibri.** `colibri.Server` and `colibri.Client` take one argument. Write
   `colibri.Server(.{ .tcp_connections = 4 })` in place of
   `colibri.Server(.{ .tcp_connections = 4 }, .private)`. The new option `reactor` chooses who runs
